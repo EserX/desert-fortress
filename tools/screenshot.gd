@@ -103,6 +103,7 @@ var shots := [
 	{"name": "92_hammer_reach", "pos": Vector3(8, 0, 5), "yaw": 0.0, "pitch": 0.0, "hour": 15.0, "hammer_ring": true},
 	{"name": "94_base_status", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true},
 	{"name": "95_problem_map", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "status_map": true, "zoom": 4.0},
+	{"name": "96_dusk_warning", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 18.6, "base_status": true, "dusk_warning": true},
 	{"name": "08_menu", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true},
 ]
 
@@ -360,6 +361,12 @@ func _process(_d: float) -> bool:
 				main.map_ui.zoom = s.get("zoom", 1.0)
 				if not main.map_ui.is_open():
 					main.map_ui.toggle()
+			if s.get("dusk_warning", false):  # v2.9.4: the siren's red line about defences
+				if main.base_status_ui.is_open():
+					main.base_status_ui.toggle()
+				main.waves.siren.emit()
+				main.hud._banner_time = 2.5
+				main.hud._warning_time = 6.0
 		elif main.base_status_ui.is_open():
 			main.base_status_ui.toggle()
 		if s.get("power", false):

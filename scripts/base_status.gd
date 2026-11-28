@@ -60,7 +60,7 @@ static func entries(building, water = null, oases = null) -> Array:
 			# A fence is many short pieces: one line per state, placed at the nearest piece.
 			var gid: String = st[0] + "|" + st[1]
 			if not fences.has(gid):
-				fences[gid] = {"key": key, "keys": [], "spots": [], "name": "", "where": "", "state": st[0], "text": st[1], "dist": INF}
+				fences[gid] = {"key": key, "type": "electric_fence", "keys": [], "spots": [], "name": "", "where": "", "state": st[0], "text": st[1], "dist": INF}
 			var grp: Dictionary = fences[gid]
 			grp.keys.append(key)
 			grp.spots.append(rec.node.global_position)
@@ -69,7 +69,7 @@ static func entries(building, water = null, oases = null) -> Array:
 				grp.key = key
 				grp.where = where(rec.node.global_position, oases)
 			continue
-		out.append({"key": key, "name": building.PIECES[rec.type].name, "where": where(rec.node.global_position, oases),
+		out.append({"key": key, "type": rec.type, "name": building.PIECES[rec.type].name, "where": where(rec.node.global_position, oases),
 				"state": st[0], "text": st[1], "dist": dist, "spots": [rec.node.global_position]})
 	for grp in fences.values():
 		var n: int = grp.keys.size()
@@ -96,6 +96,54 @@ static func problem_marks(list: Array) -> Array:
 		for i in spots.size():
 			out.append({"pos": spots[i], "name": e.name, "text": e.text, "first": i == 0})
 	return out
+
+
+## v2.9.4: the warning shown at the dusk siren when a defence won't be ready
+## for the night: "Before night: 2 turrets have no rounds, 12 fence pieces have
+## no power. Press J to see why." Only turrets, floodlights, fences and the
+## generators they hang on count (a stuck sawmill can wait for morning). ""
+## when every defence is ready. Runs once per dusk over the page's entries.
+static func dusk_warning(list: Array) -> String:
+	var empty := 0       # turrets with no rounds
+	var low := 0         # turrets under LOW_AMMO
+	var lights := 0      # floodlights that won't light
+	var fence := 0       # fence pieces that won't be live
+	var dry_gen := false # a defence waits on a generator with no fuel
+	for e in list:
+		if e.state != STUCK:
+			continue
+		match e.get("type", ""):
+			"turret":
+				if e.text.begins_with("no rounds"):
+					empty += 1
+				else:
+					low += 1
+			"floodlight":
+				lights += 1
+			"electric_fence":
+				fence += e.get("keys", [e.key]).size()
+			_:
+				continue
+		if e.text.contains("generator is out of fuel"):
+			dry_gen = true
+	var parts: Array = []
+	if empty > 0:
+		parts.append(_count(empty, "turret has", "turrets have") + " no rounds")
+	if low > 0:
+		parts.append(_count(low, "turret is", "turrets are") + " low on rounds")
+	if lights > 0:
+		parts.append(_count(lights, "floodlight has", "floodlights have") + " no power")
+	if fence > 0:
+		parts.append(_count(fence, "fence piece has", "fence pieces have") + " no power")
+	if parts.is_empty():
+		return ""
+	if dry_gen:
+		parts.append("a generator they need is out of fuel")
+	return "Before night: %s. Press J to see why." % ", ".join(parts)
+
+
+static func _count(n: int, one: String, many: String) -> String:
+	return "%d %s" % [n, one if n == 1 else many]
 
 
 ## "3 machines: 1 running, 1 stuck, 1 idle" (or that there are none yet).

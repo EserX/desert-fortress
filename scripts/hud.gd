@@ -44,6 +44,8 @@ var _hotbar_panels: Array[Panel] = []
 var _slot_style: StyleBoxFlat
 var _slot_selected_style: StyleBoxFlat
 var _banner_time := 0.0
+var warning: Label          # v2.9.4: the dusk warning about defences that aren't ready
+var _warning_time := 0.0
 var _help_time := 12.0
 
 
@@ -188,6 +190,18 @@ func _ready() -> void:
 	banner.modulate.a = 0.0
 	root.add_child(banner)
 
+	warning = _label("", 24)
+	warning.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	warning.size = Vector2(1000, 40)
+	warning.position = Vector2(-500, 250)
+	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	warning.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35))
+	warning.add_theme_color_override("font_outline_color", Color(0.15, 0.02, 0.0, 0.9))
+	warning.add_theme_constant_override("outline_size", 6)
+	warning.modulate.a = 0.0
+	root.add_child(warning)
+
 	if day_night:
 		day_night.dusk_started.connect(func(_d): show_banner("The sun is setting. Night is coming."))
 		day_night.night_started.connect(func(d): show_banner("Night %d" % d))
@@ -245,6 +259,9 @@ func _process(delta: float) -> void:
 	if _banner_time > 0.0:
 		_banner_time -= delta
 		banner.modulate.a = clampf(minf(_banner_time, 5.0 - _banner_time) * 1.5, 0.0, 1.0)
+	if _warning_time > 0.0:
+		_warning_time -= delta
+		warning.modulate.a = clampf(minf(_warning_time, WARNING_TIME - _warning_time) * 1.5, 0.0, 1.0)
 	if _hint_time > 0.0:
 		_hint_time -= delta
 		hint_box.modulate.a = clampf(minf(_hint_time, 10.0 - _hint_time) * 2.0, 0.0, 1.0)
@@ -259,6 +276,17 @@ func _process(delta: float) -> void:
 	if _help_time > 0.0:
 		_help_time -= delta
 		help.modulate.a = clampf(_help_time / 2.0, 0.0, 1.0)
+
+
+const WARNING_TIME := 12.0
+
+
+## v2.9.4: a red line under the banner for 12 s (the dusk defence check).
+func show_warning(text: String) -> void:
+	if text == "":
+		return
+	warning.text = text
+	_warning_time = WARNING_TIME
 
 
 func show_banner(text: String) -> void:

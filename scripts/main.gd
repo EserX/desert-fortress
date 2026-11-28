@@ -17,6 +17,7 @@ const Survival = preload("res://scripts/survival.gd")
 const DeathScreen = preload("res://scripts/death_screen.gd")
 const MapUI = preload("res://scripts/map_ui.gd")
 const BaseStatusUI = preload("res://scripts/base_status_ui.gd")
+const BaseStatus = preload("res://scripts/base_status.gd")
 const Building = preload("res://scripts/building.gd")
 const BuildMode = preload("res://scripts/build_mode.gd")
 const BaseZone = preload("res://scripts/base_zone.gd")
@@ -504,7 +505,8 @@ func _ready() -> void:
 			hud.show_banner("Radio: wave %d tonight, %s.%s" % [waves.wave + 1, Waves.mix_text(waves.preview_next()),
 				" Your water and green land draw %d of them." % waves.lure if waves.lure > 0 else ""])
 		else:
-			hud.show_banner("Siren! Mutants come at nightfall. Get back to the base."))
+			hud.show_banner("Siren! Mutants come at nightfall. Get back to the base.")
+		hud.show_warning(BaseStatus.dusk_warning(BaseStatus.entries(building, water, oases))))
 	shop.upgraded.connect(func(_id): apply_upgrades())
 	mutants.player_hit.connect(_on_player_hit)
 	mutants.piece_hit.connect(_on_piece_attacked)

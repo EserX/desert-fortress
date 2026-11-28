@@ -3467,6 +3467,7 @@ func _process(_delta: float) -> bool:
 			_test_base_status()
 			_test_base_status_defences()
 			_test_problem_marks()
+			_test_dusk_warning()
 			_test_events()
 			_start_shelter()
 		4280:
@@ -3650,6 +3651,56 @@ func _test_problem_marks() -> void:
 	ui._process(0.3)
 	check(ui.problems.is_empty(), "and the mark goes within a quarter second of loading it")
 	ui.toggle()
+	b.load_data([])
+	main.day_night.restore(day, 10.0)
+	main.power.tick(0.25)
+
+
+## v2.9.4: the siren warns about defences that won't be ready for the night.
+func _test_dusk_warning() -> void:
+	var BS = load("res://scripts/base_status.gd")
+	var b = main.building
+	b.load_data([])
+	main.mutants.clear()
+	var day: int = main.day_night.day
+	main.day_night.restore(day, 10.0)
+	var put := func(t: String, slot: Dictionary) -> String:
+		var ev: Dictionary = b.evaluate(t, slot)
+		return b.place(t, slot, ev.y) if ev.ok else ""
+	var warn := func() -> String:
+		main.power.tick(0.25)
+		return BS.dusk_warning(BS.entries(b, main.water, main.oases))
+	check(warn.call() == "", "nothing built: no dusk warning")
+	var mk: String = put.call("sawmill", {"kind": "obj", "cx": -3, "cz": 12, "dir": 0, "level": 0})
+	check(mk == "" or warn.call() == "", "an empty sawmill doesn't warn at dusk")
+	var t1: String = put.call("turret", {"kind": "obj", "cx": -9, "cz": 9, "dir": 0, "level": 0})
+	var t2: String = put.call("turret", {"kind": "obj", "cx": -5, "cz": 9, "dir": 0, "level": 0})
+	var gk: String = put.call("generator", {"kind": "obj", "cx": -7, "cz": 5, "dir": 0, "level": 0})
+	var f1: String = put.call("electric_fence", {"kind": "edge", "cx": -12, "cz": 3, "dir": 0, "level": 0})
+	var f2: String = put.call("electric_fence", {"kind": "edge", "cx": -13, "cz": 3, "dir": 0, "level": 0})
+	check(t1 != "" and t2 != "" and gk != "" and f1 != "" and f2 != "", "two turrets, a generator and two fence pieces are built (%s)" % [[mk, t1, t2, gk, f1, f2]])
+	if t1 == "" or t2 == "" or gk == "" or f1 == "" or f2 == "":
+		return
+	b.pieces[gk].fuel = 0.0
+	b.pieces[t2].ammo = 10
+	check(b.connect_cable(gk, f1) and b.connect_cable(gk, f2), "cable the fence to the dry generator")
+	var w: String = warn.call()
+	check(w.contains("1 turret has no rounds") and w.contains("1 turret is low on rounds"), "empty and low turrets are told apart: " + w)
+	check(w.contains("2 fence pieces have no power") and w.contains("generator they need is out of fuel"), "the fence pieces are counted and the dry generator named: " + w)
+	check(w.begins_with("Before night:") and w.ends_with("Press J to see why."), "it points at the J page: " + w)
+	b.pieces[t1].ammo = b.TURRET_AMMO
+	b.pieces[t2].ammo = b.TURRET_AMMO
+	b.pieces[gk].fuel = 2.0
+	check(warn.call() == "", "loaded and fuelled: no warning (%s)" % warn.call())
+	# The siren shows it on the HUD.
+	b.pieces[t1].ammo = 0
+	main.hud._warning_time = 0.0
+	main.waves.siren.emit()
+	check(main.hud._warning_time > 0.0 and main.hud.warning.text.contains("1 turret has no rounds"), "the siren shows the warning: " + main.hud.warning.text)
+	b.pieces[t1].ammo = b.TURRET_AMMO
+	main.hud._warning_time = 0.0
+	main.waves.siren.emit()
+	check(main.hud._warning_time == 0.0, "all ready: the siren shows no warning")
 	b.load_data([])
 	main.day_night.restore(day, 10.0)
 	main.power.tick(0.25)

@@ -2,6 +2,21 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.4 (2026-11-28): The siren warns about defences that aren't ready
+No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.3 "next" list.
+- **Checked first:** all tests passed with no Godot errors before any change.
+- **New: a dusk warning.** When the siren sounds at 18:30, a red line appears under the banner for 12 seconds if any defence won't be ready for the night: "Before night: 1 turret has no rounds, 1 turret is low on rounds, 2 fence pieces have no power, a generator they need is out of fuel. Press J to see why." Nothing shows when every turret, floodlight and fence piece is ready, so the line only appears when it's worth acting on.
+- **Decisions:**
+  - The warning is worked out from the base status page's own entries (`base_status.dusk_warning()`; entries now carry the piece `type`), so it can never disagree with J or the map's red marks.
+  - Only defences count (turrets, floodlights, fence pieces, and a dry generator when one of them hangs on it). A stuck sawmill or furnace can wait till morning and would just be noise at dusk.
+  - It shows only with the siren, so Peaceful mode (no siren, no waves) stays quiet.
+  - New `hud.show_warning()` (its own label under the banner, so it doesn't fight the siren/radio line). main.gd: +2 lines. No save changes.
+- **Tests (1 new, 10 checks):** no warning with nothing built or with only an empty sawmill; empty and low turrets told apart; two uncabled-to-fuel fence pieces counted and the dry generator named; nothing once loaded and fuelled; the siren puts the line on the HUD, and shows none when all is ready. All tests passed, flow test passed.
+- New screenshot view `96_dusk_warning` (checked with both renderers). Note: the full screenshot run now takes over 10 minutes in the cloud sandbox; this run checked the affected views one by one with `only=`.
+
+**Try:** leave a turret empty or a fence uncabled and wait for the siren: the red line tells you what to fix before 20:00.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): outposts' pipes on a zoomed map round the outpost; a map layer marking spare sprinklers; a "top up" key on the J page that loads every turret from your pockets.
+
 ## v2.9.3 (2026-11-28): Stuck pieces marked on the map
 No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.2 "next" list (a small, self-contained one).
 - **Checked first:** all tests passed with no Godot errors before any change.

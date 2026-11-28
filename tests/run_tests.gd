@@ -3468,6 +3468,7 @@ func _process(_delta: float) -> bool:
 			_test_base_status_defences()
 			_test_problem_marks()
 			_test_dusk_warning()
+			_test_dusk_low_fuel()
 			_test_turret_top_up()
 			_test_generator_top_up()
 			_test_events()
@@ -3692,7 +3693,7 @@ func _test_dusk_warning() -> void:
 	check(w.begins_with("Before night:") and w.ends_with("Press J to see why."), "it points at the J page: " + w)
 	b.pieces[t1].ammo = b.TURRET_AMMO
 	b.pieces[t2].ammo = b.TURRET_AMMO
-	b.pieces[gk].fuel = 2.0
+	b.pieces[gk].fuel = 5.0
 	check(warn.call() == "", "loaded and fuelled: no warning (%s)" % warn.call())
 	# The siren shows it on the HUD.
 	b.pieces[t1].ammo = 0
@@ -3703,6 +3704,60 @@ func _test_dusk_warning() -> void:
 	main.hud._warning_time = 0.0
 	main.waves.siren.emit()
 	check(main.hud._warning_time == 0.0, "all ready: the siren shows no warning")
+	b.load_data([])
+	main.day_night.restore(day, 10.0)
+	main.power.tick(0.25)
+
+
+## v2.9.7: the dusk warning also names generators under 3 cans that defences hang on.
+func _test_dusk_low_fuel() -> void:
+	var BS = load("res://scripts/base_status.gd")
+	var b = main.building
+	b.load_data([])
+	main.mutants.clear()
+	var day: int = main.day_night.day
+	main.day_night.restore(day, 10.0)
+	var put := func(t: String, slot: Dictionary) -> String:
+		var ev: Dictionary = b.evaluate(t, slot)
+		return b.place(t, slot, ev.y) if ev.ok else ""
+	var warn := func() -> String:
+		main.power.tick(0.25)
+		return BS.dusk_warning(BS.entries(b, main.water, main.oases))
+	var gk: String = put.call("generator", {"kind": "obj", "cx": -7, "cz": 5, "dir": 0, "level": 0})
+	check(gk != "", "a generator is built")
+	if gk == "":
+		return
+	b.pieces[gk].fuel = 2.0
+	check(warn.call() == "", "a low generator that feeds no defence doesn't warn (%s)" % warn.call())
+	check(BS.generator_defences(b, gk) == 0, "it feeds no defences")
+	var f1: String = put.call("electric_fence", {"kind": "edge", "cx": -12, "cz": 3, "dir": 0, "level": 0})
+	var f2: String = put.call("electric_fence", {"kind": "edge", "cx": -13, "cz": 3, "dir": 0, "level": 0})
+	check(f1 != "" and f2 != "" and b.connect_cable(gk, f1) and b.connect_cable(gk, f2), "two fence pieces cabled to it")
+	check(BS.generator_defences(b, gk) == 2, "it feeds the two fence pieces (%d)" % BS.generator_defences(b, gk))
+	var w: String = warn.call()
+	check(w == "Before night: 1 generator is under 3 cans of fuel. Press J to see why.", "2 cans and a fence on it: warned (%s)" % w)
+	var gline: Array = BS.entries(b, main.water, main.oases).filter(func(e): return e.key == gk)
+	check(gline.size() == 1 and gline[0].text.contains("2/10 cans, low: a night burns about 3"), "the J page says why: %s" % [gline])
+	b.pieces[gk].fuel = 3.0
+	check(warn.call() == "", "3 cans: enough for the night, no warning (%s)" % warn.call())
+	# A second low generator with a floodlight plugged straight in (no cable).
+	var g2: String = put.call("generator", {"kind": "obj", "cx": 3, "cz": 5, "dir": 0, "level": 0})
+	var fl: String = put.call("floodlight", {"kind": "obj", "cx": 3, "cz": 6, "dir": 0, "level": 0})
+	check(g2 != "" and fl != "", "a second generator with a floodlight next to it")
+	if g2 != "" and fl != "":
+		b.pieces[g2].fuel = 1.0
+		b.pieces[gk].fuel = 0.5
+		check(BS.generator_defences(b, g2) == 1, "the plugged-in floodlight counts (%d)" % BS.generator_defences(b, g2))
+		w = warn.call()
+		check(w.contains("2 generators are under 3 cans of fuel"), "both low generators counted: " + w)
+		b.pieces[gk].fuel = 0.0
+		w = warn.call()
+		check(w.contains("2 fence pieces have no power") and w.contains("generator they need is out of fuel") and w.contains("1 generator is under 3 cans"), "a dry one and a low one are told apart: " + w)
+	b.pieces[gk].fuel = 2.0
+	main.hud._warning_time = 0.0
+	main.waves.siren.emit()
+	check(main.hud._warning_time > 0.0 and main.hud.warning.text.contains("under 3 cans of fuel"), "the siren shows it: " + main.hud.warning.text)
+	main.hud._warning_time = 0.0
 	b.load_data([])
 	main.day_night.restore(day, 10.0)
 	main.power.tick(0.25)

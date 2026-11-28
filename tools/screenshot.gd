@@ -371,6 +371,12 @@ func _process(_d: float) -> bool:
 			if s.get("dusk_warning", false):  # v2.9.4: the siren's red line about defences
 				if main.base_status_ui.is_open():
 					main.base_status_ui.toggle()
+				var BSt = load("res://scripts/base_status.gd")
+				for gk in main.building.keys_of(["generator"]):  # v2.9.7: one fuelled generator run low
+					if float(main.building.pieces[gk].fuel) > 0.0:
+						main.building.pieces[gk].fuel = 2.0
+						if BSt.generator_defences(main.building, gk) > 0:
+							break
 				main.waves.siren.emit()
 				main.hud._banner_time = 2.5
 				main.hud._warning_time = 6.0

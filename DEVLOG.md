@@ -2,6 +2,21 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.7 (2026-11-28): The dusk warning flags generators low on fuel
+No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.6 "next" list.
+- **Checked first:** all tests passed with no Godot errors before any change.
+- **New: the siren's red line also names generators under 3 cans.** A generator with some fuel but less than 3 cans (a 4-minute night burns about 3) now counts when a turret, floodlight or fence piece hangs on it: "Before night: 1 generator is under 3 cans of fuel. Press J to see why." A dry one is still "a generator they need is out of fuel", and both can show together. A low generator that only runs a sawmill or nothing at all doesn't warn.
+- **The J page says why:** a low generator's line reads "running, 2/10 cans, low: a night burns about 3" (still green or grey: it works, it just won't last the night). L on the page fills it to 3 first, as in v2.9.6.
+- **Decisions:**
+  - "Hangs on it" uses the same rules as power.gd: joined by cable through switches that are on, or plugged in within 4 m. That's `base_status.generator_defences()`, only worked out for low generators.
+  - 3 cans is the same `LOW_FUEL` mark the L top-up uses, so the warning and the top-up agree.
+  - Generator entries now carry `fuel` and `defences`; `dusk_warning()` reads them. main.gd untouched. No save changes.
+- **Tests (1 new, 13 checks):** a low generator with no defences is quiet; cabled fence pieces are counted; 2 cans warns with the exact line; the J line says why; 3 cans is quiet; a plugged-in floodlight counts; two low generators counted; a dry one and a low one told apart; the siren shows it. The v2.9.4 test now fuels its generator to 5 cans for its "all ready" check. All tests passed with no Godot errors.
+- Screenshot view `96_dusk_warning` now runs one generator low, so the line shows the new part (checked with both renderer settings); `97_top_up` shows the new J text.
+
+**Try:** let a generator that powers your fence or floodlights run down to 1 or 2 cans and wait for the 18:30 siren: the red line tells you to top it up. J then L fixes it.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): outposts' pipes on a zoomed map round the outpost; a map layer marking spare sprinklers; a red map mark for low generators that defences hang on.
+
 ## v2.9.6 (2026-11-28): L on the status page fuels generators too
 No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.5 "next" list.
 - **Checked first:** all tests passed with no Godot errors before any change.

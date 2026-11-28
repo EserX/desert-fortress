@@ -71,8 +71,13 @@ static func entries(building, water = null, oases = null) -> Array:
 				grp.key = key
 				grp.where = where(rec.node.global_position, oases)
 			continue
-		out.append({"key": key, "type": rec.type, "name": building.PIECES[rec.type].name, "where": where(rec.node.global_position, oases),
-				"state": st[0], "text": st[1], "dist": dist, "spots": [rec.node.global_position]})
+		var e := {"key": key, "type": rec.type, "name": building.PIECES[rec.type].name, "where": where(rec.node.global_position, oases),
+				"state": st[0], "text": st[1], "dist": dist, "spots": [rec.node.global_position]}
+		if rec.type == "generator":
+			# v2.9.7: for the dusk warning: its fuel, and for a low one how many defences hang on it.
+			e.fuel = float(rec.fuel)
+			e.defences = generator_defences(building, key) if e.fuel > 0.0 and e.fuel < LOW_FUEL else 0
+		out.append(e)
 	for grp in fences.values():
 		var n: int = grp.keys.size()
 		grp.name = "Electric fence" if n == 1 else "Electric fence (%d pieces)" % n
@@ -103,7 +108,9 @@ static func problem_marks(list: Array) -> Array:
 ## v2.9.4: the warning shown at the dusk siren when a defence won't be ready
 ## for the night: "Before night: 2 turrets have no rounds, 12 fence pieces have
 ## no power. Press J to see why." Only turrets, floodlights, fences and the
-## generators they hang on count (a stuck sawmill can wait for morning). ""
+## generators they hang on count (a stuck sawmill can wait for morning); since
+## v2.9.7 also a generator under LOW_FUEL cans that a defence hangs on ("1
+## generator is under 3 cans of fuel"), since a night burns about 3. ""
 ## when every defence is ready. Runs once per dusk over the page's entries.
 static func dusk_warning(list: Array) -> String:
 	var empty := 0       # turrets with no rounds
@@ -111,7 +118,11 @@ static func dusk_warning(list: Array) -> String:
 	var lights := 0      # floodlights that won't light
 	var fence := 0       # fence pieces that won't be live
 	var dry_gen := false # a defence waits on a generator with no fuel
+	var low_gen := 0     # v2.9.7: generators under LOW_FUEL cans that defences hang on
 	for e in list:
+		if e.get("type", "") == "generator" and int(e.get("defences", 0)) > 0 \
+				and float(e.get("fuel", 0.0)) > 0.0 and float(e.get("fuel", 0.0)) < LOW_FUEL:
+			low_gen += 1
 		if e.state != STUCK:
 			continue
 		match e.get("type", ""):
@@ -137,11 +148,32 @@ static func dusk_warning(list: Array) -> String:
 		parts.append(_count(lights, "floodlight has", "floodlights have") + " no power")
 	if fence > 0:
 		parts.append(_count(fence, "fence piece has", "fence pieces have") + " no power")
+	if dry_gen and not parts.is_empty():
+		parts.append("a generator they need is out of fuel")
+	if low_gen > 0:
+		parts.append("%s under %d cans of fuel" % [_count(low_gen, "generator is", "generators are"), int(LOW_FUEL)])
 	if parts.is_empty():
 		return ""
-	if dry_gen:
-		parts.append("a generator they need is out of fuel")
 	return "Before night: %s. Press J to see why." % ", ".join(parts)
+
+
+## v2.9.7: how many turrets, floodlights and fence pieces generator `key` would
+## power: joined to it by cable (through switches that are on, as power.gd runs
+## it) or plugged in within PLUG_RANGE. Only asked for generators under
+## LOW_FUEL cans; one walk of the cables plus a pass over the defences
+## (a few hundred at most).
+static func generator_defences(building, key: String) -> int:
+	var rec: Dictionary = building.pieces.get(key, {})
+	if rec.is_empty() or not is_instance_valid(rec.get("node")):
+		return 0
+	var net: Dictionary = building.power_network([key])
+	var gp: Vector3 = rec.node.global_position
+	var n := 0
+	for dk in building.keys_of(DEFENCES):
+		var d: Dictionary = building.pieces[dk]
+		if net.has(dk) or (is_instance_valid(d.get("node")) and gp.distance_to(d.node.global_position) <= building.PLUG_RANGE):
+			n += 1
+	return n
 
 
 ## v2.9.5: the turrets the page's top-up (L) loads: every turret within reach
@@ -429,6 +461,8 @@ static func powered_state(rec: Dictionary, key: String, power: Dictionary) -> Ar
 static func generator_state(building, rec: Dictionary) -> Array:
 	var cans := ceili(float(rec.fuel))
 	var tank := "%d/%d cans" % [cans, int(building.GEN_TANK)]
+	if rec.fuel > 0.0 and rec.fuel < LOW_FUEL:
+		tank += ", low: a night burns about %d" % int(LOW_FUEL)  # v2.9.7: the dusk warning's "why"
 	if rec.fuel <= 0.0:
 		return [STUCK, "out of fuel: add a fuel can with E (or L on this page)"]
 	if rec.get("running", false):

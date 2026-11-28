@@ -3469,6 +3469,7 @@ func _process(_delta: float) -> bool:
 			_test_problem_marks()
 			_test_dusk_warning()
 			_test_turret_top_up()
+			_test_generator_top_up()
 			_test_events()
 			_start_shelter()
 		4280:
@@ -3777,6 +3778,75 @@ func _test_turret_top_up() -> void:
 	b.pieces[t1].ammo = 0
 	inv.add("ammo_9mm", 300)
 	check(main.load_turret(t1) == full and b.pieces[t1].ammo == full, "E still fills a turret to full")
+	main.player.global_position = keep_pos
+	b.load_data([])
+	inv.load_data({})
+
+
+## v2.9.6: L on the base status page also fuels the generators near you.
+func _test_generator_top_up() -> void:
+	var BS = load("res://scripts/base_status.gd")
+	var b = main.building
+	var inv = main.inventory
+	var ui = main.base_status_ui
+	b.load_data([])
+	inv.load_data({})
+	var keep_pos: Vector3 = main.player.global_position
+	main.player.global_position = Vector3(0, keep_pos.y, 0)
+	var put := func(type: String, cx: int) -> String:
+		var slot := {"kind": "obj", "cx": cx, "cz": -9, "dir": 0, "level": 0}
+		var ev: Dictionary = b.evaluate(type, slot)
+		return b.place(type, slot, ev.y) if ev.ok else ""
+	var g1: String = put.call("generator", -8)
+	var g2: String = put.call("generator", -4)
+	var g3: String = put.call("generator", 0)
+	check(g1 != "" and g2 != "" and g3 != "", "three generators are built (%s)" % [[g1, g2, g3]])
+	if g1 == "" or g2 == "" or g3 == "":
+		main.player.global_position = keep_pos
+		return
+	b.pieces[g1].fuel = 0.0
+	b.pieces[g2].fuel = 1.5
+	b.pieces[g3].fuel = 8.0
+	var order: Array = BS.generators_to_fuel(b, Vector3.ZERO).keys
+	check(order == [g1, g2, g3], "driest first: %s" % [order])
+	var r: Dictionary = ui.top_up()
+	check(r.fuel.cans == 0 and ui.note == "You have no fuel cans to pour in", "no turrets, no fuel cans: " + ui.note)
+	# 4 cans: the dry one gets 3 (to the night mark), the half-empty one the last (to 2.5).
+	inv.add("fuel", 4)
+	r = ui.top_up()
+	var f1: float = b.pieces[g1].fuel
+	var f2: float = b.pieces[g2].fuel
+	check(is_equal_approx(f1, 3.0) and is_equal_approx(f2, 2.5) and is_equal_approx(b.pieces[g3].fuel, 8.0), "a short supply goes to the driest first: %.1f, %.1f, %.1f" % [f1, f2, b.pieces[g3].fuel])
+	check(r.fuel.cans == 4 and r.fuel.gens == 2 and r.fuel.short == 1 and inv.count_of("fuel") == 0, "4 cans into 2 generators, one still short (%s)" % [r.fuel])
+	check(ui.note == "Poured 4 fuel cans into 2 generators; out of fuel cans, 1 generator is still under 3 cans", "the page says so: " + ui.note)
+	# Plenty: each fills as far as E would (a can goes in while there's room for a whole one).
+	inv.add("fuel", 30)
+	r = ui.top_up()
+	var tank: float = b.GEN_TANK
+	for k in [g1, g2, g3]:
+		check(b.pieces[k].fuel > tank - 1.0 and b.pieces[k].fuel <= tank, "%s is full (%.1f)" % [k, b.pieces[k].fuel])
+	check(inv.count_of("fuel") == 30 - r.fuel.cans and r.fuel.cans == 7 + 7 + 2, "only what fits is taken (%d cans, %d left)" % [r.fuel.cans, inv.count_of("fuel")])
+	r = ui.top_up()
+	check(r.fuel.cans == 0 and ui.note == "Every generator in reach is full", "full: " + ui.note)
+	# With turrets too, both halves are on one line.
+	var ts := {"kind": "obj", "cx": 4, "cz": -9, "dir": 0, "level": 0}
+	var t: String = b.place("turret", ts, b.evaluate("turret", ts).y)
+	b.pieces[t].ammo = 0
+	b.pieces[g1].fuel = 0.0
+	inv.add("ammo_9mm", 20)
+	r = ui.top_up()
+	check(b.pieces[t].ammo == 20 and is_equal_approx(b.pieces[g1].fuel, tank), "one press loads the turret and fuels the generator")
+	check(ui.note.begins_with("Loaded 20 rounds into 1 turret; out of 9mm") and ui.note.ends_with(". Poured 10 fuel cans into 1 generator"), "both on one line: " + ui.note)
+	# Too far away.
+	main.player.global_position = Vector3(200, keep_pos.y, 0)
+	b.pieces[g1].fuel = 0.0
+	r = ui.top_up()
+	check(r.fuel.cans == 0 and r.fuel.far == 3 and ui.note.contains("No generators within 60 m"), "far from the base: " + ui.note)
+	main.player.global_position = Vector3(0, keep_pos.y, 0)
+	# The page names L for a dry generator; E still pours one can.
+	var gl: Array = BS.generator_state(b, b.pieces[g1])
+	check(gl[0] == BS.STUCK and gl[1].contains("or L on this page"), "a dry generator's line names L: " + gl[1])
+	check(main.power.add_fuel(g1, inv) and is_equal_approx(b.pieces[g1].fuel, 1.0), "E still pours one can")
 	main.player.global_position = keep_pos
 	b.load_data([])
 	inv.load_data({})

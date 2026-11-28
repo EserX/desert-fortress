@@ -23,6 +23,7 @@ const ORDER := [STUCK, IDLE, RUNNING]
 const DEFENCES := ["turret", "floodlight", "electric_fence"]
 const LOW_AMMO := 40        # a turret with fewer rounds than this is flagged (about 9 s of firing)
 const TOP_UP_REACH := 60.0  # v2.9.5: the page's top-up (L) loads turrets this close to you
+const LOW_FUEL := 3.0       # v2.9.6: cans the top-up gives every generator first (a 4-minute night burns about 3)
 
 const COMPASS := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
 
@@ -186,6 +187,83 @@ static func top_up_turrets(building, from: Vector3, load: Callable, reach := TOP
 		if int(building.pieces[key].ammo) < LOW_AMMO:
 			short += 1
 	return {"rounds": rounds, "turrets": got.size(), "short": short, "open": pick.keys.size(), "far": pick.far, "full": pick.full}
+
+
+## v2.9.6: the generators the page's top-up (L) fuels: every generator within
+## reach of you with room for a can, emptiest first. Also how many are full or
+## too far. Runs once per key press over the generators (a handful).
+static func generators_to_fuel(building, from: Vector3, reach := TOP_UP_REACH) -> Dictionary:
+	var keys: Array = []
+	var far := 0
+	var full := 0
+	for key in building.keys_of(["generator"]):
+		var rec: Dictionary = building.pieces.get(key, {})
+		if rec.is_empty() or not is_instance_valid(rec.get("node")):
+			continue
+		if rec.node.global_position.distance_to(from) > reach:
+			far += 1
+		elif float(rec.fuel) > building.GEN_TANK - 1.0:
+			full += 1  # the same "full" as E on a generator (power.add_fuel)
+		else:
+			keys.append(key)
+	keys.sort_custom(func(a, b): return float(building.pieces[a].fuel) < float(building.pieces[b].fuel))
+	return {"keys": keys, "far": far, "full": full}
+
+
+## v2.9.6: pours fuel cans from your pockets into the generators in reach, in
+## two rounds like the turrets: first every generator (emptiest first) up to
+## LOW_FUEL cans, then each one as full as it goes. `add` is power.add_fuel
+## bound to your inventory (key -> true if a can went in), the one place fuel
+## goes into a generator. Returns {"cans", "gens", "short", "open", "far",
+## "full"}, counted like top_up_turrets.
+static func fuel_generators(building, from: Vector3, add: Callable, reach := TOP_UP_REACH) -> Dictionary:
+	var pick := generators_to_fuel(building, from, reach)
+	var got := {}
+	var cans := 0
+	for cap in [LOW_FUEL, building.GEN_TANK]:
+		for key in pick.keys:
+			# At most GEN_TANK cans per generator per round, so this always ends.
+			for i in int(building.GEN_TANK):
+				if float(building.pieces[key].fuel) >= cap or not add.call(key):
+					break
+				cans += 1
+				got[key] = true
+	var short := 0
+	for key in pick.keys:
+		if float(building.pieces[key].fuel) < LOW_FUEL:
+			short += 1
+	return {"cans": cans, "gens": got.size(), "short": short, "open": pick.keys.size(), "far": pick.far, "full": pick.full}
+
+
+## v2.9.6: the generator half of the top-up line ("" when you have none).
+static func fuel_text(r: Dictionary) -> String:
+	var far := ""
+	if r.far > 0:
+		far = " (%s over %d m away)" % [_count(r.far, "generator is", "generators are"), int(TOP_UP_REACH)]
+	if r.cans == 0:
+		if r.open > 0:
+			return "You have no fuel cans to pour in" + far
+		if r.full > 0:
+			return "Every generator in reach is full" + far
+		if r.far > 0:
+			return "No generators within %d m of you" % int(TOP_UP_REACH) + far
+		return ""
+	var out := "Poured %s into %s" % [_count(r.cans, "fuel can", "fuel cans"), _count(r.gens, "generator", "generators")]
+	if r.short > 0:
+		out += "; out of fuel cans, %s still under %d cans" % [_count(r.short, "generator is", "generators are"), int(LOW_FUEL)]
+	return out + far
+
+
+## v2.9.6: the whole top-up line: the turrets' part, then the generators'.
+## With no generators it is just the turrets' line (as in v2.9.5); with
+## generators but no turrets, just the generators'.
+static func top_up_line(turrets: Dictionary, gens: Dictionary) -> String:
+	var g := fuel_text(gens)
+	if g == "":
+		return top_up_text(turrets)
+	if turrets.open + turrets.far + turrets.full == 0:
+		return g
+	return top_up_text(turrets) + ". " + g
 
 
 ## v2.9.5: the line the page shows after a top-up.
@@ -352,7 +430,7 @@ static func generator_state(building, rec: Dictionary) -> Array:
 	var cans := ceili(float(rec.fuel))
 	var tank := "%d/%d cans" % [cans, int(building.GEN_TANK)]
 	if rec.fuel <= 0.0:
-		return [STUCK, "out of fuel: add a fuel can"]
+		return [STUCK, "out of fuel: add a fuel can with E (or L on this page)"]
 	if rec.get("running", false):
 		return [RUNNING, "running, %s" % tank]
 	return [IDLE, "standing by, %s (runs at night, in a wave, or when a machine has work)" % tank]

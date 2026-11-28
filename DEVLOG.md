@@ -2,6 +2,20 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.6 (2026-11-28): L on the status page fuels generators too
+No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.5 "next" list.
+- **Checked first:** all tests passed with no Godot errors before any change.
+- **New: L on the base status page (J) also fuels your generators.** Besides loading the turrets, it pours fuel cans from your pockets into every generator within 60 m of you. Same two rounds as the turrets: first every generator, driest first, gets up to 3 cans (a can runs 90 s, so 3 cover a 4-minute night), then each is filled as far as E would fill it. The yellow line says both: "Loaded 30 rounds into 1 turret. Poured 2 fuel cans into 1 generator; out of fuel cans, 1 generator is still under 3 cans". Other lines: "You have no fuel cans to pour in", "Every generator in reach is full", "No generators within 60 m of you". A dry generator's line now reads "out of fuel: add a fuel can with E (or L on this page)".
+- **Decisions:**
+  - Fuel goes in only through `power.add_fuel()` (one can per call, the same "full" rule as E), so there is still one place fuel enters a generator. The picking and two rounds are `base_status.fuel_generators()`; the combined line is `base_status.top_up_line()`. main.gd untouched. No save changes.
+  - With no generators the line is exactly the v2.9.5 turret line; with generators but no turrets, just the generator part.
+  - Same key and reach as the turrets rather than a new key: one press before dusk readies the base.
+- **Tests (1 new, 17 checks):** driest-first order; no cans; 4 cans give the dry one 3 and the next one the last; plenty fills each and takes only what fits (16 of 30); "full"; one press loads a turret and fuels a generator with both halves on one line; too far away; the dry line names L; E still pours one can. All tests passed (no Godot errors), flow test passed.
+- Screenshot view `97_top_up` now also has 2 fuel cans and a dry generator (checked with both renderer settings).
+
+**Try:** carry some fuel cans and 9mm, press J at your base, then L: turrets get loaded and dry generators fuelled in one go.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): outposts' pipes on a zoomed map round the outpost; a map layer marking spare sprinklers; the dusk warning also flagging generators with under 3 cans (not just dry ones).
+
 ## v2.9.5 (2026-11-28): Load every turret from the base status page
 No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.4 "next" list.
 - **Checked first:** all tests passed with no Godot errors before any change.

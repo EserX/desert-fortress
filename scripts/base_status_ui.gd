@@ -97,12 +97,17 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## v2.9.5: loads every turret within reach from your pockets (emptiest first,
-## all up to the low mark before any fills up) and shows what happened.
+## all up to the low mark before any fills up) and, since v2.9.6, pours fuel
+## cans into every generator in reach the same way; shows what happened.
+## Returns the turrets' result with the generators' under "fuel".
 func top_up() -> Dictionary:
 	if main == null:
 		return {}
-	var r: Dictionary = BaseStatus.top_up_turrets(main.building, main.player.global_position, main.load_turret)
-	note = BaseStatus.top_up_text(r)
+	var at: Vector3 = main.player.global_position
+	var r: Dictionary = BaseStatus.top_up_turrets(main.building, at, main.load_turret)
+	var add_fuel := func(key: String) -> bool: return main.power.add_fuel(key, main.inventory)
+	r["fuel"] = BaseStatus.fuel_generators(main.building, at, add_fuel)
+	note = BaseStatus.top_up_line(r, r.fuel)
 	_note_t = NOTE_TIME
 	refresh()
 	return r
@@ -136,4 +141,4 @@ func _draw_page() -> void:
 		y += ROW
 	if list.size() > fit:
 		_canvas.draw_string(font, Vector2(x, y), "...and %d more" % (list.size() - fit), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)
-	_canvas.draw_string(font, Vector2(x, _canvas.size.y - 50.0), "[!] stuck: needs you (red ! on the map, M)    [ ] idle: nothing to do    [x] working        L loads turrets near you        J or Esc closes", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)
+	_canvas.draw_string(font, Vector2(x, _canvas.size.y - 50.0), "[!] stuck: needs you (red ! on the map, M)    [ ] idle: nothing to do    [x] working        L loads turrets and fuels generators near you        J or Esc closes", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)

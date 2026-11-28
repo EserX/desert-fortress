@@ -362,8 +362,11 @@ func _process(_d: float) -> bool:
 				main.map_ui.zoom = s.get("zoom", 1.0)
 				if not main.map_ui.is_open():
 					main.map_ui.toggle()
-			if s.get("top_up", false):  # v2.9.5: L on the page loads the turrets (30 rounds: not enough)
+			if s.get("top_up", false):  # v2.9.5: L on the page loads the turrets (30 rounds: not enough), v2.9.6: and fuels the generators (2 cans)
+				main.inventory.remove("ammo_9mm", main.inventory.count_of("ammo_9mm"))
+				main.inventory.remove("fuel", main.inventory.count_of("fuel"))
 				main.inventory.add("ammo_9mm", 30)
+				main.inventory.add("fuel", 2)
 				main.base_status_ui.top_up()
 			if s.get("dusk_warning", false):  # v2.9.4: the siren's red line about defences
 				if main.base_status_ui.is_open():

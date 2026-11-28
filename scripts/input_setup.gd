@@ -26,6 +26,7 @@ const ACTIONS := {
 	"turn_right": [KEY_X],  # build mode: turn the piece on (objects 15°)
 	"build_menu": [KEY_T],  # build mode: single pieces / ready-made buildings
 	"base_status": [KEY_J],  # v2.9: the base status page (machines and why they're idle)
+	"top_up": [KEY_L],  # v2.9.5: on the base status page, load every turret in reach from your pockets
 	"hotbar_1": [KEY_1], "hotbar_2": [KEY_2], "hotbar_3": [KEY_3],
 	"hotbar_4": [KEY_4], "hotbar_5": [KEY_5], "hotbar_6": [KEY_6],
 	"hotbar_7": [KEY_7], "hotbar_8": [KEY_8], "hotbar_9": [KEY_9],

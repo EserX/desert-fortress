@@ -1733,12 +1733,12 @@ func use_stamina(cost: float) -> bool:
 	return true
 
 
-## Moves your 9mm rounds into a turret's ammo box. Returns how many went in.
-func load_turret(key: String) -> int:
+## Moves your 9mm rounds into a turret's ammo box (up to `up_to` rounds in it). Returns how many went in.
+func load_turret(key: String, up_to: int = Building.TURRET_AMMO) -> int:
 	var rec: Dictionary = building.pieces.get(key, {})
-	if rec.is_empty():
+	if rec.is_empty() or rec.ammo >= mini(up_to, Building.TURRET_AMMO):
 		return 0
-	var n := inventory.remove("ammo_9mm", Building.TURRET_AMMO - rec.ammo)
+	var n := inventory.remove("ammo_9mm", mini(up_to, Building.TURRET_AMMO) - rec.ammo)
 	rec.ammo += n
 	return n
 

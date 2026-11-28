@@ -3468,6 +3468,7 @@ func _process(_delta: float) -> bool:
 			_test_base_status_defences()
 			_test_problem_marks()
 			_test_dusk_warning()
+			_test_turret_top_up()
 			_test_events()
 			_start_shelter()
 		4280:
@@ -3704,6 +3705,81 @@ func _test_dusk_warning() -> void:
 	b.load_data([])
 	main.day_night.restore(day, 10.0)
 	main.power.tick(0.25)
+
+
+## v2.9.5: L on the base status page loads every turret near you from your pockets.
+func _test_turret_top_up() -> void:
+	var BS = load("res://scripts/base_status.gd")
+	var b = main.building
+	var inv = main.inventory
+	var ui = main.base_status_ui
+	b.load_data([])
+	inv.load_data({})
+	var keep_pos: Vector3 = main.player.global_position
+	main.player.global_position = Vector3(0, keep_pos.y, 0)
+	var put := func(slot: Dictionary) -> String:
+		var ev: Dictionary = b.evaluate("turret", slot)
+		return b.place("turret", slot, ev.y) if ev.ok else ""
+	var r: Dictionary = ui.top_up()
+	check(r.rounds == 0 and ui.note == "You have no turrets yet", "no turrets: nothing to load (%s)" % ui.note)
+	var t1: String = put.call({"kind": "obj", "cx": -9, "cz": 9, "dir": 0, "level": 0})
+	var t2: String = put.call({"kind": "obj", "cx": -5, "cz": 9, "dir": 0, "level": 0})
+	var t3: String = put.call({"kind": "obj", "cx": -1, "cz": 9, "dir": 0, "level": 0})
+	check(t1 != "" and t2 != "" and t3 != "", "three turrets are built (%s)" % [[t1, t2, t3]])
+	if t1 == "" or t2 == "" or t3 == "":
+		main.player.global_position = keep_pos
+		return
+	b.pieces[t1].ammo = 0
+	b.pieces[t2].ammo = 30
+	b.pieces[t3].ammo = 200
+	var order: Array = BS.turrets_to_top_up(b, Vector3.ZERO).keys
+	check(order == [t1, t2, t3], "emptiest first: %s" % [order])
+	r = ui.top_up()
+	check(r.rounds == 0 and ui.note.begins_with("You have no 9mm rounds"), "no rounds in your pockets: " + ui.note)
+	# 50 rounds: both low turrets get to 40 before any fills up.
+	inv.add("ammo_9mm", 50)
+	r = ui.top_up()
+	check(b.pieces[t1].ammo == 40 and b.pieces[t2].ammo == 40 and b.pieces[t3].ammo == 200, "a short supply covers the low ones first: %d, %d, %d" % [b.pieces[t1].ammo, b.pieces[t2].ammo, b.pieces[t3].ammo])
+	check(r.rounds == 50 and r.turrets == 2 and r.short == 0 and inv.count_of("ammo_9mm") == 0, "50 rounds went into 2 turrets (%s)" % [r])
+	check(ui.note == "Loaded 50 rounds into 2 turrets", "the page says so: " + ui.note)
+	# Plenty: every turret fills, the rest stays in your pockets.
+	inv.add("ammo_9mm", 600)
+	r = ui.top_up()
+	var full: int = b.TURRET_AMMO
+	check(b.pieces[t1].ammo == full and b.pieces[t2].ammo == full and b.pieces[t3].ammo == full, "all three are full")
+	check(r.rounds == 3 * full - 280 and inv.count_of("ammo_9mm") == 600 - r.rounds, "only what fits is taken (%d, %d left)" % [r.rounds, inv.count_of("ammo_9mm")])
+	r = ui.top_up()
+	check(r.rounds == 0 and ui.note == "Every turret in reach is full", "full: " + ui.note)
+	# Too few rounds to bring every empty one to 40.
+	b.pieces[t1].ammo = 0
+	b.pieces[t2].ammo = 0
+	inv.load_data({})
+	inv.add("ammo_9mm", 25)
+	r = ui.top_up()
+	check(r.short == 2 and ui.note.contains("out of 9mm, 2 turrets are still under 40"), "it says when you ran out: " + ui.note)
+	# Too far away.
+	main.player.global_position = Vector3(200, keep_pos.y, 0)
+	inv.add("ammo_9mm", 100)
+	r = ui.top_up()
+	check(r.rounds == 0 and r.far == 3 and ui.note.begins_with("No turrets within 60 m"), "far from the base: " + ui.note)
+	main.player.global_position = Vector3(0, keep_pos.y, 0)
+	# The key works only while the page is open.
+	if main.map_ui.is_open():
+		main.map_ui.toggle()
+	var before: int = b.pieces[t1].ammo + b.pieces[t2].ammo
+	ui._unhandled_input(_action("top_up"))
+	check(not ui.is_open() and b.pieces[t1].ammo + b.pieces[t2].ammo == before, "L does nothing with the page shut")
+	ui.toggle()
+	ui._unhandled_input(_action("top_up"))
+	check(b.pieces[t1].ammo + b.pieces[t2].ammo == before + 100, "L on the open page loads them (%d to %d)" % [before, b.pieces[t1].ammo + b.pieces[t2].ammo])
+	ui.toggle()
+	# Loading by hand still fills to full.
+	b.pieces[t1].ammo = 0
+	inv.add("ammo_9mm", 300)
+	check(main.load_turret(t1) == full and b.pieces[t1].ammo == full, "E still fills a turret to full")
+	main.player.global_position = keep_pos
+	b.load_data([])
+	inv.load_data({})
 
 
 ## v2.9.2: turrets, floodlights and electric fences on the base status page.

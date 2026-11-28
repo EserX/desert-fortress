@@ -104,6 +104,7 @@ var shots := [
 	{"name": "94_base_status", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true},
 	{"name": "95_problem_map", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "status_map": true, "zoom": 4.0},
 	{"name": "96_dusk_warning", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 18.6, "base_status": true, "dusk_warning": true},
+	{"name": "97_top_up", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "top_up": true},
 	{"name": "08_menu", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true},
 ]
 
@@ -361,6 +362,9 @@ func _process(_d: float) -> bool:
 				main.map_ui.zoom = s.get("zoom", 1.0)
 				if not main.map_ui.is_open():
 					main.map_ui.toggle()
+			if s.get("top_up", false):  # v2.9.5: L on the page loads the turrets (30 rounds: not enough)
+				main.inventory.add("ammo_9mm", 30)
+				main.base_status_ui.top_up()
 			if s.get("dusk_warning", false):  # v2.9.4: the siren's red line about defences
 				if main.base_status_ui.is_open():
 					main.base_status_ui.toggle()

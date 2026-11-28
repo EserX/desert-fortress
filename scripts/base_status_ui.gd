@@ -13,6 +13,7 @@ const COLOURS := {
 }
 const MARKS := {BaseStatus.RUNNING: "[x]", BaseStatus.STUCK: "[!]", BaseStatus.IDLE: "[ ]"}
 const REFRESH := 0.25   # seconds between new lines while open
+const NOTE_TIME := 6.0  # seconds the top-up line stays up
 const ROW := 24.0
 
 var main: Node  # main.gd
@@ -21,6 +22,9 @@ var _canvas: Control
 var _t := 0.0
 ## The lines last worked out (base_status.gd entries), for drawing and tests.
 var list: Array = []
+## v2.9.5: the line from the last top-up (L) and how long it stays up.
+var note := ""
+var _note_t := 0.0
 
 
 func _ready() -> void:
@@ -65,6 +69,11 @@ func refresh() -> void:
 func _process(delta: float) -> void:
 	if not is_open():
 		return
+	if _note_t > 0.0:
+		_note_t -= delta
+		if _note_t <= 0.0:
+			note = ""
+			_canvas.queue_redraw()
 	_t -= delta
 	if _t <= 0.0:
 		_t = REFRESH
@@ -77,6 +86,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("base_status"):
 		toggle()
 		get_viewport().set_input_as_handled()
+	elif is_open() and event.is_action_pressed("top_up"):
+		top_up()
+		get_viewport().set_input_as_handled()
 	elif is_open() and (event.is_action_pressed("pause") or event.is_action_pressed("map")):
 		toggle()
 		if event.is_action_pressed("map"):
@@ -84,9 +96,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## v2.9.5: loads every turret within reach from your pockets (emptiest first,
+## all up to the low mark before any fills up) and shows what happened.
+func top_up() -> Dictionary:
+	if main == null:
+		return {}
+	var r: Dictionary = BaseStatus.top_up_turrets(main.building, main.player.global_position, main.load_turret)
+	note = BaseStatus.top_up_text(r)
+	_note_t = NOTE_TIME
+	refresh()
+	return r
+
+
 ## How many lines fit on the page at this window size.
 func rows_that_fit() -> int:
-	return maxi(int((_canvas.size.y - 200.0) / ROW), 1)
+	return maxi(int((_canvas.size.y - 200.0 - (22.0 if note != "" else 0.0)) / ROW), 1)
 
 
 func _draw_page() -> void:
@@ -97,6 +121,9 @@ func _draw_page() -> void:
 	y += 34.0
 	_canvas.draw_string(font, Vector2(x, y), BaseStatus.summary(list), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, TEXT)
 	y += 36.0
+	if note != "":
+		_canvas.draw_string(font, Vector2(x, y - 8.0), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1.0, 0.85, 0.4))
+		y += 22.0
 	var fit := rows_that_fit()
 	var width := _canvas.size.x - x * 2.0
 	for i in mini(list.size(), fit):
@@ -109,4 +136,4 @@ func _draw_page() -> void:
 		y += ROW
 	if list.size() > fit:
 		_canvas.draw_string(font, Vector2(x, y), "...and %d more" % (list.size() - fit), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)
-	_canvas.draw_string(font, Vector2(x, _canvas.size.y - 50.0), "[!] stuck: needs you (red ! on the map, M)    [ ] idle: nothing to do    [x] working        J or Esc closes", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)
+	_canvas.draw_string(font, Vector2(x, _canvas.size.y - 50.0), "[!] stuck: needs you (red ! on the map, M)    [ ] idle: nothing to do    [x] working        L loads turrets near you        J or Esc closes", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)

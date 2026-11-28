@@ -2,6 +2,21 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.5 (2026-11-28): Load every turret from the base status page
+No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.4 "next" list.
+- **Checked first:** all tests passed with no Godot errors before any change.
+- **New: L on the base status page (J) tops up your turrets.** Every auto-turret within 60 m of you is loaded with 9mm from your pockets. It goes in two rounds: first every turret, emptiest first, gets up to 40 rounds (the "low" mark), then each one is filled. So 50 rounds and two empty turrets gives 40 + 10 rather than 50 + 0, and none is left empty for the night. A yellow line on the page says what happened for 6 seconds: "Loaded 50 rounds into 2 turrets", "...; out of 9mm, 1 turret is still under 40 rounds", "Every turret in reach is full", "You have no 9mm rounds to load", "No turrets within 60 m of you". An empty or low turret's line now says "load 9mm ammo with E (or L on this page)".
+- **Decisions:**
+  - Only turrets within 60 m of you, so it's a walk-round-the-base shortcut, not ammo sent across the map (the main base zone is 26 m across at the start; 60 m covers an upgraded one from inside it).
+  - Pockets only, like E on a turret. The rounds go in through `main.load_turret()` (it now takes an optional cap), so there is still one place rounds enter a turret. The two-round logic is `base_status.top_up_turrets()`; main.gd: no new lines.
+  - New input action `top_up` (L), only read while the page is open. No save changes.
+- **Tests (1 new, 15 checks):** no turrets; emptiest-first order; no rounds; 50 rounds bring two low turrets to 40 each before the third gets any; 600 rounds fill all three and only what fits is taken; "full"; running short is reported; too far away; L does nothing with the page shut and loads with it open; E still fills to full. All tests passed, flow test passed.
+- New screenshot view `97_top_up` (checked with both renderers).
+- **Fixed on the way: a flaky stone test.** One full test run in five failed "a stone hurts a walker even when its touch isn't reported". `tools/throw_probe.gd` got a `-- quiet` option that cuts the touch report, as that test does: the stone's sweep alone missed 28 of 720 throws. Two causes: the physics step already turns a stone aside within its contact margin, before the next sweep looks (the sweep now looks 15 cm past its move: 13 misses left), and the "first touch" point the sweep finds can sit a hair short of the mutant, so the overlap check there found nothing (it now has a 5 cm margin: 0 misses). Probe after the fix: 720 of 720 with and without the touch report; three full test runs in a row passed. In the game this was already rare (the touch report catches most), but now a hard-thrown stone never slips past.
+
+**Try:** carry some 9mm, press J at your base, then L: every turret nearby gets loaded and the red "no rounds" lines turn green.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): outposts' pipes on a zoomed map round the outpost; a map layer marking spare sprinklers; L on the J page also fuelling dry generators from your pockets.
+
 ## v2.9.4 (2026-11-28): The siren warns about defences that aren't ready
 No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.3 "next" list.
 - **Checked first:** all tests passed with no Godot errors before any change.

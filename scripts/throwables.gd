@@ -24,6 +24,7 @@ const CHARGE_TIME := 0.8       # seconds of holding for a full throw
 const MIN_POWER := 0.4         # a quick click still lobs it a few metres
 const UP_TILT := 0.12          # throws leave a little above the crosshair
 const STONE_HIT_SPEED := 5.0   # m/s a stone needs to hurt
+const SWEEP_AHEAD := 0.15     # m the stone sweep looks past its next move (contact margin and more)
 const STONE_SETTLE := 0.4      # m/s: slower than this a stone is lying still
 const MAX_FLIGHT := 8.0        # seconds before anything still moving lands anyway
 const SPEED_FRAMES := 3       # a hit is judged on the fastest of the last few physics frames
@@ -227,7 +228,10 @@ func _sweep_stone(rec: Dictionary, delta: float) -> void:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = col.shape
 	q.transform = col.global_transform
-	q.motion = v * delta
+	# A little past this frame's move: the physics step already pushes back off a
+	# body within its contact margin, so a stone that ends the frame that close
+	# turned aside before the next sweep looked (v2.9.5: with no touch report, 1 throw in 25 missed).
+	q.motion = v * delta + v.normalized() * SWEEP_AHEAD
 	q.collision_mask = 8 | 32  # mutants and animals only: the ground is left to the contacts
 	var ex: Array[RID] = [body.get_rid()]
 	if player is PhysicsBody3D:
@@ -239,6 +243,9 @@ func _sweep_stone(rec: Dictionary, delta: float) -> void:
 		return
 	q.transform.origin += q.motion * frac[1]
 	q.motion = Vector3.ZERO
+	# The cast's "first touch" point can sit a hair short of the body, and an
+	# exact overlap test there then finds nothing (v2.9.5): give it a margin.
+	q.margin = 0.05
 	for r in space.intersect_shape(q, 4):  # at most 4 results
 		_stone_hit(rec, _target_of(r.collider))
 

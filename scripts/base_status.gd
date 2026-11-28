@@ -22,6 +22,7 @@ const ORDER := [STUCK, IDLE, RUNNING]
 
 const DEFENCES := ["turret", "floodlight", "electric_fence"]
 const LOW_AMMO := 40        # a turret with fewer rounds than this is flagged (about 9 s of firing)
+const TOP_UP_REACH := 60.0  # v2.9.5: the page's top-up (L) loads turrets this close to you
 
 const COMPASS := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
 
@@ -142,6 +143,70 @@ static func dusk_warning(list: Array) -> String:
 	return "Before night: %s. Press J to see why." % ", ".join(parts)
 
 
+## v2.9.5: the turrets the page's top-up (L) loads: every turret within reach
+## of you that isn't full, emptiest first. Also how many are full or too far.
+## Runs once per key press over the turrets (a few dozen at most).
+static func turrets_to_top_up(building, from: Vector3, reach := TOP_UP_REACH) -> Dictionary:
+	var keys: Array = []
+	var far := 0
+	var full := 0
+	for key in building.keys_of(["turret"]):
+		var rec: Dictionary = building.pieces.get(key, {})
+		if rec.is_empty() or not is_instance_valid(rec.get("node")):
+			continue
+		if rec.node.global_position.distance_to(from) > reach:
+			far += 1
+		elif int(rec.ammo) >= building.TURRET_AMMO:
+			full += 1
+		else:
+			keys.append(key)
+	keys.sort_custom(func(a, b): return int(building.pieces[a].ammo) < int(building.pieces[b].ammo))
+	return {"keys": keys, "far": far, "full": full}
+
+
+## v2.9.5: loads the turrets in reach from your pockets, in two rounds: first
+## every turret (emptiest first) up to LOW_AMMO, so a short supply covers them
+## all, then each one to full. `load` is main.load_turret(key, up_to) -> rounds
+## moved, the one place rounds go into a turret. Returns
+## {"rounds", "turrets", "short", "open", "far", "full"}: rounds moved, turrets
+## that got some, turrets still under LOW_AMMO after it, in reach and not full
+## before it, too far, already full.
+static func top_up_turrets(building, from: Vector3, load: Callable, reach := TOP_UP_REACH) -> Dictionary:
+	var pick := turrets_to_top_up(building, from, reach)
+	var got := {}
+	var rounds := 0
+	for cap in [LOW_AMMO, building.TURRET_AMMO]:
+		for key in pick.keys:
+			var n: int = load.call(key, cap)
+			if n > 0:
+				rounds += n
+				got[key] = true
+	var short := 0
+	for key in pick.keys:
+		if int(building.pieces[key].ammo) < LOW_AMMO:
+			short += 1
+	return {"rounds": rounds, "turrets": got.size(), "short": short, "open": pick.keys.size(), "far": pick.far, "full": pick.full}
+
+
+## v2.9.5: the line the page shows after a top-up.
+static func top_up_text(r: Dictionary) -> String:
+	var far := ""
+	if r.far > 0:
+		far = " (%s over %d m away)" % [_count(r.far, "turret is", "turrets are"), int(TOP_UP_REACH)]
+	if r.rounds == 0:
+		if r.open > 0:
+			return "You have no 9mm rounds to load" + far
+		if r.full > 0:
+			return "Every turret in reach is full" + far
+		if r.far > 0:
+			return "No turrets within %d m of you" % int(TOP_UP_REACH) + far
+		return "You have no turrets yet"
+	var out := "Loaded %d rounds into %s" % [r.rounds, _count(r.turrets, "turret", "turrets")]
+	if r.short > 0:
+		out += "; out of 9mm, %s still under %d rounds" % [_count(r.short, "turret is", "turrets are"), LOW_AMMO]
+	return out + far
+
+
 static func _count(n: int, one: String, many: String) -> String:
 	return "%d %s" % [n, one if n == 1 else many]
 
@@ -251,9 +316,9 @@ static func furnace_state(building, rec: Dictionary) -> Array:
 static func turret_state(building, rec: Dictionary, key: String, power: Dictionary) -> Array:
 	var rounds := "%d/%d rounds" % [rec.ammo, building.TURRET_AMMO]
 	if rec.ammo <= 0:
-		return [STUCK, "no rounds: load 9mm ammo with E"]
+		return [STUCK, "no rounds: load 9mm ammo with E (or L on this page)"]
 	if rec.ammo < LOW_AMMO:
-		return [STUCK, "low, %s: load 9mm ammo with E" % rounds]
+		return [STUCK, "low, %s: load 9mm ammo with E (or L on this page)" % rounds]
 	if rec.get("powered", false):
 		return [RUNNING, "ready, %s, on power (aims and fires faster)" % rounds]
 	match power.get(key, ""):

@@ -3,6 +3,7 @@ extends SceneTree
 ## whether a thrown stone can pass through a mutant. Run with:
 ##   godot --headless --path . -s tools/throw_probe.gd --fixed-fps 60
 ## Prints one line per batch and the total.
+## Add "-- quiet" to cut each stone's touch report, so only the sweep can hit.
 
 const BATCH := 24
 const ROUNDS := 30
@@ -17,9 +18,11 @@ var hits := 0
 var thrown := 0
 var miss_notes: Array[String] = []
 var contacts: Array[String] = []
+var quiet := false
 
 
 func _initialize() -> void:
+	quiet = OS.get_cmdline_user_args().has("quiet")
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 
@@ -42,6 +45,9 @@ func _start_round() -> void:
 		var p: Vector3 = w.global_position
 		var b: RigidBody3D = th.throw("stone", p + Vector3(0, 1.3, -4.0), Vector3(0, 0, 18))
 		stones.append(b)
+		if quiet:
+			for cn in b.body_entered.get_connections():
+				b.body_entered.disconnect(cn.callable)
 		var idx := walkers.size() - 1
 		var r := round_i
 		b.body_entered.connect(func(o: Node):

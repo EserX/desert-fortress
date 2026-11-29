@@ -1423,7 +1423,7 @@ func _purifier_pipe_sample(p: Node3D) -> void:
 
 
 ## v2.8.4: a water network for the map: a sprinkler chain to a purifier, one
-## turned off, one with no pipe, and a dew collector.
+## turned off, one with no pipe, and a dew collector with a spare sprinkler.
 func _water_map_sample() -> void:
 	var b = main.building
 	var w = main.water
@@ -1441,6 +1441,7 @@ func _water_map_sample() -> void:
 	var s3: String = put.call("sprinkler", -7, 6)
 	put.call("sprinkler", 1, -11)
 	put.call("dew_collector", -9, -8)
+	put.call("sprinkler", -8, -7)  # v2.9.15: inside the dew collector's reach: spare (yellow ring)
 	for pair in [["main", s1], [s1, s2], [s2, pk], ["main", s3]]:
 		if pair[0] != "" and pair[1] != "":
 			w.connect_pipe(pair[0], pair[1])

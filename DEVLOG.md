@@ -2,6 +2,20 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.15 (2026-11-29): Spare sprinklers ringed on the map
+No player feedback was waiting and every roadmap item is done. The last few runs all took the third idea on the list, so this run took one that had waited since v2.8.9: a map layer marking spare sprinklers.
+- **Checked first:** the code was clean at the start (v2.9.14 had passed all tests); the full suite was run after the change.
+- **New: yellow rings on the map (M).** Every sprinkler or dew collector whose squares are all watered by another one too gets a yellow ring round its dot ("spare" next to it once zoomed in to x4), and a yellow line under the map counts them: "1 spare (yellow ring): others water its squares too". Pick those up with G in build mode and put them where the ground is dry. The legend explains the ring.
+- **Decisions:**
+  - Only rings what you could move **all together** without drying a square. Two sprinklers on the same spot would each be "spare" on their own, but moving both dries the ground, so the pieces are checked one by one (in a fixed order, so the rings don't jump about) and one only counts as spare if its squares are still watered once the spare ones before it are gone. The hammer prompt (v2.8.9) still judges each piece on its own, so with twins the hammer calls both "spare" and the map rings one.
+  - Same squares as the build line and the hammer (`build_mode.watered_cells()`), and as there it counts whether a piece covers a square, not whether it has water today.
+  - Its own small script, `scripts/spare_water.gd`; the map works it out with the red marks, cached by `building.revision`, so it's only redone when the base changes. main.gd untouched. No save changes.
+- **Tests (1 new, 13 checks):** nothing built; a lone sprinkler; twins (only one spare); a sprinkler inside a dew collector's reach (spare, whichever comes first; the dew collector isn't); two 4 m apart; turrets ignored; one ringed by eight others is spare and every square stays watered without the spare ones; the count line; in play: a lone built sprinkler, then a dew collector 2 m off rings it on the map (and the hammer agrees), taking it down clears the ring within a quarter second. All tests passed with no Godot errors.
+- Screenshot view `90_water_map` now has a spare sprinkler beside the dew collector (checked, with `12_map` and `95_problem_map`).
+
+**Try:** open the map (M) and zoom in with the mouse wheel: any yellow-ringed sprinkler can be moved with G in build mode to a dry patch.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): outposts' pipes on a zoomed map round the outpost; the guide skipping pieces you mark "ignore" on the J page; K on the J page guiding you to the spare sprinklers.
+
 ## v2.9.14 (2026-11-29): The green "all ready" line counts your fixes
 No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.13 "next" list.
 - **Checked first:** the code was clean at the start (v2.9.13 had passed all tests); the full suite was run after the change.

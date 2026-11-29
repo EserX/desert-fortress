@@ -3467,6 +3467,7 @@ func _process(_delta: float) -> bool:
 			_test_base_status()
 			_test_base_status_defences()
 			_test_problem_marks()
+			_test_spare_sprinklers()
 			_test_dusk_warning()
 			_test_dusk_low_fuel()
 			_test_low_gen_marks()
@@ -3663,6 +3664,73 @@ func _test_problem_marks() -> void:
 	b.load_data([])
 	main.day_night.restore(day, 10.0)
 	main.power.tick(0.25)
+
+
+## v2.9.15: the map rings sprinklers and dew collectors whose squares others water too.
+func _test_spare_sprinklers() -> void:
+	var SW = load("res://scripts/spare_water.gd")
+	var BM = load("res://scripts/build_mode.gd")
+	var nodes: Array = []
+	var rec := func(type: String, pos: Vector3) -> Dictionary:
+		var n := Node3D.new()
+		root.add_child(n)
+		n.global_position = pos
+		nodes.append(n)
+		return {"type": type, "node": n}
+	var p0 := Vector3(2, 0, 2)
+	check(SW.find({}).is_empty() and SW.count_line([]) == "", "nothing built: nothing spare, no line")
+	var lone: Array = SW.find({"a": rec.call("sprinkler", p0)})
+	check(lone.is_empty(), "a lone sprinkler isn't spare")
+	var twins: Array = SW.find({"b": rec.call("sprinkler", p0), "a": rec.call("sprinkler", p0)})
+	check(twins.size() == 1 and twins[0].key == "a", "two on the same spot: only one is spare, so moving every marked one keeps the squares (%s)" % str(twins.map(func(m): return m.key)))
+	var under: Array = SW.find({"a": rec.call("sprinkler", p0), "b": rec.call("dew_collector", p0)})
+	var under2: Array = SW.find({"b": rec.call("sprinkler", p0), "a": rec.call("dew_collector", p0)})
+	check(under.size() == 1 and under[0].type == "sprinkler" and under2.size() == 1 and under2[0].type == "sprinkler", "a sprinkler inside a dew collector's reach is spare, the dew collector (with squares of its own) isn't, whichever comes first")
+	var apart: Array = SW.find({"a": rec.call("sprinkler", p0), "b": rec.call("sprinkler", p0 + Vector3(4, 0, 0))})
+	check(apart.is_empty(), "two 4 m apart each water squares of their own: neither is spare")
+	var others: Array = SW.find({"a": rec.call("turret", p0), "b": rec.call("sprinkler", p0), "c": rec.call("generator", p0)})
+	check(others.is_empty(), "turrets and other pieces don't count as watering")
+	var ring: Dictionary = {"m": rec.call("sprinkler", p0)}
+	var i := 0
+	for d in [Vector3(4, 0, 0), Vector3(-4, 0, 0), Vector3(0, 0, 4), Vector3(0, 0, -4), Vector3(4, 0, 4), Vector3(-4, 0, -4), Vector3(4, 0, -4), Vector3(-4, 0, 4)]:
+		ring["r%d" % i] = rec.call("sprinkler", p0 + d)
+		i += 1
+	var ringed: Array = SW.find(ring)
+	var covered := true
+	var mine: Array = BM.watered_cells("sprinkler", p0)
+	var left := {}
+	for k in ring.keys():
+		if not ringed.any(func(m): return m.key == k):
+			for c in BM.watered_cells("sprinkler", ring[k].node.global_position):
+				left[c] = true
+	for k in ring.keys():
+		for c in BM.watered_cells("sprinkler", ring[k].node.global_position):
+			covered = covered and left.has(c)
+	check(ringed.any(func(m): return m.key == "m") and covered, "one ringed by eight others is spare, and without every spare one each square is still watered (%d spare)" % ringed.size())
+	check(mine.size() > 0 and SW.count_line([{}]).begins_with("1 spare (yellow ring)") and SW.count_line([{}, {}]).begins_with("2 spare (yellow rings)"), "the map line counts them: " + SW.count_line([{}, {}]))
+	for n in nodes:
+		n.free()
+	# In play: the map rings a built sprinkler next to a dew collector.
+	var b = main.building
+	b.load_data([])
+	var ss: Dictionary = b.slot_for("sprinkler", Vector3(-12, 0, -4), 0)
+	var sk: String = b.place("sprinkler", ss, b.evaluate("sprinkler", ss).y)
+	var ui = main.map_ui
+	if ui.is_open():
+		ui.toggle()
+	ui.toggle()
+	check(sk != "" and ui.is_open() and ui.spare.is_empty(), "the map: a lone built sprinkler has no ring")
+	ui.toggle()
+	var ds: Dictionary = b.slot_for("dew_collector", Vector3(-10, 0, -4), 0)
+	var dk: String = b.place("dew_collector", ds, b.evaluate("dew_collector", ds).y)
+	ui.toggle()
+	check(dk != "" and ui.spare.size() == 1 and ui.spare[0].key == sk, "build a dew collector 2 m off and opening the map rings the sprinkler (%d)" % ui.spare.size())
+	check(main.build_mode.own_squares(sk).x == 0, "the hammer calls it spare too")
+	b.remove(dk)
+	ui._process(0.3)
+	check(ui.spare.is_empty(), "take the dew collector down and the ring goes within a quarter second")
+	ui.toggle()
+	b.load_data([])
 
 
 ## v2.9.4: the siren warns about defences that won't be ready for the night.

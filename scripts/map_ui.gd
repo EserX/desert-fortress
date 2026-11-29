@@ -19,13 +19,19 @@ const DEW := Color(0.1, 0.6, 0.55)     # dew collectors
 const FRAME := Color(0.12, 0.08, 0.05)  # round the map while zoomed in
 const PROBLEM := Color(0.95, 0.12, 0.08)  # v2.9.3: a stuck piece (base status)
 const LOW := Color(1.0, 0.62, 0.08)       # v2.9.8: a generator defences hang on that won't last the night
+const SPARE := Color(1.0, 0.88, 0.2)    # v2.9.15: a spare sprinkler or dew collector
 const BaseStatus = preload("res://scripts/base_status.gd")
+const SpareWater = preload("res://scripts/spare_water.gd")
 const PROBLEM_REFRESH := 0.25  # seconds between new marks while open (like the J page)
 
 ## v2.9.3: where the stuck pieces are (base_status.problem_marks()), worked out
 ## four times a second while the map is open.
 var problems: Array = []
 var _problem_t := 0.0
+## v2.9.15: sprinklers and dew collectors whose squares others water too
+## (spare_water.gd), worked out with the red marks (cached by building.revision).
+var spare: Array = []
+var _spare := SpareWater.new()
 
 
 func _ready() -> void:
@@ -72,8 +78,11 @@ func refresh_problems() -> void:
 	_problem_t = PROBLEM_REFRESH
 	if main == null or main.get("building") == null:
 		problems = []
+		spare = []
 		return
 	problems = BaseStatus.problem_marks(BaseStatus.entries(main.building, main.water, main.oases))
+	_spare.building = main.building
+	spare = _spare.marks()
 
 
 ## Mouse wheel while the map is open zooms in and out on the base (and doesn't
@@ -132,6 +141,7 @@ func _draw_map() -> void:
 	_canvas.draw_rect(Rect2(b - Vector2(7, 7), Vector2(14, 14)), Color(0.8, 0.15, 0.1))
 	_canvas.draw_string(font, b + Vector2(10, 5), "Base", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
 	_draw_water()
+	_draw_spare(font)
 	# Discovered places.
 	for place in main.places:
 		if not main.discovered.has(place.key):
@@ -181,6 +191,7 @@ func _draw_map() -> void:
 		_canvas.draw_arc(c, RADIUS_PX + 16.0 + far * 0.5, 0.0, TAU, 96, FRAME, far + 2.0)
 	_canvas.draw_string(font, c + Vector2(-8, -RADIUS_PX - 22), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.95, 0.85))
 	_draw_problem_count(font)
+	_draw_spare_count(font)
 	# Player arrow.
 	var pp := to_map(main.player.global_position)
 	if pp.distance_to(c) > RADIUS_PX:  # zoomed in and you're off the edge: on the rim
@@ -191,7 +202,7 @@ func _draw_map() -> void:
 	_canvas.draw_colored_polygon(PackedVector2Array([pp + f * 12, pp - f * 7 + s * 7, pp - f * 3, pp - f * 7 - s * 7]), Color(0.1, 0.3, 0.9))
 	# Legend.
 	var y := 120.0
-	for line in ["MAP", "Brown block: wreck", "Grey corner: ruin", "Green dot: still has loot", "Green square: supply crate", "Blue: oasis (purple: nest)", "Red dots: tonight's wave", "Blue arrow: you", "Brown to green: your land", "Blue lines: water pipes", "Blue dots: sprinklers", "Blue squares: purifiers", "  (grey: no water, dark: off)", "Teal ring: dew collector", "Red !: stuck, needs you (J: why)", "Amber !: generator low for the night", "Mouse wheel: zoom (x%d)" % int(zoom), "", "J: base status (machines, defences)", "M or Esc closes"]:
+	for line in ["MAP", "Brown block: wreck", "Grey corner: ruin", "Green dot: still has loot", "Green square: supply crate", "Blue: oasis (purple: nest)", "Red dots: tonight's wave", "Blue arrow: you", "Brown to green: your land", "Blue lines: water pipes", "Blue dots: sprinklers", "Blue squares: purifiers", "  (grey: no water, dark: off)", "Teal ring: dew collector", "Yellow ring: spare, others water", "  its squares (G moves it)", "Red !: stuck, needs you (J: why)", "Amber !: generator low for the night", "Mouse wheel: zoom (x%d)" % int(zoom), "", "J: base status (machines, defences)", "M or Esc closes"]:
 		_canvas.draw_string(font, Vector2(30, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 22 if line == "MAP" else 16, Color(1, 0.95, 0.85))
 		y += 26.0
 	_draw_livable(font)
@@ -272,6 +283,26 @@ func _draw_problem_count(font: Font) -> void:
 	var line := BaseStatus.problem_count_line(problems)
 	var w := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	_canvas.draw_string(font, Vector2(c.x - w * 0.5, c.y - r - 44.0), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.55, 0.4))
+
+
+## v2.9.15: a yellow ring round each spare sprinkler or dew collector, with
+## "spare" once zoomed in to x4 or more (a handful of marks, while open).
+func _draw_spare(font: Font) -> void:
+	for m in spare:
+		var p := to_map(m.pos)
+		_canvas.draw_arc(p, 6.5, 0.0, TAU, 20, SPARE, 2.0)
+		if zoom >= 4.0:
+			_canvas.draw_string(font, p + Vector2(8, -6), "spare", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, SPARE.darkened(0.45))
+
+
+## "2 spare (yellow rings): ..." under the map (drawn after the zoom frame).
+func _draw_spare_count(font: Font) -> void:
+	var line := SpareWater.count_line(spare)
+	if line == "":
+		return
+	var c := _canvas.size * 0.5
+	var w := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	_canvas.draw_string(font, Vector2(c.x - w * 0.5, c.y + radius_px() + 42.0), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SPARE)
 
 
 ## The green % and the livable score with its parts and milestones, on the right.

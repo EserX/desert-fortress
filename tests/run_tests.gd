@@ -3468,6 +3468,7 @@ func _process(_delta: float) -> bool:
 			_test_base_status_defences()
 			_test_problem_marks()
 			_test_spare_sprinklers()
+			_test_map_outpost_focus()
 			_test_dusk_warning()
 			_test_dusk_low_fuel()
 			_test_low_gen_marks()
@@ -3731,6 +3732,64 @@ func _test_spare_sprinklers() -> void:
 	check(ui.spare.is_empty(), "take the dew collector down and the ring goes within a quarter second")
 	ui.toggle()
 	b.load_data([])
+
+
+## v2.9.16: O on the map centres a zoomed map on each claimed outpost, then the base.
+func _test_map_outpost_focus() -> void:
+	var ui = main.map_ui
+	var oa = main.oases
+	var was: Array = []
+	for o in oa.list:
+		was.append(o.claimed)
+		o.claimed = false
+	if ui.is_open():
+		ui.toggle()
+	ui.zoom = 1.0
+	ui.focus = -1
+	ui.toggle()
+	check(ui.outposts().is_empty() and ui.next_focus() == -1 and ui.zoom == 1.0 and ui.centre() == Vector3.ZERO, "no outposts: O keeps the map on the base, unzoomed")
+	check(ui.to_map(Vector3.ZERO).is_equal_approx(ui._canvas.size * 0.5), "the base sits in the middle")
+	check(oa.list.size() >= 2, "at least two oases to claim (%d)" % oa.list.size())
+	if oa.list.size() < 2:
+		ui.toggle()
+		return
+	oa.list[0].claimed = true
+	oa.list[1].claimed = true
+	check(ui.outposts() == [0, 1], "two claimed outposts in order")
+	check(ui.next_focus() == 0 and ui.zoom == 4.0, "O: centred on outpost 1 and zoomed to x4 (x%d)" % int(ui.zoom))
+	check(ui.centre() == oa.list[0].post_pos and ui.to_map(oa.list[0].post_pos).is_equal_approx(ui._canvas.size * 0.5), "outpost 1's post is in the middle of the map")
+	check(ui.focus_line() == "Outpost 1   (O: next outpost)", "the line over the map names it: " + ui.focus_line())
+	var off: Vector3 = oa.list[0].post_pos + Vector3(3, 0, 4)
+	var px: float = ui.to_map(off).distance_to(ui._canvas.size * 0.5)
+	check(absf(px - 5.0 * absf(ui.map_scale())) < 0.01, "a sprinkler 5 m from the post is 5 m off the middle at the map's scale (%.2f px, %.2f px a metre)" % [px, ui.map_scale()])
+	ui.zoom_step(1)
+	check(ui.zoom == 8.0 and ui.centre() == oa.list[0].post_pos, "the mouse wheel zooms round the outpost")
+	ui.zoom = 1.0
+	check(ui.centre() == Vector3.ZERO and ui.focus_line() == "", "zoomed right out the whole map shows, the base in the middle")
+	check(ui.next_focus() == 1 and ui.zoom == 4.0 and ui.centre() == oa.list[1].post_pos, "O again: outpost 2, zoomed in again")
+	check(ui.focus_line().ends_with("(O: back to the base)"), "the last one says O goes back: " + ui.focus_line())
+	check(ui.next_focus() == -1 and ui.centre() == Vector3.ZERO and ui.zoom == 4.0, "O after the last: back on the base, still zoomed")
+	ui.next_focus()
+	oa.list[0].claimed = false
+	check(ui.centre() == Vector3.ZERO and ui.focus_line() == "", "an outpost that is no longer held falls back to the base")
+	check(ui.next_focus() == 1, "and O goes on to the one still held")
+	ui.focus = 99
+	check(ui.centre() == Vector3.ZERO and ui.next_focus() == 1, "a focus past the list is the base, O starts from the first outpost")
+	# The O key reaches the map while it is open.
+	ui.focus = -1
+	var ev := InputEventAction.new()
+	ev.action = "map_focus"
+	ev.pressed = true
+	ui._input(ev)
+	check(ui.focus == 1, "pressing O on the open map moves it to the outpost")
+	ui._canvas.queue_redraw()
+	ui.toggle()
+	ui._input(ev)
+	check(ui.focus == 1, "with the map closed O does nothing")
+	for i in was.size():
+		oa.list[i].claimed = was[i]
+	ui.focus = -1
+	ui.zoom = 1.0
 
 
 ## v2.9.4: the siren warns about defences that won't be ready for the night.

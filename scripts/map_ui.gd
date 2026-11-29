@@ -8,6 +8,10 @@ var _canvas: Control
 ## v2.8.4: how far the map is zoomed in on the base (mouse wheel while it's open).
 var zoom := 1.0
 const ZOOMS := [1.0, 2.0, 4.0, 8.0]
+## v2.9.16: what a zoomed map is centred on: -1 the base, otherwise the index of
+## a claimed outpost in main.oases.list (O while the map is open steps through them).
+var focus := -1
+const FOCUS_ZOOM := 4.0  # O on a map that isn't zoomed in zooms to this
 
 const SAND := Color(0.86, 0.72, 0.5, 0.95)
 const MOUNTAIN := Color(0.55, 0.38, 0.27)
@@ -93,6 +97,56 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		zoom_step(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("map_focus"):
+		next_focus()
+		get_viewport().set_input_as_handled()
+
+
+## v2.9.16: the claimed outposts' indexes in main.oases.list, in order.
+func outposts() -> Array:
+	var out: Array = []
+	if main == null or main.get("oases") == null:
+		return out
+	for i in main.oases.list.size():
+		if main.oases.list[i].get("claimed", false):
+			out.append(i)
+	return out
+
+
+## v2.9.16: O on the map: centre on the next claimed outpost (zooming in to x4
+## if the map wasn't zoomed), and after the last one back on the base.
+## With no outposts it stays on the base. Returns the new focus.
+func next_focus() -> int:
+	var list := outposts()
+	if list.is_empty():
+		focus = -1
+		return focus
+	var at := list.find(focus)
+	focus = list[at + 1] if at + 1 < list.size() else -1
+	if at < 0:
+		focus = list[0]
+	if focus >= 0 and zoom < FOCUS_ZOOM:
+		zoom = FOCUS_ZOOM
+	return focus
+
+
+## v2.9.16: the world point in the middle of the map: the base, or the outpost
+## in focus once zoomed in (an outpost that is no longer claimed falls back to the base).
+func centre() -> Vector3:
+	if zoom <= 1.0 or focus < 0 or main == null or main.get("oases") == null:
+		return Vector3.ZERO
+	if focus >= main.oases.list.size() or not main.oases.list[focus].get("claimed", false):
+		return Vector3.ZERO
+	var p: Variant = main.oases.list[focus].get("post_pos")
+	return p if p is Vector3 else Vector3.ZERO
+
+
+## v2.9.16: the name over a map centred on an outpost ("" on the base).
+func focus_line() -> String:
+	if centre() == Vector3.ZERO:
+		return ""
+	var list := outposts()
+	return "Outpost %d   (O: %s)" % [focus + 1, "next outpost" if list.find(focus) + 1 < list.size() else "back to the base"]
 
 
 ## One zoom step in (+1) or out (-1), within ZOOMS.
@@ -124,9 +178,10 @@ func map_scale() -> float:
 	return radius_px() / main.terrain.PLAY_RADIUS * zoom
 
 
-## World x/z to a point on the canvas (the base is always in the middle).
+## World x/z to a point on the canvas (the base, or the outpost in focus, in the middle).
 func to_map(p: Vector3) -> Vector2:
-	return _canvas.size * 0.5 + Vector2(p.x, p.z) * map_scale()
+	var o := centre()
+	return _canvas.size * 0.5 + Vector2(p.x - o.x, p.z - o.z) * map_scale()
 
 
 func _draw_map() -> void:
@@ -134,7 +189,11 @@ func _draw_map() -> void:
 	var RADIUS_PX := radius_px()
 	var font := ThemeDB.fallback_font
 	_canvas.draw_circle(c, RADIUS_PX + 16.0, MOUNTAIN)
-	_canvas.draw_circle(c, RADIUS_PX, SAND)
+	if centre() == Vector3.ZERO:
+		_canvas.draw_circle(c, RADIUS_PX, SAND)
+	else:  # v2.9.16: round an outpost the edge of the play area may be in view
+		_canvas.draw_circle(c, RADIUS_PX, MOUNTAIN)
+		_canvas.draw_circle(to_map(Vector3.ZERO), main.terrain.PLAY_RADIUS * map_scale(), SAND, true, -1.0, false)
 	_draw_green()
 	# Base.
 	var b := to_map(Vector3.ZERO)
@@ -192,6 +251,7 @@ func _draw_map() -> void:
 	_canvas.draw_string(font, c + Vector2(-8, -RADIUS_PX - 22), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.95, 0.85))
 	_draw_problem_count(font)
 	_draw_spare_count(font)
+	_draw_focus_line(font)
 	# Player arrow.
 	var pp := to_map(main.player.global_position)
 	if pp.distance_to(c) > RADIUS_PX:  # zoomed in and you're off the edge: on the rim
@@ -202,7 +262,9 @@ func _draw_map() -> void:
 	_canvas.draw_colored_polygon(PackedVector2Array([pp + f * 12, pp - f * 7 + s * 7, pp - f * 3, pp - f * 7 - s * 7]), Color(0.1, 0.3, 0.9))
 	# Legend.
 	var y := 120.0
-	for line in ["MAP", "Brown block: wreck", "Grey corner: ruin", "Green dot: still has loot", "Green square: supply crate", "Blue: oasis (purple: nest)", "Red dots: tonight's wave", "Blue arrow: you", "Brown to green: your land", "Blue lines: water pipes", "Blue dots: sprinklers", "Blue squares: purifiers", "  (grey: no water, dark: off)", "Teal ring: dew collector", "Yellow ring: spare, others water", "  its squares (G moves it)", "Red !: stuck, needs you (J: why)", "Amber !: generator low for the night", "Mouse wheel: zoom (x%d)" % int(zoom), "", "J: base status (machines, defences)", "M or Esc closes"]:
+	for line in ["MAP", "Brown block: wreck", "Grey corner: ruin", "Green dot: still has loot", "Green square: supply crate", "Blue: oasis (purple: nest)", "Red dots: tonight's wave", "Blue arrow: you", "Brown to green: your land", "Blue lines: water pipes", "Blue dots: sprinklers", "Blue squares: purifiers", "  (grey: no water, dark: off)", "Teal ring: dew collector", "Yellow ring: spare, others water", "  its squares (G moves it)", "Red !: stuck, needs you (J: why)", "Amber !: generator low for the night", "Mouse wheel: zoom (x%d)" % int(zoom), "O: zoom on your outposts", "", "J: base status (machines, defences)", "M or Esc closes"]:
+		if line.begins_with("O:") and outposts().is_empty():
+			continue
 		_canvas.draw_string(font, Vector2(30, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 22 if line == "MAP" else 16, Color(1, 0.95, 0.85))
 		y += 26.0
 	_draw_livable(font)
@@ -285,6 +347,17 @@ func _draw_problem_count(font: Font) -> void:
 	_canvas.draw_string(font, Vector2(c.x - w * 0.5, c.y - r - 44.0), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.55, 0.4))
 
 
+## v2.9.16: "Outpost 2  (O: next outpost)" under the map while centred on one
+## (the spare line moves down under it; drawn after the zoom frame).
+func _draw_focus_line(font: Font) -> void:
+	var line := focus_line()
+	if line == "":
+		return
+	var c := _canvas.size * 0.5
+	var w := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	_canvas.draw_string(font, Vector2(c.x - w * 0.5, c.y + radius_px() + 42.0), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.55, 0.8, 1.0))
+
+
 ## v2.9.15: a yellow ring round each spare sprinkler or dew collector, with
 ## "spare" once zoomed in to x4 or more (a handful of marks, while open).
 func _draw_spare(font: Font) -> void:
@@ -302,7 +375,7 @@ func _draw_spare_count(font: Font) -> void:
 		return
 	var c := _canvas.size * 0.5
 	var w := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	_canvas.draw_string(font, Vector2(c.x - w * 0.5, c.y + radius_px() + 42.0), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SPARE)
+	_canvas.draw_string(font, Vector2(c.x - w * 0.5, c.y + radius_px() + (64.0 if focus_line() != "" else 42.0)), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, SPARE)
 
 
 ## The green % and the livable score with its parts and milestones, on the right.

@@ -2,6 +2,21 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.16 (2026-11-29): Zoom the map on your outposts
+No player feedback was waiting and every roadmap item is done. The idea "outposts' pipes on a zoomed map round the outpost" had waited on the list since v2.9.12, so this run took it.
+- **Checked first:** the code was clean at the start (v2.9.15 had passed all tests); the full suite was run after the change.
+- **New: O on the map (M) centres it on your outposts.** Zooming with the mouse wheel always centred on the base, so an outpost's pipes and sprinklers were off the edge. Now, once you hold an outpost, **O** on the open map zooms in to x4 (or keeps a closer zoom) round the first outpost's post; O again goes to the next outpost, and after the last one back to the base. A blue line under the map names it: "Outpost 1   (O: next outpost)" or "(O: back to the base)". The mouse wheel zooms round whichever place is in the middle. The legend shows "O: zoom on your outposts" only once you hold one.
+- **Decisions:**
+  - A key rather than clicking the map: the map doesn't free the mouse (the game keeps running while it is open), so a click would swing your weapon. O was free; it only acts while the map is open.
+  - Zoomed all the way out (x1) the whole desert is shown with the base in the middle as before, whatever is in focus. An outpost you no longer hold falls back to the base.
+  - Round an outpost near the edge of the desert the mountain rim is drawn where the play area really ends, instead of sand.
+  - Not saved (a map view, like the zoom). All in `map_ui.gd` plus one key in `input_setup.gd`; main.gd untouched. No save changes.
+- **Tests (1 new, 18 checks):** no outposts: O keeps the base, unzoomed; two claimed: O centres on outpost 1 at x4 and its post is the middle of the map; a point 5 m off the post is 5 m off at the map's scale; the wheel zooms round the outpost; x1 shows the whole map; O again: outpost 2, then back to the base still zoomed; a lost outpost falls back and O skips it; a bad focus value; the O key reaches the open map and does nothing with it closed. All tests passed with no Godot errors; the flow test passed too.
+- New screenshot view `88b_outpost_map` (the outpost's two sprinklers and pipe at x8), checked with `12_map`, `68_oasis_map`, `90_water_map` and `95_problem_map`.
+
+**Try:** claim an outpost, put a sprinkler by its spring and pipe it on to another, then open the map (M) and press O.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): the guide skipping pieces you mark "ignore" on the J page; K on the J page guiding you to the spare sprinklers; the outposts' stuck pieces listed on the J page under their own heading.
+
 ## v2.9.15 (2026-11-29): Spare sprinklers ringed on the map
 No player feedback was waiting and every roadmap item is done. The last few runs all took the third idea on the list, so this run took one that had waited since v2.8.9: a map layer marking spare sprinklers.
 - **Checked first:** the code was clean at the start (v2.9.14 had passed all tests); the full suite was run after the change.

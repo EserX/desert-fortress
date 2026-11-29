@@ -96,6 +96,7 @@ var shots := [
 	{"name": "86_purifier", "pos": Vector3(5, 0, 2), "yaw": 0.0, "pitch": -0.3, "hour": 14.0, "purifier": true},
 	{"name": "87_purifier_spring", "pos": Vector3(5, 0, 2), "yaw": 0.0, "pitch": -0.3, "hour": 14.0, "purifier": true, "spring": true},
 	{"name": "88_sprinkler_spring", "pos": Vector3(5, 0, 2), "yaw": 0.0, "pitch": -0.3, "hour": 11.0, "sprinkler_spring": true},
+	{"name": "88b_outpost_map", "pos": Vector3(5, 0, 2), "yaw": 0.0, "pitch": 0.0, "hour": 11.0, "sprinkler_spring": true, "map": true, "zoom": 8.0, "map_focus": 0},
 	{"name": "89_purifier_pipe", "pos": Vector3(5, 0, 2), "yaw": 0.0, "pitch": -0.3, "hour": 14.0, "purifier_pipe": true},
 	{"name": "90_water_map", "pos": Vector3(20, 0, 40), "yaw": 0.9, "pitch": 0.0, "hour": 10.0, "map": true, "water_map": true, "zoom": 4.0},
 	{"name": "91_reach_ring", "pos": Vector3(8, 0, 5), "yaw": -0.1, "pitch": -0.32, "hour": 15.0, "ring": "dew_collector"},
@@ -165,6 +166,7 @@ func _process(_d: float) -> bool:
 			main.interact(main.places[0].key + "_glovebox")
 			main._on_morning(2)
 			main.map_ui.zoom = s.get("zoom", 1.0)
+			main.map_ui.focus = s.get("map_focus", -1)  # v2.9.16: centred on an outpost
 			if not main.map_ui.is_open():
 				main.map_ui.toggle()
 		elif main.map_ui.is_open():
@@ -372,6 +374,7 @@ func _process(_d: float) -> bool:
 			_base_status_sample()
 			if s.get("status_map", false):  # v2.9.3: the same base on the map, stuck ones marked
 				main.map_ui.zoom = s.get("zoom", 1.0)
+				main.map_ui.focus = -1
 				if s.get("low_gen", false):  # v2.9.8: one generator a defence hangs on runs low (amber mark)
 					var BSm = load("res://scripts/base_status.gd")
 					for gk in main.building.keys_of(["generator"]):

@@ -2,6 +2,9 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## Plan change (2026-11-29): M11, polish of enemies, physics and graphics
+The owner asked to stop adding small features and refine what is there: game logic, physics, enemy behaviour, and better graphics. ROADMAP.md has a new **M11** with 13 items that take turns between enemies, physics and graphics (senses, light and sky, movement feel, groups, ground shader, attacks, materials, stuck mutants, mutant motion, impacts and debris, effects, a logic audit, graphics presets), plus rules for those runs: measure first, before-and-after screenshots, a quality setting for every effect. The old "no art or animation work" default is replaced: graphics work is wanted, still made in code. No code changed in this entry.
+
 ## v2.9.21 (2026-11-29): L says which outpost it served
 No player feedback was waiting and every roadmap item is done. Of the two ideas left by v2.9.20, "L on the J page saying which outpost's turrets and generators it served" was the smaller clean step, so this run took it.
 - **Checked first:** the code was clean at the start (v2.9.20 had passed all tests); the full suite was run after the change.

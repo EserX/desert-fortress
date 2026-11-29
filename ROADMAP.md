@@ -45,7 +45,7 @@ One version per development run, in this order. The full plan with reasons is in
 - [x] v1.0: Balance and polish: difficulty settings, first-time hints, performance pass, standalone Linux export, README as a short manual
 
 ### Focus after 1.0 (owner, 2026-11-26)
-Keep the visuals simple (low-poly primitives, no art or animation work) and put the effort into **game logic, physics, building and digging**. M7 to M9 below are in order; player feedback still comes first.
+(The visuals part of this was replaced on 2026-11-29: see M11.) Keep the visuals simple (low-poly primitives, no art or animation work) and put the effort into **game logic, physics, building and digging**. M7 to M9 below are in order; player feedback still comes first.
 
 ### M7: Digging and terrain
 - [x] v1.1: **Deformable ground.** Replace the base area (first the build zone, later the whole map) with a finer height grid in chunks (1 m cells) that can be lowered and raised. Rebuild a chunk's mesh and collision when it changes, and save changes as height deltas (old saves load flat). **Shovel** (workbench and shop): left click digs a 1 m patch (gives **sand**), right click fills (uses sand). Bedrock about 4 m down, and pieces can't be undermined without falling. Tests for dig, fill, collision height, saving
@@ -92,6 +92,32 @@ Resource gathering and processing: trees and an axe, rocks to pick up, machines 
 - [x] v2.9.21: **L says where it served:** with a claimed outpost, the top-up line on the J page names where the turrets and generators it loaded stand ("into 1 turret at outpost 1", "at the base and outpost 2"); a long line wraps instead of running off the screen
 - [x] v2.9.16: **Outposts on a zoomed map:** O on the map zooms in (x4) on your first claimed outpost so its pipes, sprinklers and purifiers can be seen, O again goes to the next one and then back to the base
 
+### Owner request (2026-11-29): refine, physics, enemies and better graphics
+No more small add-ons for now. Make what is already there **work better and look better**: game logic, physics, enemy behaviour and the graphics. This replaces the "keep the visuals simple" rule from 2026-11-26: graphics work is wanted now, still made in code (low-poly shapes, shaders, particles, lights; no outside assets or addons), working in both Forward+ and gl_compatibility, and smooth on a GTX 1650-class laptop. M11 below comes before anything else except Player feedback.
+
+Rules for every M11 run:
+- **Refine, don't pile on.** Improve an existing system; don't add new items, pieces or menus unless the item says so.
+- **Measure first.** For enemies and physics, write a test or bench that shows the problem (mutants stacking, getting stuck, falling through) before changing code, and keep it.
+- **Before and after.** For graphics, take the screenshots before the change too and say in DEVLOG.md what got better. Every new effect has a Settings quality level and turns off on Low.
+- An item too big for one run may be split into steps (v2.10.1, v2.10.2...); tick it only when all of it works.
+- Bugs found on the way go first (CLAUDE.md "Bugs before features").
+
+### M11: Polish: enemies, physics, graphics
+Enemies, physics and graphics take turns, so each evening there is something to feel or see.
+- [ ] v2.10: **Mutant senses.** Sight in a cone that depends on light (dark nights and shade hide you, floodlights and fires show you, crouching helps); hearing with a noise radius (gunshots far, digging and generators middle, footsteps near); a mutant that loses you goes to where it last saw or heard you and searches before giving up. Shown on the debug line in tests, tuned so day play doesn't get harder
+- [ ] v2.11: **Light and sky.** Better sky and sun colours through the day, a darker but readable night with moonlight, height fog, glow on fires, floodlights and muzzle flashes, SSAO on Forward+ (Medium and up). Settings quality levels control the new parts
+- [ ] v2.12: **Player movement feel.** Acceleration and friction instead of instant speed, smooth slopes and steps (no jitter on stairs, ramps and pieces), a short grace time for jumping off a ledge, landing dip, head bob tied to speed, no snagging on piece edges
+- [ ] v2.13: **Mutant groups.** Mutants spread out round you instead of stacking on one spot (separation and surround slots), Runners flank, Spitters keep a clear line of fire and don't shoot through their friends, hurt Runners back off, mutants no longer push through each other
+- [ ] v2.14: **The ground.** A sand shader with ripples and slope colour from noise, darker wet soil round water and sprinklers, soft edges between sand, soil and grass, dug walls showing layers (sand, clay, stone). Both renderers
+- [ ] v2.15: **Mutant attacks.** Clear wind-ups before each attack that you can see and step out of, hits checked at the moment of the swing (reach and angle), a Brute charge with a run-up, Spitters aiming ahead of a moving target with acid that splashes on walls
+- [ ] v2.16: **Materials and props.** Colour variation per instance (MultiMesh colours for rocks, plants, trees), wood, metal, stone and concrete pieces that look like their material (tint, edge trim, rivets or planks as simple shapes), damage shown more clearly, a water shader for the well, ponds and sprinkler spray
+- [ ] v2.17: **Stuck mutants and paths.** Find mutants that stop moving (a stuck timer) and get them out (repath, break the piece in the way, or step back); smoother paths round corners; mutants use stairs and ramps into the base the way you do. Measured with `tools/nav_bench.gd` and `tools/soak_test.gd`
+- [ ] v2.18: **Mutant looks and motion.** Better low-poly models per type, walk and run cycles made in code (legs and arms swinging by speed), lunge and stagger poses, a death fall that follows the hit, a short flash when hit
+- [ ] v2.19: **Impacts and debris physics.** Bullets that can't skip through thin pieces at speed, collapse debris that hurts mutants and you, falling pieces knocking others, dead mutants falling with the hit, dropped items settling without jitter, debris pooled so big collapses stay smooth
+- [ ] v2.20: **Effects.** Particles for footstep dust, bullet hits per material (sand, wood, metal, stone, flesh), digging sand, fire smoke and sparks, a sandstorm you can see blowing; screen shake tuned. Quality levels in Settings
+- [ ] v2.21: **Logic audit.** A soak test that plays several days and nights with a big base and checks the save/load round trip of the whole world, the economy and wave numbers gathered in one table with a short balance pass, and any bugs it finds fixed
+- [ ] v2.22: **Graphics presets and speed.** Low, Medium, High and Ultra presets covering everything from M11, render scale (with FSR on Forward+), the FPS measured with the soak test on both renderers and written in DEVLOG.md
+
 ### New direction (owner, 2026-11-27): terraform the desert
 The aim of the game shifts from pure base defence to **turning the dead desert green and making it livable**. A **main well** at the centre (the spawn point) is the heart of the base: all water starts there, it greens the land through a watering system, and its water is what draws the mutants in at night. Water brings life: **animals by day** (food), **mutants by night**. Seeds are bought, crops are grown and sold, and cash buys food and goods (grow exotic crops, sell them, buy what you need). Base defence stays as one part of the game, not the whole of it. M10 comes **before** the rest of M9 (v2.0 to v2.3 wait until M10 is done, unless the owner says otherwise).
 
@@ -129,5 +155,5 @@ A buggy, outposts, animated low-poly characters, a generated soundtrack, Windows
 - Weapons: realistic guns
 - Order: building before combat
 - Aim: terraform the desert and make it livable around a main well at the centre (owner, 2026-11-27); base defence is one part of the game
-- Visuals: simple low-poly, no art or animation work (focus on logic, physics, building, digging)
+- Visuals: low-poly shapes made in code, but better lighting, shaders, particles and procedural motion are now wanted (owner, 2026-11-29; was "simple, no art or animation work")
 - Testing aid: a green **test box** next to the spawn point holds a stack of every item and tops your cash up to $2000 (`TEST_BOX` in `scripts/main.gd`). Keep it until the owner asks to remove it, and add new items to it automatically (it fills from `Items.ITEMS`)

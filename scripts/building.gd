@@ -248,12 +248,8 @@ func _ready() -> void:
 	_mats.glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mats.glass.metallic_specular = 0.9
 	_mats.glass.roughness = 0.05
-	_mats.ember = StandardMaterial3D.new()
-	_mats.ember.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mats.ember.albedo_color = Color(1.0, 0.45, 0.1)
-	_mats.flame = StandardMaterial3D.new()
-	_mats.flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mats.flame.albedo_color = Color(1.0, 0.6, 0.15)
+	_mats.ember = LowPoly.glow(Color(1.0, 0.42, 0.1), 2.2)  # v2.11: glowing (blooms on Medium+)
+	_mats.flame = LowPoly.glow(Color(1.0, 0.5, 0.12), 2.3)
 
 
 ## The material a mesh part uses at a tier (parts are designed in wood).

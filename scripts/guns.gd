@@ -143,10 +143,7 @@ func _ready() -> void:
 	_flash = Node3D.new()
 	_flash.position = Vector3(0, 0.03, -0.19)
 	_rig.add_child(_flash)
-	var fm := StandardMaterial3D.new()
-	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fm.albedo_color = Color(1.0, 0.85, 0.4)
-	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var fm := LowPoly.glow(Color(1.0, 0.8, 0.4, 0.95), 3.5)  # v2.11: blooms on Medium+
 	fm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for i in 3:
 		var q := MeshInstance3D.new()

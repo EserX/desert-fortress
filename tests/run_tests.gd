@@ -3706,6 +3706,7 @@ func _process(_delta: float) -> bool:
 			_test_purifier()
 			_test_oil()
 			_test_drone_weapons()
+			_test_light_and_sky()
 			_test_spring_sprinklers()
 			_test_piped_purifier()
 			_test_water_map()
@@ -7318,6 +7319,80 @@ func _test_drone_weapons() -> void:
 	sh.cash = sh.START_CASH
 	main.senses._flash_t = 0.0  # the muzzle flashes no longer light you up for the tests after
 	main.senses.local_light = 0.0
+
+
+## v2.11: sky colours through the day, a darker moonlit night, haze, glow and
+## SSAO by quality level, glowing fires and muzzle flashes.
+func _test_light_and_sky() -> void:
+	var dn = main.day_night
+	var env: Environment = main.env
+	var s = root.get_node("Settings")
+	var q: int = s.quality
+	var day: int = dn.day
+	var hour: float = dn.hour
+	var ts: float = dn.time_scale
+	dn.time_scale = 0.0
+	# Keyframes run from 0 to 24 in order and start and end the same.
+	var ordered := true
+	for i in dn.KEYS.size() - 1:
+		if dn.KEYS[i][0] >= dn.KEYS[i + 1][0] or dn.KEYS[i].size() != 8:
+			ordered = false
+	check(ordered and dn.KEYS[0][0] == 0.0 and dn.KEYS[-1][0] == 24.0 and dn.KEYS[0][1] == dn.KEYS[-1][1], "sky keyframes run 0-24 in order and wrap round")
+	# Midday: a deep blue sky top (more blue than red), strong sun, no moon.
+	s.set_value("quality", 2)
+	dn.restore(day, 13.0)
+	var top: Color = main.sky_mat.sky_top_color
+	var noon_haze: float = env.fog_height_density
+	var noon_ambient: float = env.ambient_light_energy
+	check(top.b > top.r * 3.0 and main.sun.light_energy > 1.0 and not main.moon.visible and not dn.moon_disc.visible, "midday: a blue sky, strong sun, no moon")
+	check(is_equal_approx(env.ambient_light_sky_contribution, 1.0), "by day all the ambient light comes from the sky")
+	# Dawn: warm horizon and thicker haze in the hollows.
+	dn.restore(day, 6.1)
+	var hz: Color = main.sky_mat.sky_horizon_color
+	check(hz.r > hz.b * 1.5 and env.fog_height_density > noon_haze * 3.0, "dawn: a warm horizon and haze in the hollows (%.3f vs %.3f at noon)" % [env.fog_height_density, noon_haze])
+	# Golden hour is warmer than midday.
+	dn.restore(day, 18.2)
+	var gold: Color = main.sun.light_color
+	check(gold.b < 0.55 and main.sun.light_energy > 0.6, "golden hour: a low, orange sun")
+	# Night: dark sky, moonlight and a moonlit blue in the ambient, moon disc up.
+	dn.restore(day, 23.0)
+	var ntop: Color = main.sky_mat.sky_top_color
+	check(ntop.get_luminance() < 0.04 and env.ambient_light_energy < noon_ambient, "night: a dark sky and less ambient light")
+	check(main.moon.visible and main.moon.light_energy > 0.3, "night: moonlight (%.2f)" % main.moon.light_energy)
+	check(env.ambient_light_sky_contribution < 0.7 and env.ambient_light_color.b > env.ambient_light_color.r, "night: part of the ambient light is a moonlit blue, so it stays readable")
+	var cam: Camera3D = main.get_viewport().get_camera_3d()
+	var to_moon: Vector3 = (dn.moon_disc.global_position - cam.global_position).normalized()
+	check(dn.moon_disc.visible and to_moon.dot(main.moon.global_transform.basis.z.normalized()) > 0.99 and to_moon.y > 0.0, "the moon's disc is in the sky where its light comes from")
+	dn.overcast = 1.0
+	dn._apply()
+	var cloudy_moon: float = main.moon.light_energy
+	dn.overcast = 0.0
+	dn._apply()
+	check(cloudy_moon < main.moon.light_energy * 0.5, "clouds dim the moonlight")
+	# By day the moon disc hides.
+	dn.restore(day, 11.0)
+	check(not dn.moon_disc.visible, "no moon disc by day")
+	# Quality levels: Low turns the new parts off, Medium and High on.
+	s.set_value("quality", 0)
+	dn.restore(day, 6.1)
+	check(not env.glow_enabled and not env.ssao_enabled and env.fog_height_density == 0.0, "low quality: no glow, SSAO or haze")
+	s.set_value("quality", 1)
+	check(env.glow_enabled and env.ssao_enabled and env.fog_height_density > 0.0, "medium quality: glow, SSAO and haze")
+	s.set_value("quality", 2)
+	check(env.glow_enabled and env.ssao_enabled and env.glow_hdr_threshold <= 1.0, "high quality: glow and SSAO")
+	for i in 3:
+		var about: String = s.QUALITY[i].get("about", "")
+		check(about.length() > 20, "quality %s has a line saying what it does" % s.QUALITY[i].name)
+	# Fire, embers and the muzzle flash glow brighter than 1.0, so they bloom.
+	var flame: StandardMaterial3D = main.building._mats.flame
+	var ember: StandardMaterial3D = main.building._mats.ember
+	check(flame.emission_enabled and flame.emission.r * flame.emission_energy_multiplier > 1.5 and ember.emission_energy_multiplier > 1.0, "fire and embers glow above 1.0 (they bloom)")
+	var fl = main.guns._flash.get_child(0) as MeshInstance3D
+	var fm: StandardMaterial3D = fl.material_override
+	check(fm.emission_enabled and fm.emission_energy_multiplier > 2.0, "the muzzle flash glows")
+	s.set_value("quality", q)
+	dn.restore(day, hour)
+	dn.time_scale = ts
 
 
 func _test_oil() -> void:

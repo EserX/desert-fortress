@@ -40,6 +40,23 @@ static func flat(mesh: Mesh) -> ArrayMesh:
 	return result
 
 
+## v2.11: a glowing material for fire, embers and muzzle flashes. Lit only by
+## itself (emission above 1.0), so the Environment's glow blooms round it on
+## Medium and High quality; alpha below 1 makes it see-through.
+static func glow(color: Color, energy := 2.5) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0, 0, 0, color.a)
+	m.emission_enabled = true
+	m.emission = Color(color.r, color.g, color.b)
+	m.emission_energy_multiplier = energy
+	m.roughness = 1.0
+	m.metallic_specular = 0.0
+	m.disable_receive_shadows = true
+	if color.a < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+
 static func material(color: Color, roughness := 0.95) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color

@@ -12,11 +12,19 @@ var volume := 0.8             # 0 .. 1
 var fullscreen := false
 ## Graphics quality: 2 high, 1 medium, 0 low (for weaker laptops).
 var quality := 2
-## What each quality level changes: sun shadows (and how far), anti-aliasing, render scale, view distance.
+## What each quality level changes: sun shadows (and how far), anti-aliasing, render scale,
+## view distance, and (v2.11) glow round bright lights, low fog in the dune hollows and
+## SSAO (soft shadows in corners; Forward+ only). "about" is shown under the buttons.
 const QUALITY := [
-	{"name": "Low", "shadows": false, "shadow_dist": 0.0, "msaa": 0, "scale": 0.75, "far": 450.0},
-	{"name": "Medium", "shadows": true, "shadow_dist": 90.0, "msaa": 0, "scale": 1.0, "far": 650.0},
-	{"name": "High", "shadows": true, "shadow_dist": 160.0, "msaa": 2, "scale": 1.0, "far": 900.0},
+	{"name": "Low", "shadows": false, "shadow_dist": 0.0, "msaa": 0, "scale": 0.75, "far": 450.0,
+		"glow": false, "height_fog": false, "ssao": false, "ssao_half": true,
+		"about": "No shadows, glow or haze, shorter view, lower resolution: for weak laptops."},
+	{"name": "Medium", "shadows": true, "shadow_dist": 90.0, "msaa": 0, "scale": 1.0, "far": 650.0,
+		"glow": true, "height_fog": true, "ssao": true, "ssao_half": true,
+		"about": "Sun shadows, glow round fires and lamps, haze in the hollows, soft corner shading."},
+	{"name": "High", "shadows": true, "shadow_dist": 160.0, "msaa": 2, "scale": 1.0, "far": 900.0,
+		"glow": true, "height_fog": true, "ssao": true, "ssao_half": false,
+		"about": "Everything on: longer shadows and view, smoother edges, full-detail corner shading."},
 ]
 var hints := true             # first-time hints
 var hints_seen: Array = []    # ids of hints already shown

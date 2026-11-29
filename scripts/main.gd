@@ -2404,6 +2404,7 @@ func _apply_quality() -> void:
 	var q: Dictionary = Settings.QUALITY[Settings.quality]
 	sun.shadow_enabled = q.shadows
 	sun.directional_shadow_max_distance = maxf(q.shadow_dist, 1.0)
+	day_night.apply_quality(q)  # v2.11: glow, haze, SSAO
 	if player:
 		player.camera.far = q.far
 
@@ -2421,11 +2422,23 @@ func _setup_environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 0.95
+	env.tonemap_white = 1.6  # v2.11: a little headroom so the midday sand isn't blown out
 	env.fog_enabled = true
 	env.fog_density = 0.0035
 	env.fog_sky_affect = 0.25
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.1
+	# v2.11: glow round bright lights (only emissive things above 1.0 bloom) and
+	# SSAO; DayNight.apply_quality switches them per quality level.
+	env.glow_hdr_threshold = 1.0
+	env.glow_intensity = 0.7
+	env.glow_bloom = 0.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	for i in 7:
+		env.set_glow_level(i, 1.0 if i in [1, 2, 3, 4] else 0.0)
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.6
+	env.ssao_light_affect = 0.15
 
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env

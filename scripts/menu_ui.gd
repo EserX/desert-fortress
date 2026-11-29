@@ -76,6 +76,12 @@ static func settings_page(col: VBoxContainer) -> void:
 	qrow.add_theme_constant_override("separation", 8)
 	col.add_child(qrow)
 	var qbuttons: Array = []
+	# v2.11: one line under the buttons on what the picked level does.
+	var qabout := Label.new()
+	qabout.text = Settings.QUALITY[Settings.quality].about
+	qabout.add_theme_font_size_override("font_size", 13)
+	qabout.modulate = Color(1, 1, 1, 0.7)
+	qabout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for i in [0, 1, 2]:
 		var qb := Button.new()
 		qb.text = Settings.QUALITY[i].name
@@ -86,8 +92,10 @@ static func settings_page(col: VBoxContainer) -> void:
 		qbuttons.append(qb)
 		qb.pressed.connect(func():
 			Settings.set_value("quality", i)
+			qabout.text = Settings.QUALITY[i].about
 			for j in qbuttons.size():
 				qbuttons[j].set_pressed_no_signal(j == i))
+	col.add_child(qabout)
 	var fs := CheckButton.new()
 	fs.text = "Fullscreen (F11)"
 	fs.button_pressed = Settings.fullscreen

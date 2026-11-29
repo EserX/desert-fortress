@@ -538,9 +538,7 @@ func _mat(kind: String) -> Material:
 		"pipe_bomb":
 			m = LowPoly.material(Color(0.45, 0.46, 0.47), 0.4)
 		"flame":
-			m = StandardMaterial3D.new()
-			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			m.albedo_color = Color(1.0, 0.55, 0.15)
+			m = LowPoly.glow(Color(1.0, 0.55, 0.15), 2.6)
 		_:
 			m = LowPoly.material(Color(0.12, 0.1, 0.09))
 	_mats[kind] = m

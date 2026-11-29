@@ -2,6 +2,26 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.11 (2026-11-29): Light and sky
+Roadmap M11, v2.11 (the Player feedback list only holds the screenshot-freeze note, which didn't show up again this run). Also the standing brief: visuals polish.
+- **Sky and sun through the day:** 13 colour stops instead of 9. A pink-violet pre-dawn (05:30), an orange sunrise, a **deeper blue midday sky** (it used to look washed-out lavender), a **golden hour** from about 17:30 with a low orange sun, then a red sunset and a short blue hour before full dark.
+- **Less blown-out sand at midday:** the tonemapper has a little more headroom (filmic white 1.6), so the dunes keep their shading under the noon sun instead of going nearly white.
+- **Darker, readable night with a moon:** the night sky is darker, but the moonlight is stronger (0.42, was 0.28) and part of the ambient light is a cool moonlit blue, so the ground, walls and mutants still read as shapes. A **moon** now rises in the east after dusk and crosses the sky: a soft disc with darker "seas" and a faint halo (one quad with a tiny shader, no fog). Clouds and sandstorms dim it and its light.
+- **Haze in the dune hollows (height fog):** low fog gathers below 7 m, thickest at dawn, thin at midday, thicker in rain and sandstorms. The dune tops stick out of it at sunrise.
+- **Glow:** fires (fire pit flames, furnace embers, molotov fire), **muzzle flashes**, floodlight lamps and mutant eyes now glow, with a soft bloom round them. Only things brighter than white bloom, so the sand and HUD don't smear.
+- **SSAO** (soft shadows in corners and under pieces) on Forward+, Medium and up (half resolution on Medium, full on High). gl_compatibility has no SSAO, so it's simply off there.
+- **Settings:** the quality levels control all of it. **Low**: no glow, haze or SSAO (and no shadows, as before). **Medium**: glow, haze, half-size SSAO. **High**: glow, haze, full SSAO. A new grey line under the quality buttons says what the picked level does.
+- **Decisions:**
+  - All of it lives in `day_night.gd` (keyframes, moon, `apply_quality`); main.gd only sets the glow/SSAO strengths in `_setup_environment` and calls `day_night.apply_quality` (main.gd +13 lines, mostly those settings).
+  - Glowing things use a new `LowPoly.glow(colour, energy)` material (self-lit above 1.0), so new effects can share it.
+  - The moon is drawn as a full moon every night (no phases): simple and always helpful at night.
+  - Nothing saved changed (the look follows the clock), so no save change.
+  - **Forward+ not seen this run:** this container has no Vulkan, so Godot falls back to OpenGL and the screenshots are gl_compatibility only. The moon shader and SSAO use plain Godot features that work on Forward+, but please glance at the night sky and a fire on Forward+ tonight; if anything looks wrong, write it under Player feedback.
+- **Tests (1 new group, 19 checks):** keyframes in order and wrapping; midday blue sky, strong sun, no moon, all ambient from the sky; dawn warm horizon and much more haze than noon; golden-hour orange sun; night sky dark with less ambient; moonlight; moonlit blue ambient; the moon's disc is where its light comes from; clouds dim the moon; no disc by day; Low has no glow/SSAO/haze, Medium and High have them; each level has its description; fire, embers and muzzle flash glow above 1.0. All tests passed with no Godot errors; the flow test passed.
+- **Before and after (screenshots, gl_compatibility):** `01_spawn`/`02_dunes` before: pale lavender sky and near-white sand; now a blue sky and sand with visible facets. `05_night` before: flat navy; now a darker sky with moonlit blue sand and readable shapes. `29_power` (fire at night): the flames now glow with a soft halo. New views: `05b_dawn_haze` (sunrise haze in the hollows), `05c_golden_hour` and `05d_moonlight` (the moon over the dunes).
+
+**Try:** stay up through a night and watch the moon rise in the east after dusk, then the pink dawn with haze in the dune hollows. Light a fire pit at night, or fire the SMG in the dark, to see the glow. In Settings, switch Low / Medium / High and read the line under the buttons.
+**Next:** v2.12 Player movement feel (acceleration, smooth stairs and slopes, coyote time, landing dip, head bob).
 ## v2.10.8 (2026-11-29): Guns by drone, three new guns, and guns that feel alive
 Player feedback: "include weapon deliveries purchasable from drone. and more weapon selection please." (Also the run's standing brief: UI/UX, visuals and animation polish.)
 - **New: weapon deliveries.** The drone page now has tabs: **Supplies, Weapons, Machines, Blueprints, Farming** (with how many orders each has), so the list fits on one screen and the guns are easy to find. The Weapons tab: SMG + 90 9mm ($340), assault rifle + 60 7.62 ($650), double-barrel shotgun + 24 shells ($240), pump shotgun + 24 shells ($300), hunting rifle + 20 7.62 ($420), 60 shells ($100), 80 7.62 rounds ($190), 4 pipe bombs ($90), and the 120 9mm rounds that were already there.

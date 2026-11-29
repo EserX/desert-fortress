@@ -28,6 +28,9 @@ var shots := [
 	{"name": "03_overview", "pos": Vector3(0, 30, 0), "yaw": 0.8, "pitch": -0.35, "hour": 15.0},
 	{"name": "04_sunset", "pos": Vector3(0, 0, 9), "yaw": -1.57, "pitch": 0.05, "hour": 19.6},
 	{"name": "05_night", "pos": Vector3(0, 0, 9), "yaw": 0.5, "pitch": 0.15, "hour": 23.0},
+	{"name": "05b_dawn_haze", "pos": Vector3(40, 0, 60), "yaw": 2.4, "pitch": -0.02, "hour": 6.0},  # v2.11: light and sky
+	{"name": "05c_golden_hour", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 18.1},
+	{"name": "05d_moonlight", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 22.6, "look_moon": true},
 	{"name": "06_wreck", "target": "wreck", "hour": 11.0},
 	{"name": "07_ruin", "target": "ruin", "hour": 16.0},
 	{"name": "09_crate", "target": "crate", "hour": 10.5},
@@ -205,6 +208,10 @@ func _process(_d: float) -> bool:
 			p.position = pos
 			p.rotation.y = s.yaw
 			p.head.rotation.x = s.pitch
+			if s.get("look_moon", false):  # v2.11: face the moon's disc, a little below it
+				var md: Vector3 = main.day_night.moon.global_transform.basis.z
+				p.rotation.y = atan2(-md.x, -md.z)
+				p.head.rotation.x = atan2(md.y, Vector2(md.x, md.z).length()) * 0.45
 		# v2.10.4: wear a backpack for this shot only (pockets put back after).
 		if s.has("backpack"):
 			if _pre_bag.is_empty():

@@ -2,6 +2,20 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.20 (2026-11-29): Ignored pieces stay on the map, in grey
+No player feedback was waiting and every roadmap item is done. Of the three ideas left by v2.9.19, "ignored pieces shown as grey marks on the map instead of no mark" was the smallest clean step, so this run took it.
+- **Checked first:** the code was clean at the start (v2.9.19 had passed all tests); the full suite was run after the change.
+- **New: grey marks for ignored pieces.** Since v2.9.19 a piece you skipped with **N** simply vanished from the map, so you could forget where it stood. Now it shows as a small grey triangle with "-" (smaller than the red !, drawn under it), named "Sawmill (ignored)" once zoomed in to x4. An ignored fence line marks every piece but names only the first. The line above the map adds "(+1 ignored)" in grey after the red count, or with nothing red left says "2 ignored (grey): N on the J page clears them". The legend gets "Grey -: you told the guide to skip it", only while something is ignored (the legend is already tall at 720p).
+- **Decisions:**
+  - Grey marks off the edge of a zoomed map are **not** pulled onto the rim like the red ones: they don't need you, so they shouldn't crowd the rim.
+  - The count is in page lines (a fence line is one), matching the J page's "1 ignored".
+  - Logic in `base_status.gd` (`ignored_marks()`, `ignored_line()`), drawing in `map_ui.gd` (`_draw_ignored()`, worked out with the red marks four times a second while the map is open). main.gd untouched. No save changes (the marks were already saved in v2.9.19).
+- **Tests (1 new, 11 checks):** no marks/no line with nothing ignored; the grey line's words; a line without spots; in play: three red marks, then the ignored sawmill moves from red to grey and sits on the sawmill; the fence too (three grey marks on two lines, one name per line); only the grey line above the map; clearing makes them all red again. All tests passed with no Godot errors (the screenshot tool's only ERROR is the container having no sound card).
+- New screenshot view `95b_ignored_map` (zoomed map with a grey "Water purifier (ignored)" and "(+1 ignored)"), checked with `95_problem_map` and `12_map` (unchanged when nothing is ignored).
+
+**Try:** build a sawmill and leave it empty, press J then K, press N when the guide names it, then open the map (M) and zoom in: it's there in grey.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): a "dry squares" layer on the map showing where a moved sprinkler would do most good; L on the J page saying which outpost's turrets and generators it served.
+
 ## v2.9.19 (2026-11-29): Tell the guide to skip a piece (N)
 No player feedback was waiting and every roadmap item is done. "The guide skipping pieces you mark ignore on the J page" had waited longest on the ideas list (since v2.9.13), so this run took it.
 - **Checked first:** the code was clean at the start (v2.9.18 had passed all tests); the full suite was run after the change.

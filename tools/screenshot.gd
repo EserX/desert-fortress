@@ -106,6 +106,7 @@ var shots := [
 	{"name": "94c_status_ignored", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "status_ignored": true},
 	{"name": "94b_status_outposts", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "status_outposts": true},
 	{"name": "95_problem_map", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "status_map": true, "zoom": 4.0, "low_gen": true},
+	{"name": "95b_ignored_map", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "status_ignored": true, "status_map": true, "zoom": 4.0},
 	{"name": "96_dusk_warning", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 18.6, "base_status": true, "dusk_warning": true},
 	{"name": "98_guide_me", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "guide_me": true},
 	{"name": "99_guide_marker", "pos": Vector3(-6, 0, 10), "yaw": 0.75, "pitch": 0.1, "hour": 11.0, "base_status": true, "guide_me": true},

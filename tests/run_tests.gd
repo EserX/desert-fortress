@@ -3479,6 +3479,7 @@ func _process(_delta: float) -> bool:
 			_test_guide_beep()
 			_test_guide_fixed_count()
 			_test_guide_ignore()
+			_test_ignored_map_marks()
 			_test_spare_guide()
 			_test_turret_top_up()
 			_test_generator_top_up()
@@ -4438,6 +4439,53 @@ func _test_guide_ignore() -> void:
 	check(ui.ignore_current() == 0, "no guide: N marks nothing")
 	if ui.is_open():
 		ui.toggle()
+	b.load_data([])
+	main.day_night.restore(day, 10.0)
+	main.power.tick(0.25)
+
+
+## v2.9.20: pieces you told the guide to skip show on the map as grey marks.
+func _test_ignored_map_marks() -> void:
+	var BS = load("res://scripts/base_status.gd")
+	var b = main.building
+	var mp = main.map_ui
+	check(BS.ignored_marks([]).is_empty() and BS.ignored_line(0, true) == "" and BS.ignored_line(-3, false) == "", "nothing ignored: no grey marks, no line")
+	check(BS.ignored_line(1, false) == "1 ignored (grey): N on the J page clears it" and BS.ignored_line(2, false) == "2 ignored (grey): N on the J page clears them" and BS.ignored_line(2, true) == "  (+2 ignored)", "the grey line's words")
+	check(BS.ignored_marks([{"ignored": true, "name": "X"}]).is_empty(), "a line with no spots gives no marks")
+	b.load_data([])
+	main.mutants.clear()
+	main.hud.stop_guide()
+	var day: int = main.day_night.day
+	main.day_night.restore(day, 10.0)
+	var put := func(t: String, slot: Dictionary) -> String:
+		var ev: Dictionary = b.evaluate(t, slot)
+		return b.place(t, slot, ev.y) if ev.ok else ""
+	var sk: String = put.call("sawmill", {"kind": "obj", "cx": -9, "cz": 9, "dir": 0, "level": 0})
+	var f1: String = put.call("electric_fence", {"kind": "edge", "cx": -12, "cz": 3, "dir": 0, "level": 0})
+	var f2: String = put.call("electric_fence", {"kind": "edge", "cx": -12, "cz": 4, "dir": 0, "level": 0})
+	check(sk != "" and f1 != "" and f2 != "", "a sawmill and two fence pieces are built")
+	if sk == "" or f1 == "" or f2 == "":
+		b.load_data([])
+		return
+	main.power.tick(0.25)
+	if not mp.is_open():
+		mp.toggle()
+	check(mp.problems.size() == 3 and mp.ignored.is_empty() and mp.ignored_lines == 0, "nothing ignored: three red marks, no grey (%d, %d)" % [mp.problems.size(), mp.ignored.size()])
+	b.pieces[sk].ignore = "empty"
+	mp.refresh_problems()
+	check(mp.problems.size() == 2 and mp.ignored.size() == 1 and mp.ignored_lines == 1, "the ignored sawmill moves from red to grey")
+	check(mp.ignored[0].name == "Sawmill" and mp.ignored[0].first and Vector2(mp.ignored[0].pos.x, mp.ignored[0].pos.z).distance_to(Vector2(b.pieces[sk].node.global_position.x, b.pieces[sk].node.global_position.z)) < 2.0, "the grey mark sits on the sawmill: " + str(mp.ignored[0]))
+	b.pieces[f1].ignore = "no power"
+	b.pieces[f2].ignore = "no power"
+	mp.refresh_problems()
+	check(mp.problems.is_empty() and mp.ignored.size() == 3 and mp.ignored_lines == 2, "the fence too: three grey marks on two lines (%d, %d)" % [mp.ignored.size(), mp.ignored_lines])
+	check(mp.ignored.filter(func(m): return m.first).size() == 2, "one name per line")
+	check(BS.problem_count_line(mp.problems) == "" and BS.ignored_line(mp.ignored_lines, false) == "2 ignored (grey): N on the J page clears them", "only the grey line above the map")
+	BS.clear_ignores(b)
+	mp.refresh_problems()
+	check(mp.ignored.is_empty() and mp.problems.size() == 3, "cleared: all red again")
+	if mp.is_open():
+		mp.toggle()
 	b.load_data([])
 	main.day_night.restore(day, 10.0)
 	main.power.tick(0.25)

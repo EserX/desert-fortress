@@ -210,6 +210,31 @@ static func problem_marks(list: Array) -> Array:
 	return out
 
 
+## v2.9.20: the map's grey marks: one {"pos", "name", "first"} for every piece
+## on a line you told the guide to skip (N), so you can still see where it is.
+## Same walk as problem_marks(), over the page's lines while the map is open.
+static func ignored_marks(list: Array) -> Array:
+	var out: Array = []
+	for e in list:
+		if not e.get("ignored", false):
+			continue
+		var spots: Array = e.get("spots", [])
+		for i in spots.size():
+			out.append({"pos": spots[i], "name": e.name, "first": i == 0})
+	return out
+
+
+## v2.9.20: what the map says about the grey marks: " (+2 ignored)" after the
+## red line, or on its own "2 ignored (grey): N on the J page clears them".
+## `lines` counts page lines (a fence line is one), "" with none.
+static func ignored_line(lines: int, after_red: bool) -> String:
+	if lines <= 0:
+		return ""
+	if after_red:
+		return "  (+%d ignored)" % lines
+	return "%d ignored (grey): N on the J page clears %s" % [lines, "it" if lines == 1 else "them"]
+
+
 ## v2.9.8: a page line for a generator with some fuel but under LOW_FUEL cans
 ## that a turret, floodlight or fence piece hangs on (it won't last the night).
 static func is_low_generator(e: Dictionary) -> bool:

@@ -24,6 +24,7 @@ const FRAME := Color(0.12, 0.08, 0.05)  # round the map while zoomed in
 const PROBLEM := Color(0.95, 0.12, 0.08)  # v2.9.3: a stuck piece (base status)
 const LOW := Color(1.0, 0.62, 0.08)       # v2.9.8: a generator defences hang on that won't last the night
 const SPARE := Color(1.0, 0.88, 0.2)    # v2.9.15: a spare sprinkler or dew collector
+const IGNORED := Color(0.6, 0.6, 0.62)  # v2.9.20: a stuck piece you told the guide to skip (N)
 const BaseStatus = preload("res://scripts/base_status.gd")
 const SpareWater = preload("res://scripts/spare_water.gd")
 const PROBLEM_REFRESH := 0.25  # seconds between new marks while open (like the J page)
@@ -31,6 +32,10 @@ const PROBLEM_REFRESH := 0.25  # seconds between new marks while open (like the 
 ## v2.9.3: where the stuck pieces are (base_status.problem_marks()), worked out
 ## four times a second while the map is open.
 var problems: Array = []
+## v2.9.20: the pieces you told the guide to skip (base_status.ignored_marks()),
+## and how many page lines they are, worked out with the red marks.
+var ignored: Array = []
+var ignored_lines := 0
 var _problem_t := 0.0
 ## v2.9.15: sprinklers and dew collectors whose squares others water too
 ## (spare_water.gd), worked out with the red marks (cached by building.revision).
@@ -85,9 +90,14 @@ func refresh_problems() -> void:
 	_problem_t = PROBLEM_REFRESH
 	if main == null or main.get("building") == null:
 		problems = []
+		ignored = []
+		ignored_lines = 0
 		spare = []
 		return
-	problems = BaseStatus.problem_marks(BaseStatus.entries(main.building, main.water, main.oases))
+	var list: Array = BaseStatus.entries(main.building, main.water, main.oases)
+	problems = BaseStatus.problem_marks(list)
+	ignored = BaseStatus.ignored_marks(list)
+	ignored_lines = BaseStatus.ignored_count(list)
 	_spare.building = main.building
 	spare = _spare.marks()
 
@@ -263,6 +273,7 @@ func _draw_map() -> void:
 	if main.waves and main.waves.active:
 		for m in main.waves.hunters():
 			_canvas.draw_circle(to_map(m.global_position), {"brute": 6.0, "behemoth": 8.0}.get(m.type, 4.0), Color(0.85, 0.1, 0.05))
+	_draw_ignored(font)
 	_draw_problems(font)
 	# Zoomed in: cover what spills past the edge with the rim and a dark frame.
 	if zoom > 1.0:
@@ -283,9 +294,11 @@ func _draw_map() -> void:
 	_canvas.draw_colored_polygon(PackedVector2Array([pp + f * 12, pp - f * 7 + s * 7, pp - f * 3, pp - f * 7 - s * 7]), Color(0.1, 0.3, 0.9))
 	# Legend.
 	var y := 120.0
-	for line in ["MAP", "Brown block: wreck", "Grey corner: ruin", "Green dot: still has loot", "Green square: supply crate", "Blue: oasis (purple: nest)", "Red dots: tonight's wave", "Blue arrow: you", "Brown to green: your land", "Blue lines: water pipes", "Blue dots: sprinklers", "Blue squares: purifiers", "  (grey: no water, dark: off)", "Teal ring: dew collector", "Yellow ring: spare, others water", "  its squares (G moves it)", "Red !: stuck, needs you (J: why)", "Amber !: generator low for the night", "Mouse wheel: zoom (x%d)" % int(zoom), "O: zoom on your outposts", "", "J: base status (machines, defences)", "M or Esc closes"]:
+	for line in ["MAP", "Brown block: wreck", "Grey corner: ruin", "Green dot: still has loot", "Green square: supply crate", "Blue: oasis (purple: nest)", "Red dots: tonight's wave", "Blue arrow: you", "Brown to green: your land", "Blue lines: water pipes", "Blue dots: sprinklers", "Blue squares: purifiers", "  (grey: no water, dark: off)", "Teal ring: dew collector", "Yellow ring: spare, others water", "  its squares (G moves it)", "Red !: stuck, needs you (J: why)", "Amber !: generator low for the night", "Grey -: you told the guide to skip it", "Mouse wheel: zoom (x%d)" % int(zoom), "O: zoom on your outposts", "", "J: base status (machines, defences)", "M or Esc closes"]:
 		if line.begins_with("O:") and outposts().is_empty():
 			continue
+		if line.begins_with("Grey -") and ignored.is_empty():
+			continue  # v2.9.20: only while something is ignored (the legend is tall)
 		_canvas.draw_string(font, Vector2(30, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 22 if line == "MAP" else 16, Color(1, 0.95, 0.85))
 		y += 26.0
 	_draw_livable(font)
@@ -358,14 +371,40 @@ func _draw_problems(font: Font) -> void:
 
 
 ## "3 pieces need you: J says why" (and low generators, v2.9.8), above the N (drawn after the zoom frame).
+## v2.9.20: with " (+1 ignored)" after it in grey, or only the grey line.
 func _draw_problem_count(font: Font) -> void:
-	if problems.is_empty():
+	var line := BaseStatus.problem_count_line(problems)
+	var grey := BaseStatus.ignored_line(ignored_lines, line != "")
+	if line == "" and grey == "":
 		return
 	var c := _canvas.size * 0.5
 	var r := radius_px()
-	var line := BaseStatus.problem_count_line(problems)
-	var w := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	_canvas.draw_string(font, Vector2(c.x - w * 0.5, c.y - r - 44.0), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.55, 0.4))
+	var w := font.get_string_size(line + grey, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	var at := Vector2(c.x - w * 0.5, c.y - r - 44.0)
+	if line != "":
+		_canvas.draw_string(font, at, line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.55, 0.4))
+		at.x += font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+	if grey != "":
+		_canvas.draw_string(font, at, grey, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, IGNORED.lightened(0.25))
+
+
+## v2.9.20: a small grey triangle with "-" at every piece you told the guide to
+## skip, under the red marks, with "<name> (ignored)" once zoomed in to x4 or
+## more. Not pulled onto the rim when off the edge of a zoomed map (they don't
+## need you). A handful of marks, while open.
+func _draw_ignored(font: Font) -> void:
+	var c := _canvas.size * 0.5
+	var r := radius_px()
+	for m in ignored:
+		var p := to_map(m.pos)
+		if p.distance_to(c) > r:
+			continue
+		var tri := PackedVector2Array([p + Vector2(0, -7), p + Vector2(6, 5), p + Vector2(-6, 5)])
+		_canvas.draw_colored_polygon(tri, IGNORED)
+		_canvas.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color(0.3, 0.3, 0.32), 1.0)
+		_canvas.draw_string(font, p + Vector2(-2.5, 4.0), "-", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1))
+		if zoom >= 4.0 and m.first:
+			_canvas.draw_string(font, p + Vector2(9, 4), m.name + " (ignored)", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, IGNORED.darkened(0.35))
 
 
 ## v2.9.16: "Outpost 2  (O: next outpost)" under the map while centred on one

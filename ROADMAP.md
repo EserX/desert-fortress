@@ -4,7 +4,8 @@
 <!-- Write bugs, feelings and ideas here. Each run handles these BEFORE roadmap items. -->
 <!-- Example: - Sprint feels too slow. - Fell through the ground near a big rock. -->
 
-what are these 3 brown blocks near the well?
+- (bug, found by the v2.10.1 run) **The screenshot tool sometimes freezes** part-way through a full run: Godot sits at full CPU and never saves the next picture. Seen four times in six runs, at different shots (after 55_greening, after 54_blast, after 88_sprinkler_spring and after 99_guide_marker; the last two in runs that started at 63_livable and 88b_outpost_map, so not caused by the starter crates). Each of those shots renders fine on its own (`-- only=NAME`), and a short run of 53-56 passed three times, so it needs the history of a long run. Could be an endless loop that also freezes the real game. Find it first (e.g. a frame-time watchdog or prints in the shot loop; suspects: loops that wait for a count to go up, such as `mutants.top_up`'s `while`), with a test, then fix it. `tools/screenshot.gd` now takes `-- from=NAME` to start part-way.
+
 objects animations are missing
 need to add backpack to carry more items
 need to have some king of building manual with building categories:

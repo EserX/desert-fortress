@@ -227,7 +227,50 @@ func _test_map_and_refill() -> void:
 	main.map_ui.toggle()
 	check(main.map_ui.is_open(), "map opens")
 	main.inventory.load_data({})
+	_test_starter_crates()
+	main.inventory.load_data({})
 	_test_building()
+
+
+## v2.10.1: the three brown crates by the flag are a one-time starter kit.
+func _test_starter_crates() -> void:
+	var loot = main.loot
+	var id: String = main.props.STARTER_ID
+	check(loot.containers.has(id) and loot.containers[id].kind == "starter", "the crates by the flag are a container")
+	loot.containers[id].opened = false
+	# Stand 2 m in front of the stack (south side) and look at it.
+	var stack: Node3D = main.props.get_node("StarterCrates")
+	var player = main.player
+	var target := stack.global_position + Vector3(0, 0.8, 0)
+	player.position = target + Vector3(0, 0, 2.0) - Vector3(0, player.EYE_HEIGHT, 0)
+	player.rotation.y = 0.0
+	player.head.rotation.x = 0.0
+	player.head.position.y = player.EYE_HEIGHT
+	var seen: String = player.interact_target()
+	check(seen == id, "crosshair finds the starter crates (%s)" % seen)
+	check(loot.prompt(id).begins_with("[E] Search the starter crates"), "prompt: " + loot.prompt(id))
+	var lid: Node3D = loot.containers[id].lid
+	var lid_at: Vector3 = lid.position
+	var inv = main.inventory
+	main.interact(id)
+	var got := {}
+	for item in ["wood", "nails", "cloth", "water", "canned_food"]:
+		got[item] = inv.count_of(item)
+	check(got == {"wood": 6, "nails": 8, "cloth": 2, "water": 2, "canned_food": 2}, "the starter kit is fixed: %s" % str(got))
+	check(lid.position != lid_at, "the lid comes off when searched")
+	check(loot.prompt(id).begins_with("Starter crates (empty"), "empty prompt: " + loot.prompt(id))
+	check(loot.open(id).is_empty(), "searched once only")
+	loot.refill(40, 999)
+	check(loot.is_opened(id), "the starter crates never refill in the morning")
+	var data: Dictionary = JSON.parse_string(JSON.stringify(main.collect_save_data()))
+	loot.containers[id].opened = false
+	main.apply_save_data(data)
+	check(loot.is_opened(id), "searched starter crates are saved")
+	# An older save (before v2.10.1) never lists them: they can be searched.
+	var old: Dictionary = data.duplicate(true)
+	old.loot.opened = (old.loot.opened as Array).filter(func(o): return o != id)
+	main.apply_save_data(old)
+	check(not loot.is_opened(id), "an older save loads with the starter crates unsearched")
 
 
 ## Build mode: preview, cost, foundation and wall, overlap, refund, saving.

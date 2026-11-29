@@ -42,6 +42,8 @@ var _pebble_xf: Array = []
 
 ## Physics layer used by interaction areas (not collided with, only ray-cast).
 const INTERACT_LAYER := 2
+## The starter crates by the flag (one searchable stack of three).
+const STARTER_ID := "base_crates"
 
 
 func populate(terrain_node: Terrain, seed_value: int) -> void:
@@ -335,11 +337,19 @@ func _place_base_marker() -> void:
 	col.shape = shape
 	col.position.y = 3
 	body.add_child(col)
+	# v2.10.1: the three crates by the flag are the starter crates: searched once
+	# with E for a small kit (see Items "starter"); they never refill.
 	var crate := BoxMesh.new()
+	var lid: MeshInstance3D = null
 	for c in [Vector3(2.5, 0.4, 1.5), Vector3(3.3, 0.4, 1.4), Vector3(2.9, 1.2, 1.5)]:
 		var cb := _body_at(Vector3(c.x, y + c.y, c.z), rng.randf_range(-0.3, 0.3))
 		_mesh(cb, crate, wood_mat, Vector3.ZERO, Vector3(0.8, 0.8, 0.8))
 		_box_collider(cb, Vector3(0.8, 0.8, 0.8))
+		if c.y > 1.0:
+			lid = _mesh(cb, crate, crate_lid_mat, Vector3(0, 0.43, 0), Vector3(0.86, 0.07, 0.86))
+	var stack := _body_at(Vector3(2.9, y, 1.45), 0.0)
+	stack.name = "StarterCrates"
+	_interact_area(stack, STARTER_ID, "starter", Vector3(2.2, 1.8, 1.3), Vector3(0, 0.85, 0), lid)
 
 
 # --- Trees and loose stones (v1.11) -------------------------------------------

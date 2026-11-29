@@ -96,6 +96,8 @@ const LOOT_TABLES := {
 	"crate": {"wood": [2, 5], "nails": [1, 4], "canned_food": [0, 2], "water": [0, 2], "cement": [0, 1]},
 	"cache": {"scrap": [3, 8], "nails": [6, 14], "ammo_9mm": [6, 18], "cloth": [0, 3], "cement": [0, 2], "fuel": [0, 2], "shells": [-4, 6], "medkit": [-2, 1], "canned_food": [0, 2]},
 	"oasis": {"seed_saffron": [2, 4], "seed_dragon_fruit": [1, 3], "seed_date_palm": [0, 2], "water": [1, 2]},
+	# v2.10.1: the three crates by the flag, searched once for a fixed kit.
+	"starter": {"wood": [6, 6], "nails": [8, 8], "cloth": [2, 2], "water": [2, 2], "canned_food": [2, 2]},
 	"supply": {"wood": [4, 8], "scrap": [3, 7], "nails": [8, 16], "canned_food": [1, 3], "water": [2, 4], "cloth": [1, 3], "cement": [1, 3], "ammo_9mm": [8, 20], "pistol": [-1, 1], "shells": [2, 8], "ammo_762": [-2, 6], "shotgun": [-3, 1], "rifle": [-4, 1], "fuel": [1, 4]},
 }
 
@@ -130,7 +132,7 @@ const RECIPES := {
 	"medkit": {"count": 1, "cost": {"bandage": 2, "cloth": 2, "water": 1}, "info": "heals 70, use with F", "tier": 3},
 }
 
-const CONTAINER_NAMES := {"glovebox": "glovebox", "trunk": "trunk", "crate": "crate", "supply": "supply crate"}
+const CONTAINER_NAMES := {"glovebox": "glovebox", "trunk": "trunk", "crate": "crate", "supply": "supply crate", "starter": "starter crates"}
 
 
 static func display_name(id: String) -> String:

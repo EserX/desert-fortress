@@ -50,6 +50,8 @@ func prompt(id: String) -> String:
 		return ""
 	var c: Dictionary = containers[id]
 	var name: String = Items.CONTAINER_NAMES[c.kind]
+	if c.kind == "starter":
+		return "Starter crates (empty: a one-time kit, they don't refill)" if c.opened else "[E] Search the starter crates (a one-time kit)"
 	if c.opened:
 		return "%s (empty)" % name.capitalize()
 	return "[E] Search %s" % name
@@ -82,7 +84,8 @@ func _mark_opened(id: String) -> void:
 func refill(day: int, count: int) -> int:
 	var searched: Array = []
 	for id in containers:
-		if containers[id].opened and not supplies.has(id):
+		# Supply crates go away and the starter crates are a one-time kit.
+		if containers[id].opened and not supplies.has(id) and containers[id].kind != "starter":
 			searched.append(id)
 	searched.sort()
 	var rng := RandomNumberGenerator.new()

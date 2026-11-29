@@ -2,6 +2,22 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.10.1 (2026-11-29): The brown blocks by the well are the starter crates
+Player feedback first: "what are these 3 brown blocks near the well?"
+- **What they were:** three wooden crates stacked by the flag (between the flag and the main well), put there in v0.1 only to mark where the fortress would go. You couldn't use them, search them or remove them, so they looked like a bug.
+- **New: they are the starter crates.** Look at the stack and press **E**: a one-time kit of 6 wood, 8 nails, 2 cloth, 2 water bottles and 2 cans of food, and the lid of the top crate comes off. The prompt says it plainly ("[E] Search the starter crates (a one-time kit)", then "Starter crates (empty: a one-time kit, they don't refill)").
+- **Decisions:**
+  - Kept the crates (and the random numbers they use) so every world stays exactly the same; old saves load with them unsearched, so a running game gets the kit once too.
+  - The kit is fixed, not rolled, and the crates never get the morning refill (a free daily stash at the flag would undercut scavenging).
+  - Made with the existing container system: a new loot kind `starter` in items.gd, one interaction box over the stack in props.gd (`STARTER_ID`), and the refill and prompt in loot.gd. main.gd untouched; saved through the existing "opened" list, so no save change.
+  - Leaving these as they are: they still take up the squares they stand on in the base zone, as before.
+- **Tests (1 new group, 11 checks):** the stack is a container; the crosshair finds it from 2 m; prompt; the exact kit; the lid comes off; empty prompt; searched once only; no morning refill; saved; an older save loads it unsearched. All tests passed with no Godot errors.
+- New screenshot views `45c_starter_crates` (the prompt) and `45d_starter_searched` (lid off, the kit popping up). `tools/screenshot.gd` also takes `-- from=NAME` now, to render one shot and every one after it.
+- **Bug found, not fixed (written under Player feedback for the next run):** the full screenshot run froze part-way four times in six tries, at different shots, including in a run that never touched the starter crates. Every shot was rendered and checked across the runs (all fine, no new errors), but the freeze itself is still there and might be an endless loop that could also hang the game.
+
+**Try:** start a new game (or load yours), walk to the brown crates by the flag and press E.
+**Next:** the screenshot-run freeze (bug first), then the rest of the Player feedback, one per run: object animations, a backpack, a building manual with categories, oil mining, drone weapon deliveries. Then v2.11 Light and sky.
+
 ## v2.10 (2026-11-29): Mutant senses
 First M11 item (no player feedback was waiting). Mutants now see by the light on you, hear what you do, and search where they lost you.
 - **Measured first** with a new probe, `tools/senses_probe.gd` (kept). Before the change: on a night a walker spotted you standing still at 14 m whether it was dark or not, a lit fire pit beside you made no difference (not seen at 16 m), and **a pistol shot 42 m from a walker did nothing**: it was told to chase, but it was already past its 38 m "lose" distance, so it gave up on the spot (bug: every gunshot or blast heard from 38-60 m was ignored). After: dark night 12 m seen (moon up), 14 m not; by the fire seen at 16 and 19 m; after the 42 m shot the walker walked to the spot, found you and chased (18.8 m from the shot after 10 s).

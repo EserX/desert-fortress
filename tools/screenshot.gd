@@ -3,7 +3,8 @@ extends SceneTree
 ## Needs a display (use xvfb-run on servers):
 ##   xvfb-run -a -s "-screen 0 1600x900x24" godot --path . -s tools/screenshot.gd \
 ##       --rendering-method gl_compatibility --resolution 1280x720
-## Optional: add "-- only=05_wreck" to render a single shot.
+## Optional: add "-- only=05_wreck" to render a single shot, or "-- from=45_well"
+## to render that shot and all after it.
 
 var main: Node
 var frame := 0
@@ -52,6 +53,8 @@ var shots := [
 	{"name": "42_trench", "pos": Vector3(12, 12, 22), "yaw": 0.0, "pitch": -0.7, "hour": 15.5, "digging": true},
 	{"name": "43_layers", "pos": Vector3(-10, 0, -1.5), "yaw": 0.0, "pitch": -0.75, "hour": 14.0, "layers": true},
 	{"name": "44_detector", "pos": Vector3(0, 0, 9), "yaw": 0.4, "pitch": -0.3, "hour": 10.0, "detector": true},
+	{"name": "45c_starter_crates", "pos": Vector3(2.9, 0, 3.6), "yaw": 0.0, "pitch": -0.2, "hour": 10.0},
+	{"name": "45d_starter_searched", "pos": Vector3(2.9, 0, 3.6), "yaw": 0.0, "pitch": -0.2, "hour": 10.0, "starter_open": true},
 	{"name": "45_well", "pos": Vector3(-11, 0, -1.6), "yaw": 0.0, "pitch": -0.3, "hour": 10.0, "well": true},
 	{"name": "46_support", "pos": Vector3(15, 0, -1.5), "yaw": 0.0, "pitch": 0.12, "hour": 16.0, "support": true},
 	{"name": "47_pieces", "pos": Vector3(-7, 0, 25), "yaw": 0.0, "pitch": -0.08, "hour": 15.0, "pieces2": true},
@@ -123,6 +126,10 @@ func _initialize() -> void:
 		if arg.begins_with("only="):
 			var want := arg.substr(5)
 			shots = shots.filter(func(s): return s.name == want)
+		elif arg.begins_with("from="):  # this shot and every one after it
+			var first := shots.map(func(s): return s.name).find(arg.substr(5))
+			if first >= 0:
+				shots = shots.slice(first)
 	root.get_node("Settings").hints = false  # no tips in the pictures (not saved)
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
@@ -193,6 +200,8 @@ func _process(_d: float) -> bool:
 			main.inventory_ui.open_bench(main.building.slot_key({"kind": "obj", "cx": -1, "cz": 8, "dir": 0, "level": 0}))
 		elif main.inventory_ui.bench_key != "":
 			main.inventory_ui.close()
+		if s.get("starter_open", false) and not main.loot.is_opened(main.props.STARTER_ID):
+			main.interact(main.props.STARTER_ID)  # v2.10.1: lid off, the kit in your pockets
 		if s.get("melee", false):
 			main.inventory.load_data({})
 			main.inventory.add("machete", 1)

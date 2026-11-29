@@ -108,6 +108,7 @@ var shots := [
 	{"name": "98_guide_me", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "guide_me": true},
 	{"name": "99_guide_marker", "pos": Vector3(-6, 0, 10), "yaw": 0.75, "pitch": 0.1, "hour": 11.0, "base_status": true, "guide_me": true},
 	{"name": "99b_guide_done", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "guide_done": true},
+	{"name": "99c_spare_guide", "pos": Vector3(-7, 0, -1), "yaw": 0.6, "pitch": -0.2, "hour": 11.0, "water_map": true, "spare_guide": true},
 	{"name": "97_top_up", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "top_up": true},
 	{"name": "08_menu", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true},
 ]
@@ -370,6 +371,9 @@ func _process(_d: float) -> bool:
 			main.hud.guide.modulate.a = 1.0
 			main.hud.guide.visible = true
 			main.hud._guide_done_time = 30.0
+		if s.get("spare_guide", false):  # v2.9.17: K on the map: the compass guide to the spare sprinkler
+			load("res://scripts/spare_water.gd").toggle_guide(main.hud, main.building)
+			main.hud._update_guide(0.6)
 		if s.get("base_status", false):
 			_base_status_sample()
 			if s.get("status_map", false):  # v2.9.3: the same base on the map, stuck ones marked

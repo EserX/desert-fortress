@@ -36,6 +36,8 @@ var _problem_t := 0.0
 ## (spare_water.gd), worked out with the red marks (cached by building.revision).
 var spare: Array = []
 var _spare := SpareWater.new()
+## v2.9.17: what K on the map last said ("" once the map closes).
+var guide_note := ""
 
 
 func _ready() -> void:
@@ -63,6 +65,7 @@ func is_open() -> bool:
 
 func toggle() -> void:
 	_root.visible = not _root.visible
+	guide_note = ""
 	if _root.visible and main and main.get("base_status_ui") and main.base_status_ui.is_open():
 		main.base_status_ui.toggle()  # v2.9: one full-screen page at a time
 	if _root.visible:
@@ -166,6 +169,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif is_open() and event.is_action_pressed("pause"):
 		toggle()
 		get_viewport().set_input_as_handled()
+	elif is_open() and event.is_action_pressed("guide_me"):
+		guide_spare()
+		get_viewport().set_input_as_handled()
+
+
+## v2.9.17: K on the map guides you to the yellow-ringed spare sprinklers (the
+## line under the compass, spare_water.toggle_guide()) and closes the map so you
+## can follow it; K again turns it off. With none spare the map says so.
+## Returns "on", "off" or "none".
+func guide_spare() -> String:
+	if main == null:
+		return "none"
+	var r: String = SpareWater.toggle_guide(main.hud, main.building)
+	guide_note = {"on": "", "off": "Guide off", "none": "No spare sprinklers: no guide"}[r]
+	if r == "on" and is_open():
+		toggle()
+	_canvas.queue_redraw()
+	return r
 
 
 ## Map radius in pixels: fits the window with room for the legend.
@@ -369,8 +390,13 @@ func _draw_spare(font: Font) -> void:
 
 
 ## "2 spare (yellow rings): ..." under the map (drawn after the zoom frame).
+## v2.9.17: with "K: guide me there" after it, or what K last said.
 func _draw_spare_count(font: Font) -> void:
 	var line := SpareWater.count_line(spare)
+	if guide_note != "":
+		line = guide_note
+	elif line != "":
+		line += "   (K: guide me there)"
 	if line == "":
 		return
 	var c := _canvas.size * 0.5

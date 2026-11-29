@@ -2,6 +2,22 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.17 (2026-11-29): K guides you to the spare sprinklers
+No player feedback was waiting and every roadmap item is done. "K on the J page guiding you to the spare sprinklers" had waited on the ideas list since v2.9.15, so this run took it.
+- **Checked first:** the code was clean at the start (v2.9.16 had passed all tests); the full suite was run after the change.
+- **New: K on the map (M) guides you to the yellow-ringed spare sprinklers.** The map closes and the line under the compass points to the nearest spare sprinkler or dew collector: "Move next: Sprinkler (spare: G in build mode moves it), 14 m NW, ahead", with the floating orange ! over it. Pick it up with G in build mode and the guide beeps and moves on to the next; when none are left a green line says "No spare sprinklers left  (2 moved)". K on the map again turns it off. The yellow line under the map now ends "(K: guide me there)", and with nothing spare K says "No spare sprinklers: no guide".
+- **K on the J page** works as before, but when there is nothing to fix and some sprinklers are spare it guides you to those instead of saying "Nothing needs fixing".
+- **Decisions:**
+  - Both keys, not only the J page: the rings are on the map, so K belongs there too; the J page lists machines, not sprinklers, so there it only kicks in when nothing needs fixing.
+  - The same guide line, !, beeps and counter as the fix guide (v2.9.9 to v2.9.14), with "Move next" and its own green line. A sprinkler you put back down where it is still spare joins the list again.
+  - Like K on the J page it runs any time of day until done, but the 18:30 siren's guide replaces it, since the night's defences matter more.
+  - Logic in `spare_water.gd` (`targets()`, `toggle_guide()`, same spare list as the rings); the HUD gets a `guide_kind`, and `base_status.guide_line()`/`done_line()` take the verb and kind. main.gd untouched. Not saved (the guide isn't). No save changes.
+- **Tests (1 new, 18 checks):** targets and labels; the verb on the guide line; the spare done lines; no HUD; in play: nothing spare (the map says so and stays open), a sprinkler 2 m from a dew collector is ringed, K turns the guide on and closes the map, the line points north to it, K again turns it off, closing the map clears its note, the siren's guide replaces the spare one, picking the sprinkler up finishes it with "(1 moved)", the J page with nothing to fix guides to the spare one, and with nothing spare says so. All tests passed with no Godot errors; the flow test passed too.
+- New screenshot view `99c_spare_guide` (the line and ! over the spare sprinkler), checked with `90_water_map`, `12_map` and `95_problem_map`.
+
+**Try:** put a sprinkler next to a dew collector, open the map (M), press K and follow the line; pick the sprinkler up with G in build mode.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): the guide skipping pieces you mark "ignore" on the J page; the outposts' stuck pieces listed on the J page under their own heading; a "dry squares" layer on the map showing where a moved sprinkler would do most good.
+
 ## v2.9.16 (2026-11-29): Zoom the map on your outposts
 No player feedback was waiting and every roadmap item is done. The idea "outposts' pipes on a zoomed map round the outpost" had waited on the list since v2.9.12, so this run took it.
 - **Checked first:** the code was clean at the start (v2.9.15 had passed all tests); the full suite was run after the change.

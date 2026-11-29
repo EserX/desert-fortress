@@ -4,6 +4,7 @@ extends CanvasLayer
 ## come from base_status.gd). Like the map, it only shows; the game goes on.
 
 const BaseStatus = preload("res://scripts/base_status.gd")
+const SpareWater = preload("res://scripts/spare_water.gd")
 
 const TEXT := Color(1, 0.95, 0.85)
 const COLOURS := {
@@ -119,6 +120,7 @@ func top_up() -> Dictionary:
 ## problem (every red and amber map mark, base_status.problem_targets()) and
 ## closes the page so you can follow it; K again turns it off. With nothing to
 ## fix the page says so and stays open. Returns whether the guide is on after.
+## v2.9.17: with nothing to fix but spare sprinklers on the map, K guides you to those.
 func guide_me() -> bool:
 	if main == null or main.hud == null:
 		return false
@@ -132,8 +134,10 @@ func guide_me() -> bool:
 			return []
 		return BaseStatus.problem_targets(BaseStatus.entries(main.building, main.water, main.oases))
 	if not hud.start_guide(source, true):
-		_say("Nothing needs fixing: no guide")
-		return false
+		# v2.9.17: nothing to fix, but spare sprinklers to move: guide to those.
+		if SpareWater.toggle_guide(hud, main.building) != "on":
+			_say("Nothing needs fixing: no guide")
+			return false
 	if is_open():
 		toggle()  # follow the line under the compass
 	return true

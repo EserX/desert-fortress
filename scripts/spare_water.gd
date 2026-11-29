@@ -73,3 +73,32 @@ static func count_line(spare: Array) -> String:
 	if spare.size() == 1:
 		return "1 spare (yellow ring): others water its squares too"
 	return "%d spare (yellow rings): others water their squares too" % spare.size()
+
+
+## v2.9.17: the compass guide's targets for the spare pieces ({"pos", "label"},
+## as base_status's targets): "Sprinkler (spare: G in build mode moves it)".
+static func targets(spare: Array) -> Array:
+	var out: Array = []
+	for m in spare:
+		var name := "Dew collector" if m.get("type", "") == "dew_collector" else "Sprinkler"
+		out.append({"pos": m.pos, "label": "%s (spare: G in build mode moves it)" % name})
+	return out
+
+
+## v2.9.17: K on the map (or on a J page with nothing to fix) turns on the
+## compass guide to the spare pieces, nearest first; picking each one up (G in
+## build mode) moves the guide on. K again while it runs turns it off.
+## Returns "on", "off" or "none" (nothing spare: no guide).
+static func toggle_guide(hud, building) -> String:
+	if hud == null or building == null:
+		return "none"
+	if hud.guide_is_on() and hud.guide_kind == "spare":
+		hud.stop_guide()
+		return "off"
+	var finder = load("res://scripts/spare_water.gd").new()  # its own cache, kept by the guide's source
+	finder.building = building
+	var source := func() -> Array:
+		if not is_instance_valid(building):
+			return []
+		return targets(finder.marks())
+	return "on" if hud.start_guide(source, true, "spare") else "none"

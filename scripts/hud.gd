@@ -61,6 +61,7 @@ var beeper: Node            # v2.9.13: beep when the guide moves on, chime when 
 var _guide_last: Dictionary = {}  # v2.9.13: the piece the line named last ({} before the first)
 var _guide_seen: Dictionary = {}  # v2.9.14: spots the guide has listed (base_status.count_fixed())
 var guide_fixed := 0              # v2.9.14: pieces fixed since the guide started
+var guide_kind := ""              # v2.9.17: "spare" while K guides you to the spare sprinklers, else ""
 var _help_time := 12.0
 
 
@@ -334,16 +335,20 @@ const GUIDE_DONE_COLOR := Color(0.6, 1.0, 0.6)
 ## v2.9.10: `manual` is K on the J page (base_status.problem_targets()): it runs at
 ## any time of day until everything is fixed or K turns it off, and the siren
 ## leaves it alone (it already covers what the siren's guide would).
+## v2.9.17: `kind` "spare" is K on the map (or on a J page with nothing to fix):
+## it guides you to the spare sprinklers ("Move next: ..."). The siren's guide
+## replaces it, since the night's defences matter more.
 ## Returns whether a guide is now on.
-func start_guide(source: Callable, manual := false) -> bool:
+func start_guide(source: Callable, manual := false, kind := "") -> bool:
 	if not source.is_valid():
 		return false
-	if guide_manual and _guide_on and not manual:
+	if guide_manual and _guide_on and not manual and guide_kind == "":
 		return true
 	var targets: Array = source.call()
 	if targets.is_empty():
 		return false
 	guide_manual = manual
+	guide_kind = kind
 	_guide_source = source
 	_guide_targets = targets
 	_guide_last = {}
@@ -366,6 +371,7 @@ func guide_is_on() -> bool:
 func stop_guide() -> void:
 	_guide_on = false
 	guide_manual = false
+	guide_kind = ""
 	_guide_targets = []
 	_guide_last = {}
 	_guide_seen = {}
@@ -396,8 +402,9 @@ func _update_guide(delta: float) -> void:
 			_guide_on = false
 			_guide_last = {}
 			beeper.chime()
-			guide.text = BaseStatus.done_line(guide_manual, guide_fixed)
+			guide.text = BaseStatus.done_line(guide_manual, guide_fixed, guide_kind)
 			guide_manual = false
+			guide_kind = ""
 			guide.add_theme_color_override("font_color", GUIDE_DONE_COLOR)
 			_guide_done_time = GUIDE_DONE_TIME
 			marker.visible = false
@@ -405,7 +412,7 @@ func _update_guide(delta: float) -> void:
 		# v2.9.13: the piece it named is fixed and it points to another: beep.
 		if BaseStatus.moved_on(_guide_last, _guide_targets):
 			beeper.beep()
-	guide.text = BaseStatus.guide_line(_guide_targets, player.global_position, player.heading_degrees())
+	guide.text = BaseStatus.guide_line(_guide_targets, player.global_position, player.heading_degrees(), "Move next" if guide_kind == "spare" else "Fix next")
 	var best: Dictionary = BaseStatus.nearest(_guide_targets, player.global_position)
 	_guide_last = best
 	# v2.9.12: Settings can turn the ! off (the line still shows).

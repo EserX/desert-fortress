@@ -3477,6 +3477,7 @@ func _process(_delta: float) -> bool:
 			_test_guide_marker()
 			_test_guide_beep()
 			_test_guide_fixed_count()
+			_test_spare_guide()
 			_test_turret_top_up()
 			_test_generator_top_up()
 			_test_events()
@@ -4277,6 +4278,88 @@ func _test_guide_fixed_count() -> void:
 	hud.stop_guide()
 	if ui.is_open():
 		ui.toggle()
+	b.load_data([])
+	main.day_night.restore(day, 10.0)
+	main.power.tick(0.25)
+
+
+## v2.9.17: K on the map (or on a J page with nothing to fix) guides you to the spare sprinklers.
+func _test_spare_guide() -> void:
+	var SW = load("res://scripts/spare_water.gd")
+	var BS = load("res://scripts/base_status.gd")
+	var b = main.building
+	var hud = main.hud
+	var ui = main.map_ui
+	var page = main.base_status_ui
+	var t: Array = SW.targets([{"type": "sprinkler", "pos": Vector3(1, 0, 2)}, {"type": "dew_collector", "pos": Vector3(3, 0, 4)}])
+	check(t.size() == 2 and t[0].label.begins_with("Sprinkler (spare") and t[1].label.begins_with("Dew collector (spare") and t[1].pos == Vector3(3, 0, 4), "targets: one per spare piece, named by type: " + str(t.map(func(x): return x.label)))
+	check(BS.guide_line(t, Vector3(1, 0, 2), 0.0, "Move next").begins_with("Move next: Sprinkler (spare") and BS.guide_line(t, Vector3(1, 0, 2), 0.0).begins_with("Fix next:"), "the guide line starts with the verb given (Fix next by default)")
+	check(BS.done_line(true, 2, "spare") == "No spare sprinklers left  (2 moved)" and BS.done_line(true, 0, "spare") == "No spare sprinklers left", "spare done lines: " + BS.done_line(true, 2, "spare"))
+	check(SW.toggle_guide(null, b) == "none", "no HUD: no guide, no crash")
+	# In play.
+	b.load_data([])
+	main.mutants.clear()
+	hud.stop_guide()
+	var day: int = main.day_night.day
+	main.day_night.restore(day, 10.0)
+	if page.is_open():
+		page.toggle()
+	if not ui.is_open():
+		ui.toggle()
+	check(ui.guide_spare() == "none" and ui.is_open() and not hud.guide_is_on() and ui.guide_note.begins_with("No spare sprinklers"), "nothing spare: K on the map says so and the map stays open")
+	var ss: Dictionary = b.slot_for("sprinkler", Vector3(-12, 0, -4), 0)
+	var sk: String = b.place("sprinkler", ss, b.evaluate("sprinkler", ss).y)
+	var ds: Dictionary = b.slot_for("dew_collector", Vector3(-10, 0, -4), 0)
+	var dk: String = b.place("dew_collector", ds, b.evaluate("dew_collector", ds).y)
+	check(sk != "" and dk != "", "a sprinkler and a dew collector 2 m off are built")
+	if sk == "" or dk == "":
+		if ui.is_open():
+			ui.toggle()
+		b.load_data([])
+		return
+	ui.refresh_problems()
+	check(ui.spare.size() == 1, "the map rings the sprinkler (%d)" % ui.spare.size())
+	main.player.global_position = Vector3(-12, 0, 6)
+	check(ui.guide_spare() == "on" and not ui.is_open() and hud.guide_is_on() and hud.guide_kind == "spare" and hud.guide_manual, "K on the map: the spare guide is on and the map closes to follow it")
+	hud._update_guide(0.6)
+	check(hud.guide.text.begins_with("Move next: Sprinkler (spare") and hud.guide.text.contains(" N,"), "the line points north to the sprinkler: " + hud.guide.text)
+	ui.toggle()
+	check(ui.guide_spare() == "off" and not hud.guide_is_on() and ui.is_open() and ui.guide_note == "Guide off", "K on the map again turns it off")
+	ui.toggle()
+	check(ui.guide_note == "", "closing the map clears its note")
+	# The siren's guide takes over from the spare one (the night matters more).
+	check(SW.toggle_guide(hud, b) == "on", "the spare guide is on again")
+	var fake := func() -> Array: return [{"pos": Vector3(1, 0, 1), "label": "Turret (no rounds)"}]
+	check(hud.start_guide(fake, false) and hud.guide_kind == "" and not hud.guide_manual, "the siren's guide replaces the spare guide")
+	hud._update_guide(0.6)
+	check(hud.guide.text.begins_with("Fix next: Turret"), "and says Fix next: " + hud.guide.text)
+	hud.stop_guide()
+	# Picking the sprinkler up (G in build mode takes it off the base) finishes the guide.
+	check(SW.toggle_guide(hud, b) == "on", "spare guide on")
+	hud._update_guide(0.6)
+	b.remove(sk)
+	hud._update_guide(0.6)
+	check(not hud.guide_is_on() and hud.guide.text == "No spare sprinklers left  (1 moved)" and hud.guide_kind == "", "the sprinkler moved: the green line says none are left, 1 moved: " + hud.guide.text)
+	# The J page: nothing to fix, so K guides you to the spare ones.
+	sk = b.place("sprinkler", ss, b.evaluate("sprinkler", ss).y)
+	main.power.tick(0.25)
+	var stuck: Array = BS.problem_targets(BS.entries(b, main.water, main.oases))
+	if not page.is_open():
+		page.toggle()
+	if stuck.is_empty():
+		check(page.guide_me() and hud.guide_kind == "spare" and not page.is_open(), "J page with nothing to fix: K guides you to the spare sprinkler")
+	else:
+		check(page.guide_me() and hud.guide_kind == "", "J page with something to fix: K guides you to that first (%d)" % stuck.size())
+	hud.stop_guide()
+	if page.is_open():
+		page.toggle()
+	b.remove(dk)
+	if not page.is_open():
+		page.toggle()
+	check(not page.guide_me() and page.note.begins_with("Nothing needs fixing") if BS.problem_targets(BS.entries(b, main.water, main.oases)).is_empty() else true, "nothing to fix and nothing spare: the J page says so")
+	hud.stop_guide()
+	if page.is_open():
+		page.toggle()
 	b.load_data([])
 	main.day_night.restore(day, 10.0)
 	main.power.tick(0.25)

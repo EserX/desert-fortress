@@ -252,18 +252,19 @@ static func _reason(text: String) -> String:
 ## while facing `heading` (degrees, 0 = north, as player.heading_degrees()):
 ## "Fix next: Turret (no rounds), 14 m NE, on your right  (+2 more)". "" with
 ## no targets. One pass over the targets (a few hundred fence pieces at most).
-static func guide_line(targets: Array, from: Vector3, heading: float) -> String:
+## v2.9.17: `verb` starts the line ("Move next" for the spare sprinklers' guide).
+static func guide_line(targets: Array, from: Vector3, heading: float, verb := "Fix next") -> String:
 	if targets.is_empty():
 		return ""
 	var best: Dictionary = nearest(targets, from)
 	var best_d := Vector2(best.pos.x - from.x, best.pos.z - from.z).length()
 	var more := "  (+%d more)" % (targets.size() - 1) if targets.size() > 1 else ""
 	if best_d < 3.0:
-		return "Fix next: %s, right here%s" % [best.label, more]
+		return "%s: %s, right here%s" % [verb, best.label, more]
 	var to := Vector2(best.pos.x - from.x, best.pos.z - from.z)
 	var bearing := fposmod(rad_to_deg(atan2(to.x, -to.y)), 360.0)
 	var dir: String = SHORT_DIRS[int(round(bearing / 45.0)) % 8]
-	return "Fix next: %s, %d m %s, %s%s" % [best.label, int(round(best_d)), dir, side(bearing - heading), more]
+	return "%s: %s, %d m %s, %s%s" % [verb, best.label, int(round(best_d)), dir, side(bearing - heading), more]
 
 
 ## v2.9.11: the target nearest to `from` on the ground ({} with none). The
@@ -322,7 +323,10 @@ static func spot_key(pos: Vector3) -> Vector2i:
 
 ## v2.9.14: the green line when the guide is done, with how many were fixed
 ## ("All defences ready for the night (3 fixed)").
-static func done_line(manual: bool, fixed: int) -> String:
+## v2.9.17: kind "spare" is the spare sprinklers' guide ("No spare sprinklers left (2 moved)").
+static func done_line(manual: bool, fixed: int, kind := "") -> String:
+	if kind == "spare":
+		return "No spare sprinklers left" + ("  (%d moved)" % fixed if fixed > 0 else "")
 	var text := "Nothing left to fix at your base" if manual else "All defences ready for the night"
 	if fixed > 0:
 		text += "  (%d fixed)" % fixed

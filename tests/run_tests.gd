@@ -3953,6 +3953,24 @@ func _test_guide_marker() -> void:
 	var flat := func(a: Vector3, c: Vector3) -> float: return Vector2(a.x - c.x, a.z - c.z).length()
 	check(m.visible and flat.call(m.global_position, gp) < 0.01 and m.global_position.y > gp.y + 2.5, "the ! hangs over the nearest (the generator): %s" % [m.global_position])
 	check(hud.guide.text.begins_with("Fix next: Fuel generator"), "and the line names the same piece: " + hud.guide.text)
+	# v2.9.12: Settings can turn the ! off; the line stays, and turning it back on brings it back.
+	var settings = root.get_node("Settings")
+	var was_on: bool = settings.guide_marker
+	settings.guide_marker = false
+	hud._update_guide(0.6)
+	check(not m.visible and hud.guide_is_on() and hud.guide.text.begins_with("Fix next:"), "! off in Settings: no !, the line still shows")
+	settings.guide_marker = true
+	hud._update_guide(0.6)
+	check(m.visible, "! back on: it shows again")
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "guide_marker", "nope")
+	cfg.set_value("audio", "volume", "loud")
+	cfg.set_value("video", "fov", 90)
+	var SettingsScript = load("res://scripts/settings.gd")
+	check(SettingsScript.read_bool(cfg, "game", "guide_marker", true) == true and SettingsScript.read_bool(cfg, "game", "missing", false) == false, "hand-edited or missing true/false settings fall back to the default")
+	cfg.set_value("game", "guide_marker", false)
+	check(SettingsScript.read_bool(cfg, "game", "guide_marker", true) == false, "a saved 'off' reads back as off")
+	check(is_equal_approx(SettingsScript.read_float(cfg, "audio", "volume", 0.8), 0.8) and is_equal_approx(SettingsScript.read_float(cfg, "video", "fov", 75.0), 90.0), "a non-number setting falls back; whole numbers read fine")
 	main.player.global_position = sp + Vector3(0.5, 0, 30.0)
 	hud._update_guide(0.6)
 	check(flat.call(m.global_position, sp) < 0.01 and m.scale.x > 2.0, "walk away past the sawmill: it moves there and grows (%.2f)" % m.scale.x)
@@ -3977,6 +3995,7 @@ func _test_guide_marker() -> void:
 	hud._update_guide(0.6)
 	check(not hud.guide_is_on() and not m.visible, "nightfall ends the siren's guide and its !")
 	hud.stop_guide()
+	settings.guide_marker = was_on
 	b.load_data([])
 	main.day_night.restore(day, 10.0)
 	main.power.tick(0.25)

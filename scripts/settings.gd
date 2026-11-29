@@ -20,6 +20,8 @@ const QUALITY := [
 ]
 var hints := true             # first-time hints
 var hints_seen: Array = []    # ids of hints already shown
+## v2.9.12: show the floating orange ! over the piece the compass guide points to.
+var guide_marker := true
 
 
 func _ready() -> void:
@@ -31,13 +33,15 @@ func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) != OK:
 		return
-	mouse_sensitivity = cfg.get_value("controls", "mouse_sensitivity", mouse_sensitivity)
-	fov = cfg.get_value("video", "fov", fov)
-	fullscreen = cfg.get_value("video", "fullscreen", fullscreen)
-	volume = cfg.get_value("audio", "volume", volume)
-	hints = cfg.get_value("game", "hints", hints)
-	quality = clampi(int(cfg.get_value("video", "quality", quality)), 0, 2)
-	hints_seen = cfg.get_value("game", "hints_seen", hints_seen)
+	mouse_sensitivity = clampf(read_float(cfg, "controls", "mouse_sensitivity", mouse_sensitivity), 0.25, 3.0)
+	fov = clampf(read_float(cfg, "video", "fov", fov), 60.0, 100.0)
+	fullscreen = read_bool(cfg, "video", "fullscreen", fullscreen)
+	volume = clampf(read_float(cfg, "audio", "volume", volume), 0.0, 1.0)
+	hints = read_bool(cfg, "game", "hints", hints)
+	guide_marker = read_bool(cfg, "game", "guide_marker", guide_marker)
+	quality = clampi(int(read_float(cfg, "video", "quality", quality)), 0, 2)
+	var seen: Variant = cfg.get_value("game", "hints_seen", hints_seen)
+	hints_seen = seen if seen is Array else []
 
 
 func save_settings() -> void:
@@ -49,7 +53,21 @@ func save_settings() -> void:
 	cfg.set_value("game", "hints", hints)
 	cfg.set_value("video", "quality", quality)
 	cfg.set_value("game", "hints_seen", hints_seen)
+	cfg.set_value("game", "guide_marker", guide_marker)
 	cfg.save(PATH)
+
+
+## A true/false value from the settings file; a missing or hand-edited
+## (wrong type) value gives `fallback`.
+static func read_bool(cfg: ConfigFile, section: String, key: String, fallback: bool) -> bool:
+	var v: Variant = cfg.get_value(section, key, fallback)
+	return v if v is bool else fallback
+
+
+## A number from the settings file; a missing or non-number value gives `fallback`.
+static func read_float(cfg: ConfigFile, section: String, key: String, fallback: float) -> float:
+	var v: Variant = cfg.get_value(section, key, fallback)
+	return float(v) if (v is float or v is int) else fallback
 
 
 func apply() -> void:

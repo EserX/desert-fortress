@@ -101,6 +101,11 @@ static func settings_page(col: VBoxContainer) -> void:
 			Settings.hints_seen = []
 		Settings.set_value("hints", on))
 	col.add_child(hints)
+	var gm := CheckButton.new()
+	gm.text = "Floating ! over the piece the compass guide points to"
+	gm.button_pressed = Settings.guide_marker
+	gm.toggled.connect(func(on: bool): Settings.set_value("guide_marker", on))
+	col.add_child(gm)
 
 
 static func _slider(col: VBoxContainer, fmt: String, key: String, lo: float, hi: float, step: float, shown_scale: float) -> void:

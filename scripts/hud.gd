@@ -385,7 +385,8 @@ func _update_guide(delta: float) -> void:
 			return
 	guide.text = BaseStatus.guide_line(_guide_targets, player.global_position, player.heading_degrees())
 	var best: Dictionary = BaseStatus.nearest(_guide_targets, player.global_position)
-	if best.is_empty():
+	# v2.9.12: Settings can turn the ! off (the line still shows).
+	if best.is_empty() or not Settings.guide_marker:
 		marker.visible = false
 	else:
 		marker.point_at(best.pos, player.global_position)

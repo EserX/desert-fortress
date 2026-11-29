@@ -2,6 +2,18 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.12 (2026-11-29): Settings can turn the floating ! off
+No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.11 "next" list.
+- **Checked first:** all tests passed with no Godot errors before any change.
+- **New: a Settings switch, "Floating ! over the piece the compass guide points to".** On by default. Turn it off and the orange ! no longer hangs over the guided piece; the "Fix next" line under the compass still works as before. It takes effect at once (also from the pause menu mid-guide) and is kept in settings.cfg like the other options.
+- **Fix while there: a hand-edited settings.cfg can no longer break the settings.** Volume, field of view, mouse sensitivity, quality, fullscreen, hints and the new switch are now read with type checks (`Settings.read_bool()` / `read_float()`): a wrong type falls back to the default, and numbers are clamped to the sliders' ranges. Before, a value like `volume="loud"` would have been assigned to a typed float.
+- **Decisions:** the switch only hides the marker; the HUD checks `Settings.guide_marker` where it places it each frame, so no signal wiring is needed. main.gd untouched. No save changes (it's a setting, not game state).
+- **Tests (5 new checks in the guide marker test):** off: no !, the line still shows; back on: it shows again; a wrong-type or missing true/false setting falls back; a saved "off" reads back as off; a non-number setting falls back, whole numbers read fine. All tests passed with no Godot errors.
+- Screenshot view `39_settings` shows the new switch (checked; the sandbox has no Vulkan, so both renderer settings fall back to OpenGL here).
+
+**Try:** Esc, Settings, switch off "Floating !", then press J and K: the line under the compass still guides you, without the !.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): outposts' pipes on a zoomed map round the outpost; a map layer marking spare sprinklers; a short beep when the guide moves on to the next piece.
+
 ## v2.9.11 (2026-11-29): A floating ! over the piece the guide points to
 No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.10 "next" list.
 - **Checked first:** all tests passed with no Godot errors before any change.

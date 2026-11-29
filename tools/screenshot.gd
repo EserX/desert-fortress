@@ -5,10 +5,20 @@ extends SceneTree
 ##       --rendering-method gl_compatibility --resolution 1280x720
 ## Optional: add "-- only=05_wreck" to render a single shot, or "-- from=45_well"
 ## to render that shot and all after it.
+## A watchdog thread (v2.10.2) notices when the main loop stops moving for
+## stall_seconds (an endless loop): it prints which shot it was on and makes
+## Godot print its script backtrace, then the run ends with an error.
+
+var stall_seconds := 150.0  # "-- stall=5" for a shorter wait
+var _hang_test := false      # "-- hang_test": loop for ever at frame 25 (checks the watchdog)
 
 var main: Node
 var frame := 0
 var idx := 0
+var _beat := 0                 # main loop heartbeat, read by the watchdog
+var _beat_mutex := Mutex.new()
+var _watchdog: Thread
+var _watch_on := true
 var shots := [
 	{"name": "01_spawn", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": -0.05, "hour": 10.0},
 	{"name": "02_dunes", "pos": Vector3(40, 0, 60), "yaw": 2.4, "pitch": -0.02, "hour": 13.0},
@@ -126,22 +136,36 @@ func _initialize() -> void:
 		if arg.begins_with("only="):
 			var want := arg.substr(5)
 			shots = shots.filter(func(s): return s.name == want)
+		elif arg.begins_with("stall="):
+			stall_seconds = maxf(2.0, float(arg.substr(6)))
+		elif arg == "hang_test":
+			_hang_test = true
 		elif arg.begins_with("from="):  # this shot and every one after it
 			var first := shots.map(func(s): return s.name).find(arg.substr(5))
 			if first >= 0:
 				shots = shots.slice(first)
 	root.get_node("Settings").hints = false  # no tips in the pictures (not saved)
+	_watchdog = Thread.new()
+	_watchdog.start(_watch)
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 
 
 func _process(_d: float) -> bool:
 	frame += 1
+	_beat_mutex.lock()
+	_beat = frame
+	_beat_mutex.unlock()
+	if _hang_test and frame == 25:
+		var spin := 0
+		while spin >= 0:  # on purpose: never ends
+			spin = (spin + 1) % 1000
 	if frame < 20:
 		return false
 	if idx >= shots.size():
 		if idx == shots.size():  # once: stop the sounds first, like the game does (no leaks at exit)
 			idx += 1
+			_stop_watchdog()
 			root.get_node("Game").quiet_then_quit(self, 0)
 		return false
 	var s: Dictionary = shots[idx]
@@ -521,6 +545,38 @@ func _process(_d: float) -> bool:
 		print("saved ", s.name)
 		idx += 1
 	return false
+
+
+## Runs on its own thread: once a second, checks that the main loop's
+## heartbeat moved. After stall_seconds without a frame it names the shot and
+## sends Godot SIGSEGV, whose crash handler prints the main thread's GDScript
+## backtrace (the line that loops), and the process ends.
+func _watch() -> void:
+	var last := -1
+	var since := Time.get_ticks_msec()
+	while true:
+		OS.delay_msec(1000)
+		_beat_mutex.lock()
+		var on := _watch_on
+		var b := _beat
+		_beat_mutex.unlock()
+		if not on:
+			return
+		if b != last:
+			last = b
+			since = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - since > stall_seconds * 1000.0:
+			printerr("STALL: no frame for %d s after frame %d, at shot %d (%s)" % [int(stall_seconds), b, idx, shots[idx].name if idx < shots.size() else "-"])
+			OS.execute("kill", ["-SEGV", str(OS.get_process_id())])
+			return
+
+
+func _stop_watchdog() -> void:
+	_beat_mutex.lock()
+	_watch_on = false
+	_beat_mutex.unlock()
+	if _watchdog and _watchdog.is_started():
+		_watchdog.wait_to_finish()
 
 
 ## Stand 9 m from the first wreck/ruin and look at it.

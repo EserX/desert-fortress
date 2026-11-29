@@ -2,6 +2,18 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.10.2 (2026-11-29): A watchdog for the screenshot freeze
+Bug first: the v2.10.1 run saw the full screenshot run freeze part-way (Godot at full CPU, no more pictures) four times in six tries.
+- **Tried to catch it:** 6 full screenshot runs this time (one alone, then two and three side by side so frames ran slower and the game's timing differed), all 150-odd shots each: **every run finished**, no freeze, no new errors (only the usual "no sound card" line). Also read every `while` loop in the game scripts and the tool: all have an end (`mutants.top_up` always adds a living walker; the blueprint upgrade loops stop at the top tier), so no suspect was found by reading.
+- **New: a watchdog in `tools/screenshot.gd`.** A second thread checks once a second that frames still come. After 150 s without one it prints `STALL: no frame for 150 s after frame F, at shot N (name)` and sends Godot SIGSEGV on purpose, so the crash handler prints the **GDScript backtrace of the looping line**, and the run ends instead of hanging for ever. `-- stall=SECONDS` changes the wait; `-- hang_test` loops on purpose at frame 25 to check it (checked: it printed the STALL line and pointed at the loop in `_process`).
+- **Decisions:**
+  - Kept the bug open under Player feedback (with what was tried), because it was not reproduced, so it is not fixed. Next runs move on to the other feedback items; if a freeze shows up again the backtrace says where.
+  - The watchdog lives only in the tool (no change to the game, saves or tests), so the game plays exactly as v2.10.1. Version bumped so the HUD shows which build you have.
+- Tests: all passed with no Godot errors. Screenshots checked (no game change).
+
+**Try:** nothing new in the game itself this time.
+**Next:** the rest of the Player feedback, one per run: object animations, a backpack, a building manual with categories, oil mining, drone weapon deliveries. Then v2.11 Light and sky.
+
 ## v2.10.1 (2026-11-29): The brown blocks by the well are the starter crates
 Player feedback first: "what are these 3 brown blocks near the well?"
 - **What they were:** three wooden crates stacked by the flag (between the flag and the main well), put there in v0.1 only to mark where the fortress would go. You couldn't use them, search them or remove them, so they looked like a bug.

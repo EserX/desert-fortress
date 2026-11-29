@@ -215,6 +215,31 @@ static func dusk_targets(list: Array) -> Array:
 	return out
 
 
+## v2.9.10: where K on the J page guides you, any time of day: one {"pos",
+## "label"} for every piece the map marks (every stuck line's pieces, machines
+## and furnaces too, plus the amber low generators), so the guide and the map's
+## marks always agree. Runs twice a second while that guide is on, over the
+## page's lines.
+static func problem_targets(list: Array) -> Array:
+	var out: Array = []
+	for e in list:
+		var label := ""
+		var type: String = e.get("type", "")
+		if is_low_generator(e):
+			label = "%s (low on fuel)" % e.name
+		elif e.state != STUCK:
+			continue
+		elif type == "electric_fence":
+			label = "Electric fence (%s)" % _reason(e.text)
+		elif type == "generator":
+			label = "%s (out of fuel)" % e.name
+		else:
+			label = "%s (%s)" % [e.name, _reason(e.text)]
+		for p in e.get("spots", []):
+			out.append({"pos": p, "label": label})
+	return out
+
+
 ## "no rounds: load 9mm..." -> "no rounds"; "low, 10/200 rounds: ..." -> "low on rounds".
 static func _reason(text: String) -> String:
 	var r := text.get_slice(":", 0)

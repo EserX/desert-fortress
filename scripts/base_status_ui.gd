@@ -86,6 +86,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("base_status"):
 		toggle()
 		get_viewport().set_input_as_handled()
+	elif is_open() and event.is_action_pressed("guide_me"):
+		guide_me()
+		get_viewport().set_input_as_handled()
 	elif is_open() and event.is_action_pressed("top_up"):
 		top_up()
 		get_viewport().set_input_as_handled()
@@ -107,15 +110,44 @@ func top_up() -> Dictionary:
 	var r: Dictionary = BaseStatus.top_up_turrets(main.building, at, main.load_turret)
 	var add_fuel := func(key: String) -> bool: return main.power.add_fuel(key, main.inventory)
 	r["fuel"] = BaseStatus.fuel_generators(main.building, at, add_fuel)
-	note = BaseStatus.top_up_line(r, r.fuel)
-	_note_t = NOTE_TIME
+	_say(BaseStatus.top_up_line(r, r.fuel))
 	refresh()
 	return r
 
 
+## v2.9.10: K turns on the line under the compass that guides you to the nearest
+## problem (every red and amber map mark, base_status.problem_targets()) and
+## closes the page so you can follow it; K again turns it off. With nothing to
+## fix the page says so and stays open. Returns whether the guide is on after.
+func guide_me() -> bool:
+	if main == null or main.hud == null:
+		return false
+	var hud = main.hud
+	if hud.guide_manual and hud.guide_is_on():
+		hud.stop_guide()
+		_say("Guide off")
+		return false
+	var source := func() -> Array:
+		if not is_instance_valid(main) or main.building == null:
+			return []
+		return BaseStatus.problem_targets(BaseStatus.entries(main.building, main.water, main.oases))
+	if not hud.start_guide(source, true):
+		_say("Nothing needs fixing: no guide")
+		return false
+	if is_open():
+		toggle()  # follow the line under the compass
+	return true
+
+
+func _say(text: String) -> void:
+	note = text
+	_note_t = NOTE_TIME
+	_canvas.queue_redraw()
+
+
 ## How many lines fit on the page at this window size.
 func rows_that_fit() -> int:
-	return maxi(int((_canvas.size.y - 200.0 - (22.0 if note != "" else 0.0)) / ROW), 1)
+	return maxi(int((_canvas.size.y - 222.0 - (22.0 if note != "" else 0.0)) / ROW), 1)
 
 
 func _draw_page() -> void:
@@ -141,4 +173,6 @@ func _draw_page() -> void:
 		y += ROW
 	if list.size() > fit:
 		_canvas.draw_string(font, Vector2(x, y), "...and %d more" % (list.size() - fit), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)
-	_canvas.draw_string(font, Vector2(x, _canvas.size.y - 50.0), "[!] stuck: needs you (red ! on the map, M)    [ ] idle: nothing to do    [x] working        L loads turrets and fuels generators near you        J or Esc closes", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)
+	_canvas.draw_string(font, Vector2(x, _canvas.size.y - 72.0), "[!] stuck: needs you (red ! on the map, M)    [ ] idle: nothing to do    [x] working", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)
+	var guide_key := "K turns the guide off" if main and main.hud and main.hud.guide_manual and main.hud.guide_is_on() else "K guides you to the nearest problem"
+	_canvas.draw_string(font, Vector2(x, _canvas.size.y - 50.0), "L loads turrets and fuels generators near you        %s        J or Esc closes" % guide_key, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)

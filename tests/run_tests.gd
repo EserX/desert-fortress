@@ -3471,6 +3471,7 @@ func _process(_delta: float) -> bool:
 			_test_dusk_low_fuel()
 			_test_low_gen_marks()
 			_test_dusk_guide()
+			_test_guide_me()
 			_test_turret_top_up()
 			_test_generator_top_up()
 			_test_events()
@@ -3841,6 +3842,74 @@ func _test_dusk_guide() -> void:
 	main.day_night.restore(day, 21.0)
 	hud._update_guide(0.01)
 	check(not hud._guide_on and not hud.guide.visible, "nightfall ends the guide")
+	hud.stop_guide()
+	b.load_data([])
+	main.day_night.restore(day, 10.0)
+	main.power.tick(0.25)
+
+
+## v2.9.10: K on the J page guides you to the nearest problem at any time of day.
+func _test_guide_me() -> void:
+	var BS = load("res://scripts/base_status.gd")
+	var b = main.building
+	var hud = main.hud
+	var ui = main.base_status_ui
+	b.load_data([])
+	main.mutants.clear()
+	hud.stop_guide()
+	var day: int = main.day_night.day
+	main.day_night.restore(day, 10.0)
+	var put := func(t: String, slot: Dictionary) -> String:
+		var ev: Dictionary = b.evaluate(t, slot)
+		return b.place(t, slot, ev.y) if ev.ok else ""
+	var targets := func() -> Array:
+		main.power.tick(0.25)
+		return BS.problem_targets(BS.entries(b, main.water, main.oases))
+	if not ui.is_open():
+		ui.toggle()
+	check(not ui.guide_me() and not hud.guide_is_on() and ui.note == "Nothing needs fixing: no guide" and ui.is_open(), "nothing built: K says so, no guide, the page stays open")
+	var sk: String = put.call("sawmill", {"kind": "obj", "cx": -9, "cz": 9, "dir": 0, "level": 0})
+	var gk: String = put.call("generator", {"kind": "obj", "cx": -7, "cz": 5, "dir": 0, "level": 0})
+	check(sk != "" and gk != "", "a sawmill and a generator are built")
+	if sk == "" or gk == "":
+		ui.toggle()
+		return
+	b.pieces[gk].fuel = 0.0
+	var t: Array = targets.call()
+	var labels: Array = t.map(func(x): return x.label)
+	check(t.size() == 2 and labels.has("Sawmill (empty)") and labels.has("Fuel generator (out of fuel)"), "an empty sawmill and a dry generator with nothing on it are both problems (not just defences): %s" % [labels])
+	var marks: Array = BS.problem_marks(BS.entries(b, main.water, main.oases))
+	check(marks.size() == t.size(), "one target for each map mark (%d, %d)" % [marks.size(), t.size()])
+	check(BS.dusk_targets(BS.entries(b, main.water, main.oases)).is_empty(), "the siren's guide would skip both")
+	# K starts it, by day, and closes the page so you can follow it.
+	ui._unhandled_input(_action("guide_me"))
+	check(hud.guide_is_on() and hud.guide_manual and hud.guide.visible and not ui.is_open(), "K starts the guide and closes the page")
+	main.player.global_position = b.pieces[gk].node.global_position + Vector3(0.5, 0, 0)
+	hud._update_guide(0.6)
+	check(hud.guide.text == "Fix next: Fuel generator (out of fuel), right here  (+1 more)", "it names the nearest: " + hud.guide.text)
+	# Nightfall doesn't end it; the siren leaves it alone.
+	main.day_night.restore(day, 21.0)
+	main.waves.siren.emit()
+	hud._update_guide(0.6)
+	check(hud.guide_is_on() and hud.guide_manual, "night and the siren leave the K guide on")
+	main.day_night.restore(day, 10.0)
+	b.pieces[gk].fuel = 2.0
+	hud._update_guide(0.6)
+	check(hud.guide.text.begins_with("Fix next: Sawmill (empty), ") and not hud.guide.text.contains("more"), "fuelled: it moves on to the sawmill: " + hud.guide.text)
+	# K on the page again turns it off.
+	ui.toggle()
+	check(not ui.guide_me() and not hud.guide_is_on() and not hud.guide.visible and ui.note == "Guide off", "K again turns it off")
+	check(ui.guide_me() and hud.guide_is_on(), "and K turns it on again")
+	b.pieces[sk].input = 5
+	check(b.connect_cable(gk, sk), "the sawmill cabled to the generator")
+	b.pieces[gk].fuel = 5.0
+	main.power.tick(0.25)
+	hud._update_guide(0.6)
+	check(not hud.guide_is_on() and hud.guide.text == "Nothing left to fix at your base" and not hud.guide_manual, "all fixed: the green line: " + hud.guide.text)
+	hud._update_guide(5.0)
+	check(not hud.guide.visible, "then it fades")
+	if ui.is_open():
+		ui.toggle()
 	hud.stop_guide()
 	b.load_data([])
 	main.day_night.restore(day, 10.0)

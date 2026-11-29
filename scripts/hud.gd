@@ -53,6 +53,7 @@ var _guide_on := false
 var _guide_targets: Array = []
 var _guide_refresh := 0.0
 var _guide_done_time := 0.0 # the green "all ready" line fades out
+var guide_manual := false   # v2.9.10: started with K on the J page (any time, not ended by nightfall)
 var _help_time := 12.0
 
 
@@ -315,12 +316,19 @@ const GUIDE_DONE_COLOR := Color(0.6, 1.0, 0.6)
 ## counts until nightfall. `source` returns base_status.dusk_targets(); it is
 ## asked again twice a second, so fixing one moves the guide to the next and
 ## fixing the last shows a green "All defences ready" line. Nothing to fix: no guide.
-func start_guide(source: Callable) -> void:
+## v2.9.10: `manual` is K on the J page (base_status.problem_targets()): it runs at
+## any time of day until everything is fixed or K turns it off, and the siren
+## leaves it alone (it already covers what the siren's guide would).
+## Returns whether a guide is now on.
+func start_guide(source: Callable, manual := false) -> bool:
 	if not source.is_valid():
-		return
+		return false
+	if guide_manual and _guide_on and not manual:
+		return true
 	var targets: Array = source.call()
 	if targets.is_empty():
-		return
+		return false
+	guide_manual = manual
 	_guide_source = source
 	_guide_targets = targets
 	_guide_on = true
@@ -329,10 +337,16 @@ func start_guide(source: Callable) -> void:
 	guide.add_theme_color_override("font_color", GUIDE_COLOR)
 	guide.modulate.a = 1.0
 	guide.visible = true
+	return true
+
+
+func guide_is_on() -> bool:
+	return _guide_on
 
 
 func stop_guide() -> void:
 	_guide_on = false
+	guide_manual = false
 	_guide_targets = []
 	_guide_done_time = 0.0
 	guide.visible = false
@@ -347,7 +361,7 @@ func _update_guide(delta: float) -> void:
 		return
 	if not _guide_on:
 		return
-	if (day_night and day_night.is_night()) or not _guide_source.is_valid():
+	if (not guide_manual and day_night and day_night.is_night()) or not _guide_source.is_valid():
 		stop_guide()
 		return
 	_guide_refresh -= delta
@@ -356,7 +370,8 @@ func _update_guide(delta: float) -> void:
 		_guide_targets = _guide_source.call()
 		if _guide_targets.is_empty():
 			_guide_on = false
-			guide.text = "All defences ready for the night"
+			guide.text = "Nothing left to fix at your base" if guide_manual else "All defences ready for the night"
+			guide_manual = false
 			guide.add_theme_color_override("font_color", GUIDE_DONE_COLOR)
 			_guide_done_time = GUIDE_DONE_TIME
 			return

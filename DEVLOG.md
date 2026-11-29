@@ -2,6 +2,21 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.10 (2026-11-29): K on the status page guides you to the nearest problem, any time
+No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.9 "next" list.
+- **Checked first:** all tests passed with no Godot errors before any change.
+- **New: K on the base status page (J) turns on the "Fix next" line under the compass at any time of day.** It points to the nearest piece the map marks red or amber: stuck machines and furnaces too (an empty sawmill, a furnace out of fuel, a purifier with no water), not only defences, plus dry generators and generators running low that a defence hangs on. "Fix next: Nail press (empty), 6 m NW, on your right  (+7 more)". The page closes so you can follow it. Fixing one moves it on; when everything is fixed it says "Nothing left to fix at your base" in green and fades. K on the page again turns it off ("Guide off"); with nothing to fix the page says "Nothing needs fixing: no guide" and stays open. The page's key line now shows "K guides you to the nearest problem" (or "K turns the guide off"); the key lines are now two rows so they fit at 1280x720.
+- **Decisions:**
+  - Same targets as the map's marks (`base_status.problem_targets()` follows `problem_marks()`, and a test checks they match), so the guide, the map and the J page always agree.
+  - The K guide doesn't end at nightfall (you asked for it), and the dusk siren leaves it running instead of swapping to the smaller dusk list. The siren's own guide is unchanged.
+  - K, next to J and L, as a new `guide_me` action; it only does anything while the page is open. `hud.start_guide()` got a `manual` flag and now returns whether a guide is on.
+  - Not saved: it's a short helper, and K brings it back after loading. main.gd untouched. No save changes.
+- **Tests (1 new, 14 checks):** nothing built: K says so and the page stays open; an empty sawmill and a dry generator with nothing on it are targets (the siren's guide skips both) and the count matches the map marks; K starts it and closes the page; it names the nearest with "(+1 more)"; night and the siren leave it on; fuelling moves it to the sawmill; K again turns it off and on; filling and powering the sawmill shows the green line, then it fades. All tests passed with no Godot errors; flow test passed.
+- New screenshot view `98_guide_me` (midday, K pressed, the line over the base); `97_top_up` shows the two-row key line. Checked with both renderer settings (the sandbox has no Vulkan, so both fall back to OpenGL here).
+
+**Try:** build something and leave it stuck (an empty sawmill, a turret with no rounds), press J, then K, and follow the orange line under the compass.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): outposts' pipes on a zoomed map round the outpost; a map layer marking spare sprinklers; a small marker on the ground (a floating !) over the piece the guide points to.
+
 ## v2.9.9 (2026-11-29): After the siren, the compass guides you to what needs fixing
 No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.8 "next" list.
 - **Checked first:** all tests passed with no Godot errors before any change.

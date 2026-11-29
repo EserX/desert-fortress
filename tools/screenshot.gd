@@ -104,6 +104,7 @@ var shots := [
 	{"name": "94_base_status", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true},
 	{"name": "95_problem_map", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "status_map": true, "zoom": 4.0, "low_gen": true},
 	{"name": "96_dusk_warning", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 18.6, "base_status": true, "dusk_warning": true},
+	{"name": "98_guide_me", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "guide_me": true},
 	{"name": "97_top_up", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "top_up": true},
 	{"name": "08_menu", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true},
 ]
@@ -356,7 +357,7 @@ func _process(_d: float) -> bool:
 			main.build_mode.range_ring.visible = false
 		if s.get("hammer_ring", false):
 			_hammer_ring_sample(p)
-		if not s.get("dusk_warning", false):
+		if not s.get("dusk_warning", false) and not s.get("guide_me", false):
 			main.hud.stop_guide()  # v2.9.9: the siren's compass guide only in its own view
 		if s.get("base_status", false):
 			_base_status_sample()
@@ -376,6 +377,10 @@ func _process(_d: float) -> bool:
 				main.inventory.add("ammo_9mm", 30)
 				main.inventory.add("fuel", 2)
 				main.base_status_ui.top_up()
+			if s.get("guide_me", false):  # v2.9.10: K on the page: the guide line by day, page closed
+				main.hud.stop_guide()
+				main.base_status_ui.guide_me()
+				main.hud._update_guide(0.6)
 			if s.get("dusk_warning", false):  # v2.9.4: the siren's red line about defences
 				if main.base_status_ui.is_open():
 					main.base_status_ui.toggle()

@@ -3473,6 +3473,7 @@ func _process(_delta: float) -> bool:
 			_test_dusk_guide()
 			_test_guide_me()
 			_test_guide_marker()
+			_test_guide_beep()
 			_test_turret_top_up()
 			_test_generator_top_up()
 			_test_events()
@@ -3996,6 +3997,86 @@ func _test_guide_marker() -> void:
 	check(not hud.guide_is_on() and not m.visible, "nightfall ends the siren's guide and its !")
 	hud.stop_guide()
 	settings.guide_marker = was_on
+	b.load_data([])
+	main.day_night.restore(day, 10.0)
+	main.power.tick(0.25)
+
+
+## v2.9.13: a beep when the guide's piece is fixed and it moves on, a chime when all is fixed.
+func _test_guide_beep() -> void:
+	var BS = load("res://scripts/base_status.gd")
+	var GB = load("res://scripts/guide_beep.gd")
+	var b = main.building
+	var hud = main.hud
+	var ui = main.base_status_ui
+	var settings = root.get_node("Settings")
+	var was_on: bool = settings.guide_beep
+	settings.guide_beep = true
+	var a := {"pos": Vector3(1, 0, 1), "label": "Turret (empty)"}
+	var c := {"pos": Vector3(9, 0, 1), "label": "Sawmill (no input)"}
+	check(not BS.moved_on({}, [a]) and not BS.moved_on(a, []), "moved_on: nothing before or nothing left is not a move")
+	check(not BS.moved_on(a, [a, c]) and not BS.moved_on(a, [{"pos": Vector3(1, 0, 1), "label": "Turret (low ammo)"}, c]), "same spot (even with a new problem) is not a move")
+	check(BS.moved_on(a, [c]), "its spot gone from the list: moved on")
+	var wav: AudioStreamWAV = GB.make_tones([440.0, 880.0], 0.1)
+	check(wav.data.size() == int(GB.MIX_RATE * 0.1) * 2 * 2, "two tones make the right number of samples")
+	b.load_data([])
+	main.mutants.clear()
+	hud.stop_guide()
+	var day: int = main.day_night.day
+	main.day_night.restore(day, 10.0)
+	var put := func(t: String, slot: Dictionary) -> String:
+		var ev: Dictionary = b.evaluate(t, slot)
+		return b.place(t, slot, ev.y) if ev.ok else ""
+	var sk: String = put.call("sawmill", {"kind": "obj", "cx": -9, "cz": 9, "dir": 0, "level": 0})
+	var gk: String = put.call("generator", {"kind": "obj", "cx": -7, "cz": 5, "dir": 0, "level": 0})
+	check(sk != "" and gk != "", "a sawmill and a generator are built")
+	if sk == "" or gk == "":
+		return
+	b.pieces[gk].fuel = 0.0
+	main.power.tick(0.25)
+	main.player.global_position = b.pieces[gk].node.global_position + Vector3(1.0, 0, 0)
+	if not ui.is_open():
+		ui.toggle()
+	var beeper = hud.beeper
+	var beeps0: int = beeper.beeps
+	var chimes0: int = beeper.chimes
+	check(ui.guide_me(), "K starts the guide")
+	hud._update_guide(0.6)
+	hud._update_guide(0.6)
+	check(beeper.beeps == beeps0 and hud.guide.text.begins_with("Fix next: Fuel generator"), "no beep while the first piece is still to fix")
+	b.pieces[gk].fuel = 5.0
+	main.power.tick(0.25)
+	hud._update_guide(0.6)
+	check(beeper.beeps == beeps0 + 1 and hud.guide.text.begins_with("Fix next: Sawmill"), "generator fuelled: one beep, the guide names the sawmill: " + hud.guide.text)
+	hud._update_guide(0.6)
+	main.player.global_position = b.pieces[sk].node.global_position + Vector3(0, 0, 20.0)
+	hud._update_guide(0.6)
+	check(beeper.beeps == beeps0 + 1, "no more beeps while the sawmill waits, even walking about")
+	b.pieces[sk].input = 5
+	b.connect_cable(gk, sk)
+	main.power.tick(0.25)
+	hud._update_guide(0.6)
+	check(not hud.guide_is_on() and beeper.chimes == chimes0 + 1 and beeper.beeps == beeps0 + 1, "all fixed: a chime, not a beep")
+	hud._update_guide(0.6)
+	check(beeper.chimes == chimes0 + 1, "the chime plays once")
+	# Settings off: silent, the guide still works.
+	b.pieces[gk].fuel = 0.0
+	main.power.tick(0.25)
+	settings.guide_beep = false
+	check(ui.guide_me() or hud.guide_is_on(), "the guide starts again for the dry generator")
+	hud._update_guide(0.6)
+	b.pieces[gk].fuel = 5.0
+	main.power.tick(0.25)
+	hud._update_guide(0.6)
+	check(beeper.chimes == chimes0 + 1 and beeper.beeps == beeps0 + 1 and not hud.guide_is_on(), "beeps off in Settings: silent, the guide still finishes")
+	var cfg := ConfigFile.new()
+	cfg.set_value("game", "guide_beep", 3)
+	var SettingsScript = load("res://scripts/settings.gd")
+	check(SettingsScript.read_bool(cfg, "game", "guide_beep", true) == true, "a hand-edited beep setting falls back to on")
+	if ui.is_open():
+		ui.toggle()
+	hud.stop_guide()
+	settings.guide_beep = was_on
 	b.load_data([])
 	main.day_night.restore(day, 10.0)
 	main.power.tick(0.25)

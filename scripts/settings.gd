@@ -22,6 +22,8 @@ var hints := true             # first-time hints
 var hints_seen: Array = []    # ids of hints already shown
 ## v2.9.12: show the floating orange ! over the piece the compass guide points to.
 var guide_marker := true
+## v2.9.13: beep when the compass guide moves on, chime when all is fixed.
+var guide_beep := true
 
 
 func _ready() -> void:
@@ -39,6 +41,7 @@ func load_settings() -> void:
 	volume = clampf(read_float(cfg, "audio", "volume", volume), 0.0, 1.0)
 	hints = read_bool(cfg, "game", "hints", hints)
 	guide_marker = read_bool(cfg, "game", "guide_marker", guide_marker)
+	guide_beep = read_bool(cfg, "game", "guide_beep", guide_beep)
 	quality = clampi(int(read_float(cfg, "video", "quality", quality)), 0, 2)
 	var seen: Variant = cfg.get_value("game", "hints_seen", hints_seen)
 	hints_seen = seen if seen is Array else []
@@ -54,6 +57,7 @@ func save_settings() -> void:
 	cfg.set_value("video", "quality", quality)
 	cfg.set_value("game", "hints_seen", hints_seen)
 	cfg.set_value("game", "guide_marker", guide_marker)
+	cfg.set_value("game", "guide_beep", guide_beep)
 	cfg.save(PATH)
 
 

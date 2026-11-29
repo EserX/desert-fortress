@@ -280,6 +280,21 @@ static func nearest(targets: Array, from: Vector3) -> Dictionary:
 	return best
 
 
+## v2.9.13: whether the guide moved on because the piece it named (`last`, a
+## {"pos", "label"} from nearest()) was fixed: no target in the new list stands
+## at its spot any more. A piece whose problem only changed (an empty turret
+## now low on ammo) keeps its spot and doesn't count. One pass over the targets,
+## twice a second while a guide is on.
+static func moved_on(last: Dictionary, targets: Array) -> bool:
+	if last.is_empty() or targets.is_empty():
+		return false
+	var lp: Vector3 = last.pos
+	for t in targets:
+		if Vector2(t.pos.x - lp.x, t.pos.z - lp.z).length() < 0.1:
+			return false
+	return true
+
+
 ## v2.9.9: "ahead", "on your right", "behind you" or "on your left" for a
 ## bearing `rel` degrees clockwise from where you face.
 static func side(rel: float) -> String:

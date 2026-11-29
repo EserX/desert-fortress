@@ -2,6 +2,22 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.13 (2026-11-29): The compass guide beeps when it moves on
+No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.12 "next" list.
+- **Checked first:** all tests passed with no Godot errors before any change.
+- **New: guide sounds.** While the "Fix next" line under the compass is on (after the siren, or K on the J page), fixing the piece it names plays a soft beep as it moves on to the next one. Fixing the last one plays a rising two-note chime with the green "all ready" line. Walking about (so a different piece becomes the nearest) is silent: only a fixed piece counts, so it can't chatter.
+- **New Settings switch:** "Beep when the compass guide moves on to the next piece", on by default, kept in settings.cfg (read with the type-checked `read_bool`).
+- **Decisions:**
+  - Its own small script, `scripts/guide_beep.gd`: sine tones made in code (no audio files), owned by the HUD. main.gd untouched.
+  - "Fixed" means no target stands at the old piece's spot any more (`base_status.moved_on()`). A piece whose problem only changes (out of fuel to low on fuel) keeps its spot and doesn't beep.
+  - Nightfall ending the siren's guide is silent (nothing was fixed); the siren itself already sounds.
+  - No save changes (a setting, not game state).
+- **Tests (1 new, 13 checks):** moved_on with nothing before / nothing left / same spot with a new problem / spot gone; tone length; no beep while the first piece waits; fuel the generator: one beep and the line names the sawmill; walking about: no more beeps; all fixed: one chime, no beep, only once; Settings off: silent and the guide still finishes; a hand-edited setting falls back to on. All tests passed with no Godot errors.
+- Screenshot view `39_settings` shows the new switch.
+
+**Try:** leave a generator dry and a sawmill empty, press J then K, and fix them one by one: a beep for the first, a chime for the last.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): outposts' pipes on a zoomed map round the outpost; a map layer marking spare sprinklers; a count of fixes done on the green "all ready" line.
+
 ## v2.9.12 (2026-11-29): Settings can turn the floating ! off
 No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.11 "next" list.
 - **Checked first:** all tests passed with no Godot errors before any change.

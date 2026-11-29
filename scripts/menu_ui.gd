@@ -106,6 +106,11 @@ static func settings_page(col: VBoxContainer) -> void:
 	gm.button_pressed = Settings.guide_marker
 	gm.toggled.connect(func(on: bool): Settings.set_value("guide_marker", on))
 	col.add_child(gm)
+	var gb := CheckButton.new()
+	gb.text = "Beep when the compass guide moves on to the next piece"
+	gb.button_pressed = Settings.guide_beep
+	gb.toggled.connect(func(on: bool): Settings.set_value("guide_beep", on))
+	col.add_child(gb)
 
 
 static func _slider(col: VBoxContainer, fmt: String, key: String, lo: float, hi: float, step: float, shown_scale: float) -> void:

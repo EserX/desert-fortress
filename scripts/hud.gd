@@ -4,6 +4,7 @@ extends CanvasLayer
 const Items = preload("res://scripts/items.gd")
 const BaseStatus = preload("res://scripts/base_status.gd")
 const GuideMarker = preload("res://scripts/guide_marker.gd")
+const GuideBeep = preload("res://scripts/guide_beep.gd")
 const DIRS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 
 var player: Node
@@ -56,6 +57,8 @@ var _guide_refresh := 0.0
 var _guide_done_time := 0.0 # the green "all ready" line fades out
 var guide_manual := false   # v2.9.10: started with K on the J page (any time, not ended by nightfall)
 var marker: Node3D          # v2.9.11: the floating ! over the piece the guide points to (guide_marker.gd)
+var beeper: Node            # v2.9.13: beep when the guide moves on, chime when all is fixed (guide_beep.gd)
+var _guide_last: Dictionary = {}  # v2.9.13: the piece the line named last ({} before the first)
 var _help_time := 12.0
 
 
@@ -146,6 +149,9 @@ func _ready() -> void:
 	marker = GuideMarker.new()
 	marker.name = "GuideMarker"
 	add_child(marker)
+	beeper = GuideBeep.new()
+	beeper.name = "GuideBeep"
+	add_child(beeper)
 
 	stamina_bar = ProgressBar.new()
 	stamina_bar.show_percentage = false
@@ -337,6 +343,7 @@ func start_guide(source: Callable, manual := false) -> bool:
 	guide_manual = manual
 	_guide_source = source
 	_guide_targets = targets
+	_guide_last = {}
 	_guide_on = true
 	_guide_refresh = GUIDE_REFRESH
 	_guide_done_time = 0.0
@@ -354,6 +361,7 @@ func stop_guide() -> void:
 	_guide_on = false
 	guide_manual = false
 	_guide_targets = []
+	_guide_last = {}
 	_guide_done_time = 0.0
 	guide.visible = false
 	marker.visible = false
@@ -377,14 +385,20 @@ func _update_guide(delta: float) -> void:
 		_guide_targets = _guide_source.call()
 		if _guide_targets.is_empty():
 			_guide_on = false
+			_guide_last = {}
+			beeper.chime()
 			guide.text = "Nothing left to fix at your base" if guide_manual else "All defences ready for the night"
 			guide_manual = false
 			guide.add_theme_color_override("font_color", GUIDE_DONE_COLOR)
 			_guide_done_time = GUIDE_DONE_TIME
 			marker.visible = false
 			return
+		# v2.9.13: the piece it named is fixed and it points to another: beep.
+		if BaseStatus.moved_on(_guide_last, _guide_targets):
+			beeper.beep()
 	guide.text = BaseStatus.guide_line(_guide_targets, player.global_position, player.heading_degrees())
 	var best: Dictionary = BaseStatus.nearest(_guide_targets, player.global_position)
+	_guide_last = best
 	# v2.9.12: Settings can turn the ! off (the line still shows).
 	if best.is_empty() or not Settings.guide_marker:
 		marker.visible = false

@@ -83,6 +83,7 @@ Resource gathering and processing: trees and an axe, rocks to pick up, machines 
 - [x] v2.9.8: **Low generators on the map:** a generator that defences hang on with under 3 cans of fuel gets an amber ! on the map (M), counted in the line at the top
 - [x] v2.9.9: **Dusk compass guide:** from the siren to nightfall a line under the compass points to the nearest defence that needs fixing (or a generator they hang on), then says when all are ready
 - [x] v2.9.11: **Floating ! over the guided piece:** while the compass guide (dusk or K) is on, an orange ! floats over the piece it names, seen through walls and bigger from far away
+- [x] v2.9.13: **Guide beeps:** a soft beep when the compass guide's piece is fixed and it moves on to the next, a rising chime when all are fixed; a Settings switch turns them off
 - [x] v2.9.6: **Fuel generators too:** L on the base status page also pours fuel cans from your pockets into every generator within 60 m, driest first, all up to 3 cans (about a night) before any fills up
 
 ### New direction (owner, 2026-11-27): terraform the desert

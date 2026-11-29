@@ -100,8 +100,31 @@ Resource gathering and processing: trees and an axe, rocks to pick up, machines 
 - [x] v2.9.21: **L says where it served:** with a claimed outpost, the top-up line on the J page names where the turrets and generators it loaded stand ("into 1 turret at outpost 1", "at the base and outpost 2"); a long line wraps instead of running off the screen
 - [x] v2.9.16: **Outposts on a zoomed map:** O on the map zooms in (x4) on your first claimed outpost so its pipes, sprinklers and purifiers can be seen, O again goes to the next one and then back to the base
 
+### Owner request (2026-11-29, later): game quality, most of all UI and UX
+Focus on how the game **looks, moves and feels**: animations, visuals and graphics, with **most of the effort on UI and UX**. M12 below comes first (after Player feedback); after it, or every third run, take M11's graphics and animation items (v2.11 light, v2.14 ground, v2.16 materials, v2.18 mutant motion, v2.20 effects, v2.22 presets) before its enemy and physics items. See *Focus* in CLAUDE.md for what good UI and UX means here.
+
+Rules for every M12 run:
+- M12 items have names, not version numbers: the run uses the next version after the newest DEVLOG entry (v2.11, v2.12...), and M11's numbers are only labels from now on.
+- **Before and after screenshots** of every screen touched, at 1280×720 and one at 1920×1080, and the DEVLOG says what got better.
+- Restyle and improve what exists; new screens only where the item says so. Keep every key and action working (`tools/flow_test.gd` must pass).
+- An item too big for one run may be split into steps; tick it only when all of it works.
+
+### M12: UI and UX
+- [ ] **UI theme:** one theme made in code (`scripts/ui_theme.gd`): a desert palette, font sizes, panels, buttons with hover, pressed, focus and disabled states, sliders, tabs, scroll bars, tooltips. Applied to the title screen, pause menu, settings and death screen first, with the hard-coded styles in `hud.gd` and `menu_ui.gd` moved into it. A **UI scale** setting (80 to 150%)
+- [ ] **Menus that move:** screens fade and slide in and out, buttons ease on hover and press with a soft click sound, Esc always backs out one step, keyboard focus is visible and arrow keys move it, a **Reduce motion** setting turns the motion off
+- [ ] **HUD redesign:** health, hunger, thirst, stamina and warmth as compact bars with icons that ease when they change and pulse when low, a red edge flash when hurt, ammo and the held item by the hotbar, the compass slimmer; parts that aren't changing fade back; the wave, day and green % in one tidy corner. Readable over bright sand and dark night
+- [ ] **Item icons:** every item gets an icon drawn from its low-poly model (rendered once into a cached texture at start-up, or simple shapes drawn in code), used in the hotbar, inventory, chests, shop, pickup pop-ups and build costs
+- [ ] **Inventory and chests:** drag and drop, shift-click to move between pockets and chest, right-click to split a stack, a sort button, tooltips with weight, use and value, a clear weight bar; refused moves say why
+- [ ] **Prompts and messages:** the interact prompt shows the bound key as a key cap and a ring for hold actions; pickups, sales and warnings as toasts that stack, slide and fade instead of overlapping lines; a short message log (last 20) in the pause menu
+- [ ] **Build mode UX:** pieces in categories (foundations, walls, doors, roofs, traps, power, water, farming, ready-made buildings) on a bar or radial menu with icons (this is the "building manual with categories" from Player feedback); the cost shows have / need in green and red; a red preview says why it can't be placed
+- [ ] **Shop and market:** item cards with icons, price, what you have and a buy or sell button with an amount; tabs for categories; price change arrows on the market; the drone's arrival time shown
+- [ ] **Map:** a styled map with clear icons and a legend, smooth zoom and drag, your heading arrow, hover names, and the layers (water, problems, outposts) as toggles instead of keys you have to remember
+- [ ] **Title screen and saves:** a slow camera over the desert behind the title, save slots as cards with a picture taken at save time, day, version and play time; New game options laid out clearly; a confirm step before overwriting or deleting
+- [ ] **First-time help:** hints as a small, tidy objective card (what to do next and the key for it) instead of text lines, that can be shown again from the pause menu; a controls page with all keys, grouped
+- [ ] **Hands and weapons feel:** view-model sway, bob tied to speed, eased aim down sights, a weapon raise when switching, recoil that kicks and settles, swing arcs for melee and tools, hit markers on the crosshair
+
 ### Owner request (2026-11-29): refine, physics, enemies and better graphics
-No more small add-ons for now. Make what is already there **work better and look better**: game logic, physics, enemy behaviour and the graphics. This replaces the "keep the visuals simple" rule from 2026-11-26: graphics work is wanted now, still made in code (low-poly shapes, shaders, particles, lights; no outside assets or addons), working in both Forward+ and gl_compatibility, and smooth on a GTX 1650-class laptop. M11 below comes before anything else except Player feedback.
+No more small add-ons for now. Make what is already there **work better and look better**: game logic, physics, enemy behaviour and the graphics. This replaces the "keep the visuals simple" rule from 2026-11-26: graphics work is wanted now, still made in code (low-poly shapes, shaders, particles, lights; no outside assets or addons), working in both Forward+ and gl_compatibility, and smooth on a GTX 1650-class laptop. M11 comes after M12 (see the request above); its graphics and animation items go first.
 
 Rules for every M11 run:
 - **Refine, don't pile on.** Improve an existing system; don't add new items, pieces or menus unless the item says so.
@@ -164,4 +187,5 @@ A buggy, outposts, animated low-poly characters, a generated soundtrack, Windows
 - Order: building before combat
 - Aim: terraform the desert and make it livable around a main well at the centre (owner, 2026-11-27); base defence is one part of the game
 - Visuals: low-poly shapes made in code, but better lighting, shaders, particles and procedural motion are now wanted (owner, 2026-11-29; was "simple, no art or animation work")
+- Priority: game quality. UI and UX first, then animation, then visuals and graphics; game logic, AI and physics only for bugs (owner, 2026-11-29)
 - Testing aid: a green **test box** next to the spawn point holds a stack of every item and tops your cash up to $2000 (`TEST_BOX` in `scripts/main.gd`). Keep it until the owner asks to remove it, and add new items to it automatically (it fills from `Items.ITEMS`)

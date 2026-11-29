@@ -3483,6 +3483,7 @@ func _process(_delta: float) -> bool:
 			_test_spare_guide()
 			_test_turret_top_up()
 			_test_generator_top_up()
+			_test_top_up_places()
 			_test_events()
 			_start_shelter()
 		4280:
@@ -4840,6 +4841,110 @@ func _test_generator_top_up() -> void:
 	main.player.global_position = keep_pos
 	b.load_data([])
 	inv.load_data({})
+
+
+## v2.9.21: L on the base status page says where the pieces it served stand once
+## you have an outpost (and reads as before without one).
+func _test_top_up_places() -> void:
+	var BS = load("res://scripts/base_status.gd")
+	var b = main.building
+	var inv = main.inventory
+	var ui = main.base_status_ui
+	var oa = main.oases
+	b.load_data([])
+	inv.load_data({})
+	var was: Array = []
+	for o in oa.list:
+		was.append(o.claimed)
+		o.claimed = false
+	oa._apply_zones()
+	var keep_pos: Vector3 = main.player.global_position
+	var restore := func() -> void:
+		for i in was.size():
+			oa.list[i].claimed = was[i]
+		oa._apply_zones()
+		main.player.global_position = keep_pos
+		b.load_data([])
+		inv.load_data({})
+	var put := func(t: String, slot: Dictionary) -> String:
+		var ev: Dictionary = b.evaluate(t, slot)
+		return b.place(t, slot, ev.y) if ev.ok else ""
+	var tb: String = put.call("turret", {"kind": "obj", "cx": -9, "cz": 9, "dir": 0, "level": 0})
+	check(tb != "", "a turret at the base")
+	check(BS.served_place(b, [tb], oa) == "", "no outpost claimed: no place on the line")
+	check(BS.served_place(b, [tb], null) == "" and BS.served_place(b, [], oa) == "", "no oases or nothing served: no place")
+	# The plain line is unchanged without an outpost.
+	main.player.global_position = Vector3(0, keep_pos.y, 0)
+	b.pieces[tb].ammo = 0
+	inv.add("ammo_9mm", 50)
+	var r: Dictionary = ui.top_up()
+	check(ui.note == "Loaded 50 rounds into 1 turret", "without outposts the line reads as before: " + ui.note)
+	oa.list[0].claimed = true
+	oa._apply_zones()
+	var post: Vector3 = oa.list[0].post_pos
+	var pond: Vector3 = oa.list[0].pos
+	var away := Vector2(post.x - pond.x, post.z - pond.z).normalized()
+	var near_slot := func(t: String, dist: float) -> String:
+		for turn in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0]:
+			for extra in [0.0, 2.0, 4.0]:
+				var d: Vector2 = away.rotated(float(turn)) * (dist + float(extra))
+				var slot := {"kind": "obj", "cx": int(floor((post.x + d.x) / b.CELL)), "cz": int(floor((post.z + d.y) / b.CELL)), "dir": 0, "level": 0}
+				var k: String = put.call(t, slot)
+				if k != "":
+					return k
+		return ""
+	var to: String = near_slot.call("turret", 4.0)
+	var go: String = near_slot.call("generator", 7.0)
+	check(to != "" and go != "", "a turret and a generator at outpost 1 (%s, %s)" % [to, go])
+	if to == "" or go == "":
+		restore.call()
+		return
+	check(BS.served_place(b, [tb], oa) == "at the base", "the base turret: " + BS.served_place(b, [tb], oa))
+	check(BS.served_place(b, [to, go], oa) == "at outpost 1", "the outpost's pieces: " + BS.served_place(b, [to, go], oa))
+	check(BS.served_place(b, [to, tb], oa) == "at the base and outpost 1", "both: " + BS.served_place(b, [to, tb], oa))
+	# Standing at the outpost, L serves its pieces and says so.
+	main.player.global_position = Vector3(post.x, keep_pos.y, post.z)
+	b.pieces[to].ammo = 0
+	b.pieces[go].fuel = 0.0
+	inv.add("ammo_9mm", 30)
+	inv.add("fuel", 2)
+	r = ui.top_up()
+	check(r.place == "at outpost 1" and r.fuel.place == "at outpost 1", "both halves served outpost 1 (%s / %s)" % [r.place, r.fuel.place])
+	check(ui.note.begins_with("Loaded 30 rounds into 1 turret at outpost 1;") and ui.note.contains("Poured 2 fuel cans into 1 generator at outpost 1"), "the line names the outpost: " + ui.note)
+	# A long line is split after its sentences so it fits on the page.
+	var font := ThemeDB.fallback_font
+	var room: float = maxf(ui._canvas.size.x - 160.0, 200.0)
+	ui._say(ui.note + ". " + ui.note)
+	var nl: Array = ui.note_lines()
+	check(nl.size() >= 2 and " ".join(nl) == ui.note, "a long note is split into %d lines without losing words" % nl.size())
+	check(nl.all(func(l): return font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x <= room or not l.contains(". ")), "each line fits across the page (%d px)" % int(room))
+	ui._say("Every turret in reach is full")
+	check(ui.note_lines() == ["Every turret in reach is full"], "a short note stays one line")
+	ui._say("")
+	check(ui.note_lines().is_empty(), "no note: no lines")
+	# More than one outpost, with stand-in pieces at each post.
+	if oa.list.size() >= 3:
+		oa.list[1].claimed = true
+		oa.list[2].claimed = true
+		var fake := {"pieces": {}}
+		var nodes: Array = []
+		for i in 3:
+			var n := Node3D.new()
+			main.add_child(n)
+			n.global_position = oa.list[i].post_pos
+			nodes.append(n)
+			fake.pieces["p%d" % i] = {"node": n}
+		var h := Node3D.new()
+		main.add_child(h)
+		h.global_position = Vector3(0, 0, 0)
+		nodes.append(h)
+		fake.pieces["home"] = {"node": h}
+		check(BS.served_place(fake, ["p2", "p0"], oa) == "at outposts 1 and 3", "two outposts: " + BS.served_place(fake, ["p2", "p0"], oa))
+		check(BS.served_place(fake, ["p1", "home", "p2", "p0"], oa) == "at the base and outposts 1, 2 and 3", "the base and three: " + BS.served_place(fake, ["p1", "home", "p2", "p0"], oa))
+		check(BS.served_place(fake, ["gone"], oa) == "", "a piece that is gone: no place")
+		for n in nodes:
+			n.free()
+	restore.call()
 
 
 ## v2.9.2: turrets, floodlights and electric fences on the base status page.

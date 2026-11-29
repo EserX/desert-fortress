@@ -88,6 +88,8 @@ Resource gathering and processing: trees and an axe, rocks to pick up, machines 
 - [x] v2.9.6: **Fuel generators too:** L on the base status page also pours fuel cans from your pockets into every generator within 60 m, driest first, all up to 3 cans (about a night) before any fills up
 - [x] v2.9.18: **Outposts on the J page:** the base status page lists each claimed outpost's pieces under their own heading (BASE, OUTPOST 1...), each with how many are stuck, and says where each stands from the outpost's post
 - [x] v2.9.19: **Ignore a problem:** N while a guide names a piece skips it; the guide, map marks and dusk warning leave it out until it has another problem; the J page greys it out and N there clears the marks (saved with the piece)
+- [x] v2.9.20: **Ignored pieces on the map:** a piece skipped with N shows as a small grey mark on the map (named when zoomed), and the line above the map counts it ("(+1 ignored)")
+- [x] v2.9.21: **L says where it served:** with a claimed outpost, the top-up line on the J page names where the turrets and generators it loaded stand ("into 1 turret at outpost 1", "at the base and outpost 2"); a long line wraps instead of running off the screen
 - [x] v2.9.16: **Outposts on a zoomed map:** O on the map zooms in (x4) on your first claimed outpost so its pipes, sprinklers and purifiers can be seen, O again goes to the next one and then back to the base
 
 ### New direction (owner, 2026-11-27): terraform the desert

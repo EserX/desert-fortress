@@ -540,7 +540,7 @@ static func top_up_turrets(building, from: Vector3, load: Callable, reach := TOP
 	for key in pick.keys:
 		if int(building.pieces[key].ammo) < LOW_AMMO:
 			short += 1
-	return {"rounds": rounds, "turrets": got.size(), "short": short, "open": pick.keys.size(), "far": pick.far, "full": pick.full}
+	return {"rounds": rounds, "turrets": got.size(), "short": short, "open": pick.keys.size(), "far": pick.far, "full": pick.full, "served": got.keys()}
 
 
 ## v2.9.6: the generators the page's top-up (L) fuels: every generator within
@@ -586,7 +586,7 @@ static func fuel_generators(building, from: Vector3, add: Callable, reach := TOP
 	for key in pick.keys:
 		if float(building.pieces[key].fuel) < LOW_FUEL:
 			short += 1
-	return {"cans": cans, "gens": got.size(), "short": short, "open": pick.keys.size(), "far": pick.far, "full": pick.full}
+	return {"cans": cans, "gens": got.size(), "short": short, "open": pick.keys.size(), "far": pick.far, "full": pick.full, "served": got.keys()}
 
 
 ## v2.9.6: the generator half of the top-up line ("" when you have none).
@@ -603,6 +603,8 @@ static func fuel_text(r: Dictionary) -> String:
 			return "No generators within %d m of you" % int(TOP_UP_REACH) + far
 		return ""
 	var out := "Poured %s into %s" % [_count(r.cans, "fuel can", "fuel cans"), _count(r.gens, "generator", "generators")]
+	if str(r.get("place", "")) != "":
+		out += " " + str(r.place)
 	if r.short > 0:
 		out += "; out of fuel cans, %s still under %d cans" % [_count(r.short, "generator is", "generators are"), int(LOW_FUEL)]
 	return out + far
@@ -634,9 +636,41 @@ static func top_up_text(r: Dictionary) -> String:
 			return "No turrets within %d m of you" % int(TOP_UP_REACH) + far
 		return "You have no turrets yet"
 	var out := "Loaded %d rounds into %s" % [r.rounds, _count(r.turrets, "turret", "turrets")]
+	if str(r.get("place", "")) != "":
+		out += " " + str(r.place)
 	if r.short > 0:
 		out += "; out of 9mm, %s still under %d rounds" % [_count(r.short, "turret is", "turrets are"), LOW_AMMO]
 	return out + far
+
+
+## v2.9.21: where the pieces a top-up served stand, for the end of its line:
+## "at the base", "at outpost 1", "at the base and outpost 2", "at outposts 1
+## and 3". "" without a claimed outpost, so the line reads as before v2.9.21.
+## Runs once per key press over the served pieces (a few dozen at most).
+static func served_place(building, keys: Array, oases = null) -> String:
+	if oases == null or keys.is_empty() or not oases.list.any(func(o): return o.get("claimed", false)):
+		return ""
+	var ops := {}
+	for key in keys:
+		var rec: Dictionary = building.pieces.get(key, {})
+		if not rec.is_empty() and is_instance_valid(rec.get("node")):
+			ops[outpost_of(rec.node.global_position, oases)] = true
+	var list: Array = ops.keys()
+	list.sort()  # -1 (the base) first
+	if list.is_empty():
+		return ""
+	var base: bool = int(list[0]) == -1
+	if base:
+		list.remove_at(0)
+	var nums: Array = list.map(func(i): return str(int(i) + 1))
+	var posts := ""
+	if nums.size() == 1:
+		posts = "outpost " + nums[0]
+	elif nums.size() > 1:
+		posts = "outposts " + ", ".join(nums.slice(0, nums.size() - 1)) + " and " + nums[-1]
+	if base and posts != "":
+		return "at the base and " + posts
+	return "at the base" if base else "at " + posts
 
 
 static func _count(n: int, one: String, many: String) -> String:

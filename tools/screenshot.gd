@@ -113,6 +113,7 @@ var shots := [
 	{"name": "99b_guide_done", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "guide_done": true},
 	{"name": "99c_spare_guide", "pos": Vector3(-7, 0, -1), "yaw": 0.6, "pitch": -0.2, "hour": 11.0, "water_map": true, "spare_guide": true},
 	{"name": "97_top_up", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "top_up": true},
+	{"name": "97b_top_up_outpost", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "status_outposts": true, "top_up": true, "top_up_post": true},
 	{"name": "08_menu", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true},
 ]
 
@@ -403,7 +404,14 @@ func _process(_d: float) -> bool:
 				main.inventory.remove("fuel", main.inventory.count_of("fuel"))
 				main.inventory.add("ammo_9mm", 30)
 				main.inventory.add("fuel", 2)
-				main.base_status_ui.top_up()
+				if s.get("top_up_post", false):  # v2.9.21: L pressed by outpost 1's post: the line names the outpost
+					var keep: Vector3 = p.global_position
+					var post: Vector3 = main.oases.list[0].post_pos
+					p.global_position = Vector3(post.x, keep.y, post.z)
+					main.base_status_ui.top_up()
+					p.global_position = keep
+				else:
+					main.base_status_ui.top_up()
 			if s.get("guide_me", false):  # v2.9.10: K on the page: the guide line by day, page closed
 				main.hud.stop_guide()
 				main.base_status_ui.guide_me()

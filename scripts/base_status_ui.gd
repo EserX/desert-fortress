@@ -114,7 +114,8 @@ func _unhandled_input(event: InputEvent) -> void:
 ## v2.9.5: loads every turret within reach from your pockets (emptiest first,
 ## all up to the low mark before any fills up) and, since v2.9.6, pours fuel
 ## cans into every generator in reach the same way; shows what happened.
-## Returns the turrets' result with the generators' under "fuel".
+## Returns the turrets' result with the generators' under "fuel". Since
+## v2.9.21 each half also says where the pieces it served stand ("place").
 func top_up() -> Dictionary:
 	if main == null:
 		return {}
@@ -122,6 +123,9 @@ func top_up() -> Dictionary:
 	var r: Dictionary = BaseStatus.top_up_turrets(main.building, at, main.load_turret)
 	var add_fuel := func(key: String) -> bool: return main.power.add_fuel(key, main.inventory)
 	r["fuel"] = BaseStatus.fuel_generators(main.building, at, add_fuel)
+	# v2.9.21: name where the served pieces stand once you have an outpost.
+	r["place"] = BaseStatus.served_place(main.building, r.served, main.oases)
+	r.fuel["place"] = BaseStatus.served_place(main.building, r.fuel.served, main.oases)
 	_say(BaseStatus.top_up_line(r, r.fuel))
 	refresh()
 	return r
@@ -193,7 +197,30 @@ func _say(text: String) -> void:
 
 ## How many lines fit on the page at this window size.
 func rows_that_fit() -> int:
-	return maxi(int((_canvas.size.y - 222.0 - (22.0 if note != "" else 0.0)) / ROW), 1)
+	return maxi(int((_canvas.size.y - 222.0 - 22.0 * note_lines().size()) / ROW), 1)
+
+
+## v2.9.21: the note split into lines that fit across the page, broken after
+## its sentences (". "), so a long top-up line (turrets, then generators) no
+## longer runs off the screen. A sentence too long on its own is cut at the edge.
+func note_lines() -> Array:
+	if note == "":
+		return []
+	var font := ThemeDB.fallback_font
+	var width := maxf(_canvas.size.x - 160.0, 200.0)
+	var out: Array = []
+	var line := ""
+	var parts := note.split(". ")
+	for i in parts.size():
+		var part: String = parts[i] + ("." if i < parts.size() - 1 else "")
+		var joined := part if line == "" else line + " " + part
+		if line != "" and font.get_string_size(joined, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x > width:
+			out.append(line)
+			line = part
+		else:
+			line = joined
+	out.append(line)
+	return out
 
 
 ## v2.9.18: how many of the rows to draw when fit fit: all of them, or up to
@@ -214,11 +241,11 @@ func _draw_page() -> void:
 	y += 34.0
 	_canvas.draw_string(font, Vector2(x, y), BaseStatus.summary(list), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, TEXT)
 	y += 36.0
-	if note != "":
-		_canvas.draw_string(font, Vector2(x, y - 8.0), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1.0, 0.85, 0.4))
+	var width := _canvas.size.x - x * 2.0
+	for nl in note_lines():
+		_canvas.draw_string(font, Vector2(x, y - 8.0), nl, HORIZONTAL_ALIGNMENT_LEFT, width, 17, Color(1.0, 0.85, 0.4))
 		y += 22.0
 	var shown := visible_rows(rows_that_fit())
-	var width := _canvas.size.x - x * 2.0
 	var drawn := 0
 	for i in shown:
 		var r: Dictionary = rows[i]

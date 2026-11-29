@@ -2,6 +2,21 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.21 (2026-11-29): L says which outpost it served
+No player feedback was waiting and every roadmap item is done. Of the two ideas left by v2.9.20, "L on the J page saying which outpost's turrets and generators it served" was the smaller clean step, so this run took it.
+- **Checked first:** the code was clean at the start (v2.9.20 had passed all tests); the full suite was run after the change.
+- **New: the top-up line names the place.** Once you hold an outpost, pressing **L** on the J page ends each half of its line with where the pieces it served stand: "Loaded 30 rounds into 1 turret at outpost 1; ... Poured 2 fuel cans into 1 generator at outpost 1", or "at the base and outpost 2", "at outposts 1 and 3". Without a claimed outpost the line reads exactly as before.
+- **Fix: long notes wrap.** The screenshot check showed that a full top-up line (turrets, generators and the "over 60 m away" bits) ran off the right edge of the screen at 720p even before this change. The page's note now breaks after its sentences onto as many lines as it needs, and the list below moves down to make room.
+- **Decisions:**
+  - The place goes on the "Loaded/Poured" part only, not on "too far" or "nothing to do" lines: those already say how far, and naming a place there would add words without helping.
+  - Reach stays 60 m from you (unchanged): standing at an outpost's post serves that outpost, at the base the base.
+  - Logic in `base_status.gd` (`served_place()`; `top_up_turrets()` and `fuel_generators()` now also return the `served` keys), wiring in `base_status_ui.gd` (`top_up()`, `note_lines()`). main.gd untouched. No save changes.
+- **Tests (1 new, 14 checks):** no outpost, no oases, nothing served: no place; the plain line is unchanged without an outpost; base, outpost and both; standing at the post, both halves name outpost 1; two and three outposts with stand-in pieces ("at outposts 1 and 3", "at the base and outposts 1, 2 and 3"); a piece that is gone; a long note splits into lines without losing words, each fits; a short note stays one line. All tests passed with no Godot errors (the screenshot tool's only ERROR is the container having no sound card).
+- New screenshot view `97b_top_up_outpost` (L pressed by outpost 1's post: two wrapped lines naming the outpost), checked with `97_top_up` (unchanged) and `94b_status_outposts`.
+
+**Try:** at a claimed outpost build a turret and a generator, carry some 9mm and fuel cans, stand by the post, press J then L.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): a "dry squares" layer on the map showing where a moved sprinkler would do most good; the J page reserving room for its "...and N more" line, which sits close to the key help at 720p when the page is full.
+
 ## v2.9.20 (2026-11-29): Ignored pieces stay on the map, in grey
 No player feedback was waiting and every roadmap item is done. Of the three ideas left by v2.9.19, "ignored pieces shown as grey marks on the map instead of no mark" was the smallest clean step, so this run took it.
 - **Checked first:** the code was clean at the start (v2.9.19 had passed all tests); the full suite was run after the change.

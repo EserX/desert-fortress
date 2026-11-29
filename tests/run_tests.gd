@@ -229,6 +229,8 @@ func _test_map_and_refill() -> void:
 	main.inventory.load_data({})
 	_test_starter_crates()
 	main.inventory.load_data({})
+	_test_backpacks()
+	main.inventory.load_data({})
 	_test_building()
 
 
@@ -271,6 +273,72 @@ func _test_starter_crates() -> void:
 	old.loot.opened = (old.loot.opened as Array).filter(func(o): return o != id)
 	main.apply_save_data(old)
 	check(not loot.is_opened(id), "an older save loads with the starter crates unsearched")
+
+
+## v2.10.4: backpacks worn with F give more slots and a higher weight limit.
+func _test_backpacks() -> void:
+	var Inventory = main.Inventory
+	var Items = main.Items
+	var inv = main.inventory
+	check(inv.pockets and inv.bag == 0 and inv.slots.size() == Inventory.SIZE and inv.max_weight() == 50.0, "no backpack: 30 slots, 50 kg")
+	check(Items.RECIPES.has("backpack") and Items.recipe_tier("backpack") == 1 and Items.recipe_tier("frame_backpack") == 2, "cloth backpack at the workbench, frame backpack at tier 2")
+	inv.add_all({"cloth": 8, "nails": 4})
+	check(Items.craft("backpack", inv) is Dictionary and inv.count_of("backpack") == 1, "crafting a cloth backpack")
+	# Not a backpack: F does nothing new.
+	check(inv.wear_bag(1) == "", "an empty or other slot is not worn")
+	inv.selected = 0
+	inv.move(inv.slots.find(inv.slots.filter(func(x): return not x.is_empty() and x.item == "backpack")[0]), 0)
+	main.use_selected()
+	check(inv.bag == 1 and inv.slots.size() == Inventory.SIZE + 10 and inv.count_of("backpack") == 0, "F wears it and uses it up (%d slots)" % inv.slots.size())
+	check(is_equal_approx(inv.max_weight(), 65.0), "a cloth backpack carries 15 kg more")
+	inv.add("scrap", 40)  # 60 kg: too heavy without one, fine with it
+	check(not inv.overloaded() and not main.player.overloaded, "60 kg is fine with a cloth backpack")
+	inv.remove("scrap", 40)
+	# The extra slots really hold things: 39 stacks of water fill past 30.
+	for i in 39:
+		inv.add("water", 10)
+	check(inv.slots[38].get("item", "") == "water", "items go into the backpack slots")
+	var ui = main.inventory_ui
+	ui.open()
+	var shown := 0
+	for b in ui._buttons:
+		if b.visible:
+			shown += 1
+	check(shown == Inventory.SIZE + 10, "the inventory screen shows the backpack slots (%d)" % shown)
+	check(ui._weight.text.contains("cloth backpack") and ui._weight.text.contains("/ 65 kg"), "weight line: " + ui._weight.text)
+	ui.close()
+	inv.remove("water", 390)
+	# Same or lower tier is refused and kept.
+	inv.add("backpack", 1)
+	inv.move(inv.slots.find(inv.slots.filter(func(x): return not x.is_empty() and x.item == "backpack")[0]), 0)
+	check(inv.wear_bag(0).begins_with("You already wear") and inv.count_of("backpack") == 1, "a second cloth backpack is not used up")
+	inv.take_slot(0)
+	# Saved and loaded with the game.
+	inv.add("water", 10)
+	var data: Dictionary = JSON.parse_string(JSON.stringify(main.collect_save_data()))
+	inv.add("frame_backpack", 1)
+	inv.move(inv.slots.find(inv.slots.filter(func(x): return not x.is_empty() and x.item == "frame_backpack")[0]), 0)
+	main.use_selected()
+	check(inv.bag == 2 and inv.slots.size() == Inventory.SIZE + 20 and is_equal_approx(inv.max_weight(), 80.0), "the frame backpack: 50 slots, 80 kg")
+	main.apply_save_data(data)
+	check(inv.bag == 1 and inv.slots.size() == Inventory.SIZE + 10, "the backpack is saved (loading puts the cloth one back)")
+	# An older save has no "bag": no backpack, 30 slots; broken values too.
+	var old: Dictionary = data.duplicate(true)
+	old.inventory.erase("bag")
+	main.apply_save_data(old)
+	check(inv.bag == 0 and inv.slots.size() == Inventory.SIZE, "an older save loads with no backpack")
+	old.inventory.bag = "lots"
+	main.apply_save_data(old)
+	check(inv.bag == 0, "a broken backpack value falls back to none")
+	old.inventory.bag = 99
+	main.apply_save_data(old)
+	check(inv.bag == 2 and inv.slots.size() == Inventory.MAX_SIZE, "a too-big tier is clamped to the best backpack")
+	# Chests never wear backpacks and keep their size when loaded.
+	var chest = Inventory.new(20)
+	chest.load_data({"slots": [], "bag": 2})
+	check(chest.slots.size() == 20 and chest.bag == 0 and not chest.save_data().has("bag"), "chests don't wear backpacks")
+	check(main.shop.CATALOG.any(func(e): return e.items.has("frame_backpack")), "the shop sells a frame backpack")
+	inv.load_data({})
 
 
 ## Build mode: preview, cost, foundation and wall, overlap, refund, saving.

@@ -368,9 +368,10 @@ func _ready() -> void:
 	building.piece_collapsed.connect(func(_k, _t): waves.note_lost())
 
 	inventory = Inventory.new()
+	inventory.pockets = true  # v2.10.4: wears backpacks
 	inventory.changed.connect(func():
 		player.overloaded = inventory.overloaded()
-		player.load_mult = Camp.load_factor(inventory.weight(), Inventory.MAX_WEIGHT))
+		player.load_mult = Camp.load_factor(inventory.weight(), inventory.max_weight()))
 	inventory.add("hammer", 1)  # everyone starts with a hammer
 	inventory.add("pipe", 1)    # and a rusty pipe
 	water.player = player
@@ -1790,9 +1791,12 @@ func drop_slot(i: int) -> void:
 		loot.spawn_drop({s.item: s.count}, _drop_spot())  # facing a wall: at your feet
 
 
-## Eat or drink the selected hotbar item.
+## Eat or drink the selected hotbar item (or put on a backpack).
 func use_selected() -> void:
 	var s := inventory.selected_stack()
+	if not s.is_empty() and Inventory.BAGS.has(s.item):
+		hud.show_pickup([inventory.wear_bag(inventory.selected)])  # v2.10.4 backpacks
+		return
 	if s.is_empty() or not Survival.can_consume(s.item):
 		return
 	survival.consume(s.item)

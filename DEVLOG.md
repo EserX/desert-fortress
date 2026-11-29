@@ -2,6 +2,20 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.10.4 (2026-11-29): Backpacks
+Player feedback: "need to add backpack to carry more items".
+- **New: two backpacks.** A **cloth backpack** is made at the workbench (8 cloth, 4 nails): hold it in the hotbar and press **F** to put it on, for **10 more slots** (40) and **15 kg more** before you can't sprint (65 kg). The **frame backpack** (workbench tier 2: 6 cloth, 4 scrap, 2 rope; or 160 cash in the shop's Supplies) gives **20 more slots** (50) and **30 kg more** (80 kg). The inventory screen shows the extra slots as flatter rows under your pockets, and the weight line says which backpack you wear.
+- **Decisions:**
+  - A backpack is worn, not carried: using it uses it up and raises a "backpack tier" on your pockets. A frame backpack replaces a cloth one; a cloth one (or a second of the same) is refused and stays in your pockets, so nothing is wasted.
+  - You keep it when you die (you already keep your items), and slots never shrink while playing, so nothing can fall out.
+  - The heavy-load stamina cost (v2.1) now scales with your own limit, so a backpack also makes digging and climbing with a full load easier.
+  - Logic lives in `inventory.gd` (`BAGS`, `set_bag`, `wear_bag`, `max_weight`) behind a `pockets` flag, so storage chests never change size. main.gd got 5 lines (the flag, F, the weight limit).
+  - **Save:** a new `bag` field in the inventory save. Older saves load with no backpack and 30 slots; a broken value counts as none, a too-big one as the frame backpack. No `SAVE_VERSION` bump (new field only).
+- **Tests (1 new group, 16 checks):** 30 slots/50 kg without; crafting; F wears it and uses it up; 15 kg more, 60 kg no longer too heavy; items go into the new slots; the screen shows 40 slots and the right weight line; a second cloth backpack is refused and kept; the frame backpack gives 50 slots/80 kg; saved and loaded; older, broken and too-big saves; chests don't wear backpacks; the shop sells one. All tests passed with no Godot errors.
+- New screenshot views `10b_backpack` (the 50-slot screen) and `36b_chest_backpack` (with a full chest at 720p: everything fits, the chest scrolls). The full screenshot run (110 shots) finished with no freeze, and the flow test passed. (The run prints "prefab bunker/long_cabin stuck: Something is in the way" at 83-84: the same happens on v2.10.2, it is only the tool's sample layout, not the game.)
+
+**Try:** make a cloth backpack at the workbench (8 cloth, 4 nails), put it in your hotbar, select it and press F. Then open Tab.
+**Next:** the rest of the Player feedback, one per run: object animations, a building manual with categories, oil mining, drone weapon deliveries (and more weapons). Then v2.11 Light and sky.
 ## v2.10.3 (2026-11-29): Walker top-up can't loop for ever, and a stall catcher for the game
 This run worked on the same bug as v2.10.2 at the same time (both started from v2.10.1); v2.10.2 landed first, so this entry adds only what it didn't have.
 - **Tried to make the freeze happen:** 4 more full screenshot runs (the third with both CPU cores also kept busy, which made it twice as slow; the fourth with the catcher below attached). All finished every shot with no new errors; the slowest shot took 15 s (27 s under load). Together with v2.10.2's six, ten runs without a freeze, so the bug note stays open.

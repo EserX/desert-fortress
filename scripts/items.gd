@@ -86,6 +86,9 @@ const ITEMS := {
 	"glass_pane": {"name": "Glass pane", "weight": 1.5, "stack": 5},
 	"steel_shovel": {"name": "Steel shovel", "weight": 2.2, "stack": 1},
 	"sledgehammer": {"name": "Sledgehammer", "weight": 4.0, "stack": 1},
+	# v2.10.4 backpacks (inventory.gd BAGS): worn with F, more slots and weight.
+	"backpack": {"name": "Cloth backpack", "weight": 1.0, "stack": 1},
+	"frame_backpack": {"name": "Frame backpack", "weight": 2.0, "stack": 1},
 }
 
 ## What each kind of container can hold: item -> [min, max]. A negative min
@@ -119,6 +122,8 @@ const RECIPES := {
 	"glass_pane": {"count": 1, "cost": {"glass": 2, "wood": 1}, "info": "a framed pane: builds the brick wall with a glass window"},
 	"steel_shovel": {"count": 1, "cost": {"metal_plate": 3, "wood": 2}, "info": "digs twice as fast for less stamina (metal plates come from a furnace)"},
 	"sledgehammer": {"count": 1, "cost": {"metal_plate": 4, "wood": 3, "cloth": 1}, "info": "LMB knocks a building piece down in one blow, breaks rocks fast, a heavy weapon"},
+	"backpack": {"count": 1, "cost": {"cloth": 8, "nails": 4}, "info": "hold it and press F to wear it: +10 slots, +15 kg before you can't sprint"},
+	"frame_backpack": {"count": 1, "cost": {"cloth": 6, "scrap": 4, "rope": 2}, "info": "hold it and press F to wear it: +20 slots, +30 kg (replaces the cloth one)", "tier": 2},
 	"metal_detector": {"count": 1, "cost": {"scrap": 6, "nails": 4, "cloth": 2}, "info": "finds caches buried near the base"},
 	"spike_barricade": {"count": 1, "cost": {"wood": 4, "nails": 4}, "info": "build it in build mode"},
 	"molotov": {"count": 2, "cost": {"fuel": 1, "cloth": 1, "water": 2}, "info": "LMB throws (hold to throw further): a pool of fire, burns nests"},

@@ -1,7 +1,7 @@
 extends RefCounted
 ## The player's pockets: a fixed grid of slots holding stacks. The first
-## HOTBAR slots are the hotbar (keys 1–9). Carrying more than MAX_WEIGHT kg
-## means no sprinting.
+## HOTBAR slots are the hotbar (keys 1–9). Carrying more than max_weight() kg
+## (MAX_WEIGHT, more with a backpack) means no sprinting.
 
 const Items = preload("res://scripts/items.gd")
 
@@ -10,10 +10,22 @@ signal changed
 const SIZE := 30
 const HOTBAR := 9
 const MAX_WEIGHT := 50.0
+## v2.10.4 backpacks, worn by using one from the hotbar (F): item -> tier.
+## Each tier adds BAG_SLOTS slots and BAG_WEIGHT kg to your pockets.
+const BAGS := {"backpack": 1, "frame_backpack": 2}
+const BAG_SLOTS := [0, 10, 20]
+const BAG_WEIGHT := [0.0, 15.0, 30.0]
+const BAG_NAMES := ["no backpack", "cloth backpack", "frame backpack"]
+const MAX_SIZE := SIZE + 20  # pockets with the best backpack
 
 ## Each slot is {} (empty) or {"item": String, "count": int}.
 var slots: Array = []
 var selected := 0  # selected hotbar slot
+## Backpack tier worn (0 = none). Only the player's pockets use it.
+var bag := 0
+## True for the player's pockets (main sets it): only they wear backpacks, so
+## only they change size when a save is loaded.
+var pockets := false
 
 
 ## size: how many slots (chests use fewer than your pockets).
@@ -179,8 +191,40 @@ func weight() -> float:
 	return w
 
 
+## Most you can carry and still sprint (more with a backpack).
+func max_weight() -> float:
+	return MAX_WEIGHT + float(BAG_WEIGHT[bag])
+
+
 func overloaded() -> bool:
-	return weight() > MAX_WEIGHT
+	return weight() > max_weight()
+
+
+## Puts on a better backpack: the pockets grow to SIZE + BAG_SLOTS[tier]
+## (never shrink) and carry more. Returns false if the tier is not higher.
+func set_bag(tier: int) -> bool:
+	tier = clampi(tier, 0, BAG_SLOTS.size() - 1)
+	if tier <= bag:
+		return false
+	bag = tier
+	resize(SIZE + int(BAG_SLOTS[tier]))  # emits changed
+	return true
+
+
+## Wears the backpack in slot i (F on the hotbar): uses it up and returns the
+## line to show, or "" if the slot holds no backpack.
+func wear_bag(i: int) -> String:
+	var s: Dictionary = slots[i]
+	if s.is_empty() or not BAGS.has(s.item):
+		return ""
+	var tier: int = BAGS[s.item]
+	if not pockets:
+		return ""
+	if tier <= bag:
+		return "You already wear a %s" % BAG_NAMES[bag]
+	take_one(i)
+	set_bag(tier)
+	return "Put on the %s: %d slots, sprint up to %.0f kg" % [BAG_NAMES[tier], slots.size(), max_weight()]
 
 
 func selected_stack() -> Dictionary:
@@ -188,10 +232,18 @@ func selected_stack() -> Dictionary:
 
 
 func save_data() -> Dictionary:
-	return {"slots": slots.duplicate(true), "selected": selected}
+	var d := {"slots": slots.duplicate(true), "selected": selected}
+	if pockets:
+		d.bag = bag
+	return d
 
 
+## Older saves have no "bag" (no backpack); a broken value counts as none.
 func load_data(data: Dictionary) -> void:
+	if pockets:
+		var b = data.get("bag", 0)
+		bag = clampi(int(b), 0, BAG_SLOTS.size() - 1) if (b is int or b is float) else 0
+		slots.resize(SIZE + int(BAG_SLOTS[bag]))
 	for i in slots.size():
 		slots[i] = {}
 	var saved: Array = data.get("slots", [])

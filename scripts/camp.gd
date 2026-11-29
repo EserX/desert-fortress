@@ -62,7 +62,7 @@ static func load_factor(weight: float, max_weight: float) -> float:
 
 
 func load_mult() -> float:
-	return load_factor(inventory.weight(), Inventory.MAX_WEIGHT) if inventory else 1.0
+	return load_factor(inventory.weight(), inventory.max_weight()) if inventory else 1.0
 
 
 ## Checks the fire and the shelter round you for survival (every 0.5 s).

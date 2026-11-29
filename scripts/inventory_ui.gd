@@ -69,8 +69,13 @@ func _ready() -> void:
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	col.add_child(grid)
-	for i in Inventory.SIZE:
-		_buttons.append(_slot_button(grid, _on_slot_input.bind(i)))
+	# Backpack slots (v2.10.4) come after the 30 pockets, flatter so the
+	# screen still fits at 720p; they are hidden until a backpack is worn.
+	for i in Inventory.MAX_SIZE:
+		var pb := _slot_button(grid, _on_slot_input.bind(i))
+		if i >= Inventory.SIZE:
+			pb.custom_minimum_size.y = 50
+		_buttons.append(pb)
 	_weight = UI.note(col, "")
 
 	_chest_box = VBoxContainer.new()
@@ -331,9 +336,12 @@ func craft(id: String) -> void:
 func refresh() -> void:
 	if inventory == null or _buttons.is_empty():
 		return
-	for i in Inventory.SIZE:
-		var s: Dictionary = inventory.slots[i]
+	for i in _buttons.size():
 		var b := _buttons[i]
+		b.visible = i < inventory.slots.size()
+		if not b.visible:
+			continue
+		var s: Dictionary = inventory.slots[i]
 		var key := "%d " % (i + 1) if i < Inventory.HOTBAR else ""
 		b.text = key if s.is_empty() else "%s%s\nx%d" % [key, Items.display_name(s.item), s.count]
 		var tint := Color(1, 1, 1)
@@ -341,6 +349,8 @@ func refresh() -> void:
 			tint = Color(1.4, 1.2, 0.6)
 		elif i < Inventory.HOTBAR:
 			tint = Color(1.0, 0.92, 0.8)
+		elif i >= Inventory.SIZE:
+			tint = Color(0.85, 0.95, 1.1)  # backpack slots
 		b.modulate = tint
 	var w := inventory.weight()
 	if chest:
@@ -365,4 +375,5 @@ func refresh() -> void:
 			else:
 				b.text = "Make %s\n%s" % [made, ", ".join(parts)]
 				b.disabled = not Items.can_craft(id, inventory)
-	_weight.text = "Weight %.1f / %.0f kg%s" % [w, Inventory.MAX_WEIGHT, "   TOO HEAVY: no sprinting" if inventory.overloaded() else ""]
+	var bag := "   (%s: +%d slots)" % [Inventory.BAG_NAMES[inventory.bag], Inventory.BAG_SLOTS[inventory.bag]] if inventory.bag > 0 else ""
+	_weight.text = "Weight %.1f / %.0f kg%s%s" % [w, inventory.max_weight(), bag, "   TOO HEAVY: no sprinting" if inventory.overloaded() else ""]

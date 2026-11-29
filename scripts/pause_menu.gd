@@ -13,7 +13,7 @@ const CONTROLS := [
 	["W A S D", "Move"], ["Shift", "Sprint"], ["Space", "Jump"], ["Ctrl / C", "Crouch (quieter)"],
 	["Left click", "Swing, shoot, build (drag for a line), hammer, dig"], ["Right click", "Aim; hammer: demolish; shovel: fill; build: undo"],
 	["R", "Reload; turn piece; hammer: repair nearby; lock a metal door"], ["G", "Build mode: move a piece; hammer: upgrade all like it nearby"], ["Z / X", "Build mode: turn the piece (objects 15°)"], ["T", "Build mode: blueprint menu (T again: single pieces)"], ["E", "Search, open, use"], ["Tab / I", "Inventory"],
-	["1-9, wheel", "Hotbar (build mode: piece)"], ["F", "Eat, drink, bandage, medkit"], ["Q", "Drop stack"],
+	["1-9, wheel", "Hotbar (build mode: piece)"], ["F", "Eat, drink, bandage, medkit, wear backpack"], ["Q", "Drop stack"],
 	["B", "Build mode"], ["M", "Map"], ["J", "Base status: machines, defences and why they are idle"], ["L (on J)", "Load turrets and fuel generators near you"], ["F5 / F9", "Quicksave / quickload"], ["F11", "Fullscreen"],
 ]
 

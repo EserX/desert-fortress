@@ -21,6 +21,7 @@ const CATALOG := [
 	{"cat": "Supplies", "name": "Shovel", "price": 40, "items": {"shovel": 1}},
 	{"cat": "Supplies", "name": "Axe", "price": 40, "items": {"axe": 1}},
 	{"cat": "Supplies", "name": "Watering can", "price": 20, "items": {"watering_can": 1}},
+	{"cat": "Supplies", "name": "Frame backpack", "price": 160, "items": {"frame_backpack": 1}},
 	{"cat": "Weapons", "name": "Machete", "price": 50, "items": {"machete": 1}},
 	{"cat": "Weapons", "name": "Pistol", "price": 120, "items": {"pistol": 1}},
 	{"cat": "Weapons", "name": "Shotgun", "price": 260, "items": {"shotgun": 1}},

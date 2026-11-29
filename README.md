@@ -2,7 +2,7 @@
 
 A 3D low-poly survival and fortress-defence game for Linux, made with Godot 4.5. Scavenge the desert by day, build and arm a fortress around the flag, and survive a bigger mutant wave every night. Each night pays cash you spend at the shop terminal on supplies, weapons, drone deliveries and base upgrades. Now also: turning the desert green from a main well at the centre, farming it and selling the harvest at the market, and hunting the animals the green land draws in (by night the water draws the mutants); claiming hidden oases as outposts, and green milestones that end with the rain coming back (then free play). A peaceful mode leaves out the mutants altogether.
 
-**Current version: v2.10.3.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
+**Current version: v2.10.4.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
 
 ## Play (Linux Mint)
 
@@ -34,7 +34,7 @@ If `git pull` complains about untracked `.uid` files, they are safe to delete.
 
 **Survival.** Health, food and water are in the bottom left. The midday sun (11:00–16:00) makes you thirsty faster unless you stand in shade. Eat and drink with **F** from the hotbar. When you die you wake up at the flag with your items.
 
-**Cold nights, wounds, food and weight.** The fourth bar is **warmth**. From 21:00 to 05:00 the desert gets cold: in the open your warmth runs down in about two and a half minutes. Stand within 5 m of a **burning fire pit** to warm up fast; a **roof** over your head keeps some of the cold off, and a roof with walls all round (inside a cabin) keeps it all off. Below a third you are **cold** (hungrier, no healing); at nothing you freeze and lose health. By day you warm back up. **Walker and runner claws** can open **bleeding wounds** (the HUD says so): each wound costs a little health every second for two minutes, and you don't heal while bleeding. A **bandage** or medkit (F) stops all bleeding. **Fresh food goes bad:** each morning some raw meat (half), cooked meat and stew, melons, dragon fruit and prickly pears turn into **rotten food** (eat it only if you must: it fills a little and makes you sick). Food in a **storage chest** rots half as often; canned food, millet, dates, olives and flatbread keep. **A heavy bag** (over half your 50 kg) makes digging, mining and chopping cost more stamina and makes you climb ladders and jump slower, up to twice as hard when you carry too much.
+**Cold nights, wounds, food and weight.** The fourth bar is **warmth**. From 21:00 to 05:00 the desert gets cold: in the open your warmth runs down in about two and a half minutes. Stand within 5 m of a **burning fire pit** to warm up fast; a **roof** over your head keeps some of the cold off, and a roof with walls all round (inside a cabin) keeps it all off. Below a third you are **cold** (hungrier, no healing); at nothing you freeze and lose health. By day you warm back up. **Walker and runner claws** can open **bleeding wounds** (the HUD says so): each wound costs a little health every second for two minutes, and you don't heal while bleeding. A **bandage** or medkit (F) stops all bleeding. **Fresh food goes bad:** each morning some raw meat (half), cooked meat and stew, melons, dragon fruit and prickly pears turn into **rotten food** (eat it only if you must: it fills a little and makes you sick). Food in a **storage chest** rots half as often; canned food, millet, dates, olives and flatbread keep. **Backpacks.** Your pockets hold 30 stacks and up to 50 kg before you can't sprint. Make a **cloth backpack** at the workbench (8 cloth, 4 nails), hold it in the hotbar and press **F** to put it on: 10 more slots and 15 kg more. The **frame backpack** (workbench tier 2: 6 cloth, 4 scrap, 2 rope, or 160 cash at the shop) gives 20 more slots and 30 kg more instead. You keep it when you die, and it is saved with the game. **A heavy bag** (over half your weight limit) makes digging, mining and chopping cost more stamina and makes you climb ladders and jump slower, up to twice as hard when you carry too much.
 
 **Building.** Press **B** near the flag. Pick a piece with the mouse wheel (or 1–9), turn it with **R**, build with left click. Everything must be inside the ring of stakes (the base zone). Right click undoes a piece built in the last minute. With the **hammer** selected, left click a piece to repair it or upgrade it (wood, then scrap metal, then stone, then concrete), and right click twice to demolish it for half the cost back. Upstairs pieces need walls or floors under them; if those break, they fall.
 
@@ -159,7 +159,7 @@ Dropped bags (**Q**) are tossed a step ahead, fall and roll, and blasts throw th
 | E | Search, open, use (gates, chests, workbench, generator, fire pit, turret, switch, well, shop), harvest a ripe plant |
 | Tab / I | Inventory |
 | 1–9, mouse wheel | Hotbar slot (build mode: piece); on the workbench or chest screen the wheel scrolls the recipes or chest slots when the window is too small to show them all |
-| F | Eat, drink, use a bandage or medkit |
+| F | Eat, drink, use a bandage or medkit, put on a backpack |
 | Q | Drop the selected stack |
 | B | Build mode |
 | M | Map |

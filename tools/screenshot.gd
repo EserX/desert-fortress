@@ -19,6 +19,7 @@ var _beat := 0                 # main loop heartbeat, read by the watchdog
 var _beat_mutex := Mutex.new()
 var _watchdog: Thread
 var _watch_on := true
+var _pre_bag := {}  # pockets before a "backpack" shot, put back after it
 var shots := [
 	{"name": "01_spawn", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": -0.05, "hour": 10.0},
 	{"name": "02_dunes", "pos": Vector3(40, 0, 60), "yaw": 2.4, "pitch": -0.02, "hour": 13.0},
@@ -29,6 +30,7 @@ var shots := [
 	{"name": "07_ruin", "target": "ruin", "hour": 16.0},
 	{"name": "09_crate", "target": "crate", "hour": 10.5},
 	{"name": "10_inventory", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": true},
+	{"name": "10b_backpack", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": true, "backpack": 2},
 	{"name": "11_death", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 13.0, "death": true},
 	{"name": "12_map", "pos": Vector3(20, 0, 40), "yaw": 0.9, "pitch": 0.0, "hour": 9.0, "map": true},
 	{"name": "13_build", "pos": Vector3(13, 0, 20), "yaw": 0.55, "pitch": -0.2, "hour": 15.5, "build": true},
@@ -55,6 +57,7 @@ var shots := [
 	{"name": "34_drone_shop", "pos": Vector3(4, 0, 9), "yaw": 0.6, "pitch": 0.0, "hour": 15.0, "drone_shop": true},
 	{"name": "35_upgrades", "pos": Vector3(-0.6, 0, 4.2), "yaw": 0.5, "pitch": -0.2, "hour": 10.0, "upgrades": true},
 	{"name": "36_chest", "pos": Vector3(-0.6, 0, 4.2), "yaw": 0.5, "pitch": -0.2, "hour": 10.0, "bigchest": true},
+	{"name": "36b_chest_backpack", "pos": Vector3(-0.6, 0, 4.2), "yaw": 0.5, "pitch": -0.2, "hour": 10.0, "bigchest": true, "backpack": 2},
 	{"name": "37_hint", "pos": Vector3(0, 0, 9), "yaw": 0.3, "pitch": -0.05, "hour": 9.0, "hint": true},
 	{"name": "38_controls", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true, "page": "controls"},
 	{"name": "39_settings", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true, "page": "settings"},
@@ -184,6 +187,15 @@ func _process(_d: float) -> bool:
 			p.position = pos
 			p.rotation.y = s.yaw
 			p.head.rotation.x = s.pitch
+		# v2.10.4: wear a backpack for this shot only (pockets put back after).
+		if s.has("backpack"):
+			if _pre_bag.is_empty():
+				_pre_bag = main.inventory.save_data()
+			main.inventory.set_bag(int(s.backpack))
+			main.inventory.add_all({"water": 20, "canned_food": 10, "stone": 8, "sand": 6, "log": 3, "rope": 4, "ammo_9mm": 90, "cloth": 12, "dates": 20})
+		elif not _pre_bag.is_empty():
+			main.inventory.load_data(_pre_bag)
+			_pre_bag = {}
 		if s.get("inventory", false):
 			if main.inventory.weight() == 0.0:
 				main.inventory.add_all({"scrap": 12, "wood": 25, "nails": 37, "cloth": 3, "water": 2, "canned_food": 4})
@@ -376,9 +388,11 @@ func _process(_d: float) -> bool:
 			main.shop.upgrades.storage = 2
 			main.apply_upgrades()
 			var cs := {"kind": "obj", "cx": -1, "cz": 1, "dir": 0, "level": 0}
-			var ck: String = b.place("chest", cs, b.evaluate("chest", cs).y)
-			b.storage_of(ck).add_all({"wood": 55, "scrap": 30, "nails": 120, "cement": 4, "ammo_9mm": 90, "shells": 20})
-			main.inventory.add_all({"wood": 8, "medkit": 2})
+			var ck: String = b.slot_key(cs)
+			if not b.pieces.has(ck):
+				ck = b.place("chest", cs, b.evaluate("chest", cs).y)
+				b.storage_of(ck).add_all({"wood": 55, "scrap": 30, "nails": 120, "cement": 4, "ammo_9mm": 90, "shells": 20})
+				main.inventory.add_all({"wood": 8, "medkit": 2})
 			main.inventory_ui.open_chest(ck, b.storage_of(ck))
 		elif s.get("shop", false):
 			main.shop_ui.open()

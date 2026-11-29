@@ -29,6 +29,7 @@ const ACTIONS := {
 	"guide_me": [KEY_K],  # v2.9.10: on the base status page, the compass line guides you to the nearest problem
 	"top_up": [KEY_L],  # v2.9.5: on the base status page, load every turret and fuel every generator in reach from your pockets
 	"map_focus": [KEY_O],  # v2.9.16: on the map, centre on the next claimed outpost
+	"ignore_problem": [KEY_N],  # v2.9.19: while a guide points at a piece, skip (ignore) it; on the J page, clear the marks
 	"hotbar_1": [KEY_1], "hotbar_2": [KEY_2], "hotbar_3": [KEY_3],
 	"hotbar_4": [KEY_4], "hotbar_5": [KEY_5], "hotbar_6": [KEY_6],
 	"hotbar_7": [KEY_7], "hotbar_8": [KEY_8], "hotbar_9": [KEY_9],

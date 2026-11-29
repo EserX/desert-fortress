@@ -14,6 +14,7 @@ const COLOURS := {
 }
 const HEADING := Color(0.55, 0.8, 1.0)  # v2.9.18: BASE / OUTPOST headings, blue like the outposts on the map
 const MARKS := {BaseStatus.RUNNING: "[x]", BaseStatus.STUCK: "[!]", BaseStatus.IDLE: "[ ]"}
+const IGNORED := Color(0.62, 0.6, 0.56)  # v2.9.19: lines you told the guide to skip (N)
 const REFRESH := 0.25   # seconds between new lines while open
 const NOTE_TIME := 6.0  # seconds the top-up line stays up
 const ROW := 24.0
@@ -94,6 +95,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif is_open() and event.is_action_pressed("guide_me"):
 		guide_me()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ignore_problem") and (is_open() or (main and main.hud and main.hud.guide_is_on())):
+		if is_open():
+			clear_ignores()
+		else:
+			ignore_current()
+		get_viewport().set_input_as_handled()
 	elif is_open() and event.is_action_pressed("top_up"):
 		top_up()
 		get_viewport().set_input_as_handled()
@@ -147,6 +154,37 @@ func guide_me() -> bool:
 	return true
 
 
+## v2.9.19: N while a guide points at a piece: you know about that problem,
+## so the guide moves on and the map's marks and the dusk warning skip it
+## until the piece has another problem or N on this page clears the marks.
+## The spare sprinklers' guide has nothing to ignore. Returns how many pieces
+## were marked.
+func ignore_current() -> int:
+	if main == null or main.hud == null:
+		return 0
+	var hud = main.hud
+	if hud.guide_kind == "spare":
+		hud.show_banner("Spare sprinklers can't be ignored: K on the map turns that guide off")
+		return 0
+	var t: Dictionary = hud.current_target()
+	var n := BaseStatus.ignore(main.building, t)
+	if n == 0:
+		return 0
+	hud.resync_guide()
+	hud.show_banner("Ignoring %s: the guide, map and dusk warning skip it. N on the J page clears this" % str(t.get("label", "it")))
+	return n
+
+
+## v2.9.19: N on this page: takes every ignore mark off.
+func clear_ignores() -> int:
+	if main == null:
+		return 0
+	var n := BaseStatus.clear_ignores(main.building)
+	_say("Cleared %d ignore %s" % [n, "mark" if n == 1 else "marks"] if n > 0 else "Nothing is ignored")
+	refresh()
+	return n
+
+
 func _say(text: String) -> void:
 	note = text
 	_note_t = NOTE_TIME
@@ -190,15 +228,18 @@ func _draw_page() -> void:
 			y += ROW
 			continue
 		drawn += 1
-		var col: Color = COLOURS.get(r.state, TEXT)
-		var head := "%s %s, %s:" % [MARKS.get(r.state, "[ ]"), r.name, r.get("near", r.where)]
+		var ign: bool = r.get("ignored", false)
+		var col: Color = IGNORED if ign else COLOURS.get(r.state, TEXT)
+		var head := "%s %s, %s:" % ["[-]" if ign else MARKS.get(r.state, "[ ]"), r.name, r.get("near", r.where)]
 		var lx := x + (16.0 if r.has("near") else 0.0)
 		_canvas.draw_string(font, Vector2(lx, y), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
 		var hw := font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-		_canvas.draw_string(font, Vector2(lx + hw + 10.0, y), r.text, HORIZONTAL_ALIGNMENT_LEFT, maxf(width - hw - 10.0 - (lx - x), 50.0), 17, col)
+		_canvas.draw_string(font, Vector2(lx + hw + 10.0, y), r.text + ("  (ignored)" if ign else ""), HORIZONTAL_ALIGNMENT_LEFT, maxf(width - hw - 10.0 - (lx - x), 50.0), 17, col)
 		y += ROW
 	if drawn < list.size():
 		_canvas.draw_string(font, Vector2(x, y), "...and %d more" % (list.size() - drawn), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)
-	_canvas.draw_string(font, Vector2(x, _canvas.size.y - 72.0), "[!] stuck: needs you (red ! on the map, M)    [ ] idle: nothing to do    [x] working", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)
+	var ign_n := BaseStatus.ignored_count(list)
+	var ign_key := "    [-] ignored: N clears %d" % ign_n if ign_n > 0 else "    (N on the guide ignores a piece)"
+	_canvas.draw_string(font, Vector2(x, _canvas.size.y - 72.0), "[!] stuck: needs you (red ! on the map, M)    [ ] idle: nothing to do    [x] working" + ign_key, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)
 	var guide_key := "K turns the guide off" if main and main.hud and main.hud.guide_manual and main.hud.guide_is_on() else "K guides you to the nearest problem"
 	_canvas.draw_string(font, Vector2(x, _canvas.size.y - 50.0), "L loads turrets and fuels generators near you        %s        J or Esc closes" % guide_key, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)

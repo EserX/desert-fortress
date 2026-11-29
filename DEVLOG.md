@@ -2,6 +2,22 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.19 (2026-11-29): Tell the guide to skip a piece (N)
+No player feedback was waiting and every roadmap item is done. "The guide skipping pieces you mark ignore on the J page" had waited longest on the ideas list (since v2.9.13), so this run took it.
+- **Checked first:** the code was clean at the start (v2.9.18 had passed all tests); the full suite was run after the change.
+- **New: N ignores the piece the guide names.** While the line under the compass says "Fix next: Sawmill (empty)..." (K on the J page, or the siren's guide), press **N**: the guide moves on to the next piece, and the map's red/amber marks, the "need you" count and the dusk warning leave that piece out too. A banner says what you ignored. N on a fence piece ignores the whole fence line. On the J page the piece is still listed, in grey, as "[-] Sawmill, ...: empty: load log with E  (ignored)", after the stuck ones; the summary and the BASE/OUTPOST headings count "1 ignored". **N on the J page** clears every ignore mark ("Cleared 3 ignore marks"), and the page's key line says so.
+- **Decisions:**
+  - **Marked from the guide, not by picking a line on the page:** the page doesn't free the mouse (the game keeps running), so there is no way to point at one of its lines; the guide already names exactly one piece, so N there is unambiguous. N was free (I is the bag).
+  - **A mark ignores one problem, not the piece forever.** It stores the problem's short name ("empty", "no power", "no rounds", "low", "out of fuel", "low on fuel" for an amber generator: the text before its first ":", "," or " (", so changing counts don't wake it). If the piece gets a different problem (an empty turret you ignored is loaded to 10 rounds and is now "low"), it shows up again; if it works and later breaks the same way, it stays quiet until you clear the marks.
+  - Skipping isn't counted as fixed in the guide's "(3 fixed)", and ignoring the last piece ends the guide with the green line. The spare-sprinkler guide has nothing to ignore (N says to turn it off with K instead).
+  - **Saved with the piece** (`ignore` in `building.piece_data()` / `restore_piece()`, the one home for piece data): old saves load with no marks, a junk value is dropped. No `SAVE_VERSION` change. Moving a piece keeps its mark.
+  - Logic in `base_status.gd` (`issue_key()`, `issue_of()`, `rank()`, `ignore()`, `clear_ignores()`, `ignored_count()`; each entry and target now carries `issue`, `ignored`, and targets the line's `keys`); `hud.gd` gets `current_target()` and `resync_guide()`; the key is in `base_status_ui.gd` and `input_setup.gd`. main.gd untouched.
+- **Tests (1 new, 31 checks):** issue keys; bad input; three stuck lines with issues; targets carry keys and issue; the guide names the sawmill, N marks it and the guide moves on without counting it fixed; the page lists it after the stuck ones; map marks, targets, summary and heading; N on a fence marks both pieces; the dusk warning and siren's guide leave it out; saved and loaded, a junk mark dropped; a new problem wakes a mark; everything ignored: K has nothing to do; N on the page clears 4 marks; ignoring the last one ends the guide with "Nothing left to fix at your base". All tests passed with no Godot errors; the flow test passed too.
+- New screenshot view `94c_status_ignored` (the grey [-] line and "N clears 1"), checked with `94_base_status`, `95_problem_map` and `98_guide_me`.
+
+**Try:** build a sawmill and leave it empty, press J then K, and when the line says "Fix next: Sawmill (empty)" press N. Open J again to see it greyed out; N there brings it back.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): a "dry squares" layer on the map showing where a moved sprinkler would do most good; L on the J page saying which outpost's turrets and generators it served; ignored pieces shown as grey marks on the map instead of no mark.
+
 ## v2.9.18 (2026-11-29): Outposts get their own part of the J page
 No player feedback was waiting and every roadmap item is done. "The outposts' stuck pieces listed on the J page under their own heading" had waited on the ideas list since v2.9.16, so this run took it.
 - **Checked first:** the code was clean at the start (v2.9.17 had passed all tests); the full suite was run after the change.

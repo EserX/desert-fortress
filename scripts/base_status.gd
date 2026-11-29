@@ -19,6 +19,7 @@ const STUCK := "stuck"      # can't work until you do something
 const IDLE := "idle"        # nothing to do, nothing wrong (an empty furnace, a generator standing by)
 const RUNNING := "running"
 const ORDER := [STUCK, IDLE, RUNNING]
+const LOW_FUEL_ISSUE := "low on fuel"  # v2.9.19: the ignore mark of an amber (low) generator
 
 const DEFENCES := ["turret", "floodlight", "electric_fence"]
 const LOW_AMMO := 40        # a turret with fewer rounds than this is flagged (about 9 s of firing)
@@ -35,6 +36,9 @@ const COMPASS := ["north", "north-east", "east", "south-east", "south", "south-w
 ## v2.9.18: "outpost" is the index of the claimed outpost it stands at (-1 at
 ## the base); those also get "near" (where it stands from the outpost's post)
 ## and "post_dist", for the page's outpost headings (sections()).
+## v2.9.19: "issue" is the short name of its problem ("" for none, issue_key())
+## and "ignored" whether you told the guide to skip that problem (N): ignored
+## lines come after the stuck ones and the map, guides and dusk warning skip them.
 ## Runs only while the page or the map is open (four times a
 ## second), over the machines, furnaces, generators and defences (a few hundred
 ## at most, most of them fence pieces) plus a few walks of the cables.
@@ -70,9 +74,11 @@ static func entries(building, water = null, oases = null) -> Array:
 			post_dist = Vector2(pos.x, pos.z).distance_to(Vector2(post.x, post.z))
 		if rec.type == "electric_fence":
 			# A fence is many short pieces: one line per state (and per outpost), placed at the nearest piece.
-			var gid: String = str(op) + "|" + st[0] + "|" + st[1]
+			var f_issue := issue_key(st[1]) if st[0] == STUCK else ""
+			var f_ign := f_issue != "" and str(rec.get("ignore", "")) == f_issue
+			var gid: String = str(op) + "|" + st[0] + "|" + st[1] + ("|i" if f_ign else "")
 			if not fences.has(gid):
-				fences[gid] = {"key": key, "type": "electric_fence", "keys": [], "spots": [], "name": "", "where": "", "state": st[0], "text": st[1], "dist": INF, "outpost": op}
+				fences[gid] = {"key": key, "type": "electric_fence", "keys": [], "spots": [], "name": "", "where": "", "state": st[0], "text": st[1], "dist": INF, "outpost": op, "issue": f_issue, "ignored": f_ign}
 				if op >= 0:
 					fences[gid].post_dist = INF
 			var grp: Dictionary = fences[gid]
@@ -96,6 +102,8 @@ static func entries(building, water = null, oases = null) -> Array:
 			e.fuel = float(rec.fuel)
 			# v2.9.9: also for a dry one, so the compass guide can send you to it.
 			e.defences = generator_defences(building, key) if e.fuel < LOW_FUEL else 0
+		e.issue = issue_of(e)
+		e.ignored = e.issue != "" and str(rec.get("ignore", "")) == e.issue
 		out.append(e)
 	for grp in fences.values():
 		var n: int = grp.keys.size()
@@ -106,10 +114,78 @@ static func entries(building, water = null, oases = null) -> Array:
 				grp.near = "nearest " + grp.near
 		out.append(grp)
 	out.sort_custom(func(a, b):
-		var ra := ORDER.find(a.state)
-		var rb := ORDER.find(b.state)
+		var ra := rank(a)
+		var rb := rank(b)
 		return ra < rb if ra != rb else a.dist < b.dist)
 	return out
+
+
+## v2.9.19: the page's order: stuck, stuck but ignored, idle (an ignored low
+## generator just after the other idle ones would be odd, so it sits with
+## the ignored stuck ones), running.
+static func rank(e: Dictionary) -> int:
+	if e.get("ignored", false):
+		return 1
+	return [0, 2, 3][maxi(ORDER.find(e.state), 0)]
+
+
+## v2.9.19: the short name of a problem, which the ignore mark (N) stores: the
+## text up to its first ":", "," or " (", and before " with" ("empty: load
+## logs" -> "empty", "low, 10/200 rounds: load" -> "low", "out of fuel with 3
+## iron ore in: burn" -> "out of fuel"), so counts that change as you play
+## don't wake the mark, but a new kind of problem does.
+static func issue_key(text: String) -> String:
+	var t := text.get_slice(":", 0)
+	for cut in [",", " (", " with"]:
+		t = t.get_slice(cut, 0)
+	return t.strip_edges()
+
+
+## v2.9.19: an entry's problem as issue_key(), "low on fuel" for an amber
+## generator, "" for one that is fine.
+static func issue_of(e: Dictionary) -> String:
+	if is_low_generator(e):
+		return LOW_FUEL_ISSUE
+	if e.get("state", "") != STUCK:
+		return ""
+	return issue_key(e.get("text", ""))
+
+
+## v2.9.19: N while a guide points at a piece: marks every piece of its line
+## (`target` from problem_targets()/dusk_targets(), with "keys" and "issue")
+## so the guide, the map's marks and the dusk warning skip that problem. The
+## mark stays with the piece (saved) until it has another problem, or N on the
+## J page clears the marks. Returns how many pieces were marked.
+static func ignore(building, target: Dictionary) -> int:
+	var issue: String = str(target.get("issue", ""))
+	if building == null or issue == "":
+		return 0
+	var n := 0
+	for k in target.get("keys", []):
+		var rec: Dictionary = building.pieces.get(k, {})
+		if not rec.is_empty():
+			rec.ignore = issue
+			n += 1
+	return n
+
+
+## v2.9.19: N on the J page: takes every ignore mark off. Returns how many.
+## One pass over all pieces (a few thousand at most), once per key press.
+static func clear_ignores(building) -> int:
+	if building == null:
+		return 0
+	var n := 0
+	for k in building.pieces.keys():
+		var rec: Dictionary = building.pieces[k]
+		if str(rec.get("ignore", "")) != "":
+			n += 1
+		rec.erase("ignore")
+	return n
+
+
+## v2.9.19: how many page lines are ignored (for the page's N hint).
+static func ignored_count(list: Array) -> int:
+	return list.filter(func(e): return e.get("ignored", false)).size()
 
 
 ## v2.9.3: the map's red marks: one {"pos", "name", "text", "first"} for every
@@ -121,6 +197,8 @@ static func entries(building, water = null, oases = null) -> Array:
 static func problem_marks(list: Array) -> Array:
 	var out: Array = []
 	for e in list:
+		if e.get("ignored", false):
+			continue  # v2.9.19: you told the guide to skip it
 		if is_low_generator(e):
 			out.append({"pos": e.spots[0], "name": e.name, "text": e.text, "first": true, "low": true})
 			continue
@@ -173,6 +251,8 @@ static func dusk_warning(list: Array) -> String:
 	var dry_gen := false # a defence waits on a generator with no fuel
 	var low_gen := 0     # v2.9.7: generators under LOW_FUEL cans that defences hang on
 	for e in list:
+		if e.get("ignored", false):
+			continue  # v2.9.19: skipped with N
 		if is_low_generator(e):
 			low_gen += 1
 		if e.state != STUCK:
@@ -219,6 +299,8 @@ static func dusk_targets(list: Array) -> Array:
 	var out: Array = []
 	for e in list:
 		var label := ""
+		if e.get("ignored", false):
+			continue  # v2.9.19
 		if is_low_generator(e):
 			label = "%s (low on fuel)" % e.name
 		elif e.state != STUCK:
@@ -229,8 +311,7 @@ static func dusk_targets(list: Array) -> Array:
 			label = "%s (out of fuel)" % e.name
 		else:
 			continue
-		for p in e.get("spots", []):
-			out.append({"pos": p, "label": label})
+		_add_targets(out, e, label)
 	return out
 
 
@@ -244,6 +325,8 @@ static func problem_targets(list: Array) -> Array:
 	for e in list:
 		var label := ""
 		var type: String = e.get("type", "")
+		if e.get("ignored", false):
+			continue  # v2.9.19
 		if is_low_generator(e):
 			label = "%s (low on fuel)" % e.name
 		elif e.state != STUCK:
@@ -254,9 +337,17 @@ static func problem_targets(list: Array) -> Array:
 			label = "%s (out of fuel)" % e.name
 		else:
 			label = "%s (%s)" % [e.name, _reason(e.text)]
-		for p in e.get("spots", []):
-			out.append({"pos": p, "label": label})
+		_add_targets(out, e, label)
 	return out
+
+
+## One target per spot of a page line. v2.9.19: each carries the line's piece
+## keys and its issue, so N can mark the whole line (a fence's every piece).
+static func _add_targets(out: Array, e: Dictionary, label: String) -> void:
+	var keys: Array = e.get("keys", [e.get("key", "")])
+	var issue: String = e.get("issue", issue_of(e))
+	for p in e.get("spots", []):
+		out.append({"pos": p, "label": label, "keys": keys, "issue": issue})
 
 
 ## "no rounds: load 9mm..." -> "no rounds"; "low, 10/200 rounds: ..." -> "low on rounds".
@@ -531,11 +622,11 @@ static func _count(n: int, one: String, many: String) -> String:
 static func summary(list: Array) -> String:
 	if list.is_empty():
 		return "No machines, defences, furnaces or generators built yet"
-	var n := {STUCK: 0, IDLE: 0, RUNNING: 0}
+	var n := {STUCK: 0, IDLE: 0, RUNNING: 0, "ignored": 0}
 	for e in list:
-		n[e.state] += 1
+		n["ignored" if e.get("ignored", false) else e.state] += 1
 	var parts: Array = []
-	for s in [RUNNING, STUCK, IDLE]:
+	for s in [RUNNING, STUCK, "ignored", IDLE]:
 		if n[s] > 0:
 			parts.append("%d %s" % [n[s], s])
 	return "%d %s: %s" % [list.size(), "piece" if list.size() == 1 else "pieces", ", ".join(parts)]
@@ -737,8 +828,8 @@ static func sections(list: Array) -> Array:
 		var part: Array = by_op[op]
 		if op >= 0:
 			part.sort_custom(func(a, b):
-				var ra := ORDER.find(a.state)
-				var rb := ORDER.find(b.state)
+				var ra := rank(a)
+				var rb := rank(b)
 				return ra < rb if ra != rb else float(a.get("post_dist", 0.0)) < float(b.get("post_dist", 0.0)))
 		out.append({"outpost": op, "title": section_title(op, part), "entries": part})
 	return out
@@ -746,9 +837,12 @@ static func sections(list: Array) -> Array:
 
 ## v2.9.18: "BASE  (4 pieces: 1 stuck)" or "OUTPOST 2  (2 pieces: all fine)".
 static func section_title(op: int, part: Array) -> String:
-	var stuck := part.filter(func(e): return e.state == STUCK).size()
+	var stuck := part.filter(func(e): return e.state == STUCK and not e.get("ignored", false)).size()
+	var ign := ignored_count(part)
 	var head := "BASE" if op < 0 else "OUTPOST %d" % (op + 1)
 	var tail := "%d stuck" % stuck if stuck > 0 else "none stuck"
+	if ign > 0:
+		tail += ", %d ignored" % ign  # v2.9.19
 	return "%s  (%s: %s)" % [head, _count(part.size(), "piece", "pieces"), tail]
 
 

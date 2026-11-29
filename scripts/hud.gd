@@ -422,6 +422,33 @@ func _update_guide(delta: float) -> void:
 		marker.point_at(best.pos, player.global_position)
 
 
+## v2.9.19: the target the guide names now ({} with no guide): the one it
+## named last, or the nearest if it hasn't drawn a line yet.
+func current_target() -> Dictionary:
+	if not _guide_on or _guide_targets.is_empty():
+		return {}
+	if not _guide_last.is_empty():
+		return _guide_last
+	return BaseStatus.nearest(_guide_targets, player.global_position)
+
+
+## v2.9.19: after N marked a piece ignored: asks for the targets again at
+## once, and forgets the skipped spots without counting them as fixed (and
+## without a beep). Nothing left: the next update shows the green line.
+func resync_guide() -> void:
+	if not _guide_on or not _guide_source.is_valid():
+		return
+	_guide_targets = _guide_source.call()
+	var now := {}
+	for t in _guide_targets:
+		now[BaseStatus.spot_key(t.pos)] = true
+	for k in _guide_seen.keys():
+		if not now.has(k):
+			_guide_seen.erase(k)
+	_guide_last = {}
+	_guide_refresh = 0.0
+
+
 func show_banner(text: String) -> void:
 	banner.text = text
 	_banner_time = 5.0

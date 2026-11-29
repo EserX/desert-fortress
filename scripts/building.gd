@@ -2248,6 +2248,8 @@ func piece_data(key: String) -> Dictionary:
 	for k in ["fuel", "burn", "ammo", "water", "locked", "input", "output", "progress", "heat", "smelt", "load", "made"]:
 		if p.has(k):
 			d[k] = p[k]
+	if str(p.get("ignore", "")) != "":
+		d.ignore = str(p.ignore)  # v2.9.19: the J page's ignore mark (base_status.ignore())
 	return d
 
 
@@ -2287,6 +2289,8 @@ func restore_piece(p: Dictionary, slot := {}, y := NAN, old_tiers := false) -> S
 		Furnace.restore(rec, p)
 	if p.get("locked", false) and rec.type == "metal_door":
 		rec.locked = true
+	if p.get("ignore") is String and p.ignore != "":
+		rec.ignore = p.ignore
 	return key
 
 

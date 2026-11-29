@@ -103,6 +103,7 @@ var shots := [
 	{"name": "93_kin_rings", "pos": Vector3(13, 0, 12), "yaw": 0.35, "pitch": -0.5, "hour": 15.0, "ring": "sprinkler", "kin": true},
 	{"name": "92_hammer_reach", "pos": Vector3(8, 0, 5), "yaw": 0.0, "pitch": 0.0, "hour": 15.0, "hammer_ring": true},
 	{"name": "94_base_status", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true},
+	{"name": "94c_status_ignored", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "status_ignored": true},
 	{"name": "94b_status_outposts", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "status_outposts": true},
 	{"name": "95_problem_map", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "status_map": true, "zoom": 4.0, "low_gen": true},
 	{"name": "96_dusk_warning", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 18.6, "base_status": true, "dusk_warning": true},
@@ -379,6 +380,12 @@ func _process(_d: float) -> bool:
 			_base_status_sample()
 			if s.get("status_outposts", false):  # v2.9.18: pieces at a claimed outpost, under its own heading
 				_status_outpost_sample()
+			if s.get("status_ignored", false):  # v2.9.19: the first problem skipped with N: grey [-] line after the stuck ones
+				var BSi = load("res://scripts/base_status.gd")
+				var ti: Array = BSi.problem_targets(BSi.entries(main.building, main.water, main.oases))
+				if not ti.is_empty():
+					BSi.ignore(main.building, ti[0])
+				main.base_status_ui.refresh()
 			if s.get("status_map", false):  # v2.9.3: the same base on the map, stuck ones marked
 				main.map_ui.zoom = s.get("zoom", 1.0)
 				main.map_ui.focus = -1

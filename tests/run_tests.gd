@@ -3478,6 +3478,7 @@ func _process(_delta: float) -> bool:
 			_test_guide_marker()
 			_test_guide_beep()
 			_test_guide_fixed_count()
+			_test_guide_ignore()
 			_test_spare_guide()
 			_test_turret_top_up()
 			_test_generator_top_up()
@@ -4314,6 +4315,134 @@ func _test_guide_beep() -> void:
 
 
 ## v2.9.14: the green "all ready" line counts the pieces fixed while the guide ran.
+## v2.9.19: N while a guide points at a piece ignores that problem.
+func _test_guide_ignore() -> void:
+	var BS = load("res://scripts/base_status.gd")
+	var b = main.building
+	var hud = main.hud
+	var ui = main.base_status_ui
+	check(BS.issue_key("empty: load logs with E") == "empty" and BS.issue_key("low, 10/200 rounds: load 9mm") == "low" and BS.issue_key("out of fuel with 3 iron ore in: burn wood") == "out of fuel" and BS.issue_key("full (6 planks ready): take them") == "full" and BS.issue_key("waiting for water from the spring") == "waiting for water from the spring", "issue keys drop the counts")
+	check(BS.ignore(null, {}) == 0 and BS.ignore(b, {"keys": ["nope"], "issue": "empty"}) == 0 and BS.ignore(b, {"keys": [], "issue": ""}) == 0 and BS.clear_ignores(null) == 0, "bad input marks nothing")
+	b.load_data([])
+	main.mutants.clear()
+	hud.stop_guide()
+	var day: int = main.day_night.day
+	main.day_night.restore(day, 10.0)
+	var put := func(t: String, slot: Dictionary) -> String:
+		var ev: Dictionary = b.evaluate(t, slot)
+		return b.place(t, slot, ev.y) if ev.ok else ""
+	var sk: String = put.call("sawmill", {"kind": "obj", "cx": -9, "cz": 9, "dir": 0, "level": 0})
+	var tk: String = put.call("turret", {"kind": "obj", "cx": -6, "cz": 9, "dir": 0, "level": 0})
+	var f1: String = put.call("electric_fence", {"kind": "edge", "cx": -12, "cz": 3, "dir": 0, "level": 0})
+	var f2: String = put.call("electric_fence", {"kind": "edge", "cx": -12, "cz": 4, "dir": 0, "level": 0})
+	check(sk != "" and tk != "" and f1 != "" and f2 != "", "a sawmill, a turret and two fence pieces are built")
+	if sk == "" or tk == "" or f1 == "" or f2 == "":
+		b.load_data([])
+		return
+	b.pieces[tk].ammo = 0
+	main.power.tick(0.25)
+	var list: Array = BS.entries(b, main.water, main.oases)
+	check(list.size() == 3 and list.all(func(e): return e.state == BS.STUCK and not e.ignored and e.issue != ""), "three stuck lines, none ignored: " + str(list.map(func(e): return e.issue)))
+	var tgt: Array = BS.problem_targets(list)
+	check(tgt.size() == 4 and tgt.all(func(x): return x.has("keys") and x.has("issue")), "four targets, each with its line's keys and issue")
+	# The guide names the sawmill; N skips it.
+	if ui.is_open():
+		ui.toggle()
+	main.player.global_position = b.pieces[sk].node.global_position + Vector3(0.5, 0, 0)
+	if not ui.is_open():
+		ui.toggle()
+	check(ui.guide_me() and hud.guide_is_on() and not ui.is_open(), "K starts the guide")
+	hud._update_guide(0.6)
+	check(hud.guide.text.begins_with("Fix next: Sawmill (empty), right here") and hud.current_target().get("keys", []) == [sk], "it names the sawmill: " + hud.guide.text)
+	ui._unhandled_input(_action("ignore_problem"))
+	check(str(b.pieces[sk].get("ignore", "")) == "empty", "N marks the sawmill's problem ignored")
+	hud._update_guide(0.6)
+	check(hud.guide_is_on() and not hud.guide.text.contains("Sawmill") and hud.guide.text.contains("(+2 more)"), "the guide moves on without it: " + hud.guide.text)
+	check(hud.guide_fixed == 0, "skipping isn't counted as fixed")
+	list = BS.entries(b, main.water, main.oases)
+	var last: Dictionary = list[list.size() - 1]
+	check(last.key == sk and last.ignored and BS.rank(last) == 1, "the page lists it after the stuck ones, ignored")
+	check(BS.problem_targets(list).size() == 3 and BS.problem_marks(list).size() == 3 and BS.summary(list) == "3 pieces: 2 stuck, 1 ignored", "the map marks and the guide skip it: " + BS.summary(list))
+	check(BS.section_title(-1, list) == "BASE  (3 pieces: 2 stuck, 1 ignored)", "the heading counts it: " + BS.section_title(-1, list))
+	# A fence line: one N marks every piece of it.
+	main.player.global_position = b.pieces[f1].node.global_position + Vector3(0.3, 0, 0.3)
+	hud._update_guide(0.6)
+	check(hud.guide.text.begins_with("Fix next: Electric fence"), "now the fence: " + hud.guide.text)
+	check(ui.ignore_current() == 2 and str(b.pieces[f2].get("ignore", "")) == "no power", "N on a fence piece marks both pieces")
+	hud._update_guide(0.6)
+	check(hud.guide.text.begins_with("Fix next: Auto-turret") or hud.guide.text.begins_with("Fix next: Turret"), "then the turret: " + hud.guide.text)
+	list = BS.entries(b, main.water, main.oases)
+	check(BS.dusk_warning(list) == "Before night: 1 turret has no rounds. Press J to see why.", "the dusk warning leaves the fence out: " + BS.dusk_warning(list))
+	check(BS.dusk_targets(list).size() == 1, "and so does the siren's guide")
+	# Saved with the piece; junk is ignored.
+	var saved: Array = b.save_data()
+	b.load_data(saved)
+	var sk2 := ""
+	for k in b.pieces:
+		if b.pieces[k].type == "sawmill":
+			sk2 = k
+	check(sk2 != "" and str(b.pieces[sk2].get("ignore", "")) == "empty", "the ignore mark is saved and loaded")
+	var junk: Dictionary = b.piece_data(sk2)
+	junk.ignore = 5
+	b.remove(sk2)
+	var jk: String = b.restore_piece(junk)
+	check(jk != "" and not b.pieces[jk].has("ignore"), "a junk mark in a save is dropped")
+	hud.stop_guide()
+	# Another problem wakes the mark: the turret ignored with no rounds, then low.
+	var tk2 := ""
+	for k in b.pieces:
+		if b.pieces[k].type == "turret":
+			tk2 = k
+	b.pieces[tk2].ignore = "no rounds"
+	main.power.tick(0.25)
+	list = BS.entries(b, main.water, main.oases)
+	check(BS.problem_targets(list).filter(func(x): return x.keys == [tk2]).is_empty(), "the empty turret is ignored")
+	b.pieces[tk2].ammo = 10
+	list = BS.entries(b, main.water, main.oases)
+	check(BS.problem_targets(list).filter(func(x): return x.keys == [tk2]).size() == 1, "low on rounds is a new problem: it shows again")
+	# All ignored: the guide ends without counting them as fixed.
+	b.pieces[tk2].ignore = "low"
+	b.pieces[jk].ignore = "empty"
+	for k in b.pieces:
+		if b.pieces[k].type == "electric_fence":
+			b.pieces[k].ignore = "no power"
+	main.power.tick(0.25)
+	if not ui.is_open():
+		ui.toggle()
+	check(not ui.guide_me(), "everything ignored: K has nothing to guide you to")
+	# N on the page clears the marks.
+	ui._unhandled_input(_action("ignore_problem"))
+	check(ui.note == "Cleared 4 ignore marks" and BS.ignored_count(ui.list) == 0, "N on the page clears them: " + ui.note)
+	check(BS.clear_ignores(b) == 0, "nothing left to clear")
+	check(ui.guide_me() and hud.guide_is_on(), "and K guides you again")
+	b.pieces[tk2].ignore = "low"
+	main.power.tick(0.25)
+	hud._update_guide(0.6)
+	var before: int = BS.problem_targets(BS.entries(b, main.water, main.oases)).size()
+	hud.stop_guide()
+	check(before == 3, "a mark set by hand is honoured at once (%d)" % before)
+	# Ignoring the last one ends the guide with the green line, 0 fixed.
+	for k in b.pieces:
+		if b.pieces[k].type == "electric_fence":
+			b.pieces[k].ignore = "no power"
+	b.pieces[jk].erase("ignore")
+	if not ui.is_open():
+		ui.toggle()
+	check(ui.guide_me(), "K guides you to the last one")
+	hud._update_guide(0.6)
+	check(ui.ignore_current() == 1, "N skips it")
+	hud._update_guide(0.6)
+	check(not hud.guide_is_on() and hud.guide.text == "Nothing left to fix at your base", "nothing left: the green line, nothing counted fixed: " + hud.guide.text)
+	# The spare guide has nothing to ignore; no guide, N does nothing.
+	hud.stop_guide()
+	check(ui.ignore_current() == 0, "no guide: N marks nothing")
+	if ui.is_open():
+		ui.toggle()
+	b.load_data([])
+	main.day_night.restore(day, 10.0)
+	main.power.tick(0.25)
+
+
 func _test_guide_fixed_count() -> void:
 	var BS = load("res://scripts/base_status.gd")
 	var b = main.building

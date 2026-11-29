@@ -267,6 +267,18 @@ func _draw_map() -> void:
 			if o.claimed:
 				_canvas.draw_arc(to_map(o.post_pos), main.oases.OUTPOST_R * scale, 0.0, TAU, 32, Color(0.8, 0.15, 0.1, 0.7), 1.5)
 			_canvas.draw_string(font, op + Vector2(10, 14), ("Outpost %d" % (i + 1)) if o.claimed else "Oasis", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
+	# v2.10.7: oil seeps you know of: a black drop with a pump on it once built.
+	if main.get("oil") and main.oil and main.oases:
+		for i in main.oil.seeps.size():
+			if not main.oil.known(i, main.oases.list):
+				continue
+			var sp2 := to_map(main.oil.seeps[i])
+			_canvas.draw_colored_polygon(PackedVector2Array([sp2 + Vector2(0, -9), sp2 + Vector2(5, 0), sp2 + Vector2(3.5, 4.5), sp2 + Vector2(0, 6), sp2 + Vector2(-3.5, 4.5), sp2 + Vector2(-5, 0)]), Color(0.06, 0.05, 0.05))
+			var pumped: bool = main.building.piece_at(main.building.slot_key({"kind": "obj", "cx": int(floor(main.oil.seeps[i].x / 2.0)), "cz": int(floor(main.oil.seeps[i].z / 2.0)), "dir": 0, "level": 0})).get("type", "") == "pumpjack"
+			# Named on the left: oasis, base and supply names sit on the right of their marks.
+			var label := "Oil pump" if pumped else "Oil"
+			var lw: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+			_canvas.draw_string(font, sp2 + Vector2(-8.0 - lw, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
 	# During a wave: the mutants coming (the radio picks them up), and a ring
 	# for the build zone.
 	_canvas.draw_arc(b, main.building.zone_radius * map_scale(), 0.0, TAU, 48, Color(0.8, 0.15, 0.1, 0.5), 1.5)
@@ -294,7 +306,7 @@ func _draw_map() -> void:
 	_canvas.draw_colored_polygon(PackedVector2Array([pp + f * 12, pp - f * 7 + s * 7, pp - f * 3, pp - f * 7 - s * 7]), Color(0.1, 0.3, 0.9))
 	# Legend.
 	var y := 120.0
-	for line in ["MAP", "Brown block: wreck", "Grey corner: ruin", "Green dot: still has loot", "Green square: supply crate", "Blue: oasis (purple: nest)", "Red dots: tonight's wave", "Blue arrow: you", "Brown to green: your land", "Blue lines: water pipes", "Blue dots: sprinklers", "Blue squares: purifiers", "  (grey: no water, dark: off)", "Teal ring: dew collector", "Yellow ring: spare, others water", "  its squares (G moves it)", "Red !: stuck, needs you (J: why)", "Amber !: generator low for the night", "Grey -: you told the guide to skip it", "Mouse wheel: zoom (x%d)" % int(zoom), "O: zoom on your outposts", "", "J: base status (machines, defences)", "M or Esc closes"]:
+	for line in ["MAP", "Brown block: wreck", "Grey corner: ruin", "Green dot: still has loot", "Green square: supply crate", "Blue: oasis (purple: nest); black drop: oil", "Red dots: tonight's wave", "Blue arrow: you", "Brown to green: your land", "Blue lines: water pipes", "Blue dots: sprinklers", "Blue squares: purifiers", "  (grey: no water, dark: off)", "Teal ring: dew collector", "Yellow ring: spare, others water", "  its squares (G moves it)", "Red !: stuck, needs you (J: why)", "Amber !: generator low for the night", "Grey -: you told the guide to skip it", "Mouse wheel: zoom (x%d)" % int(zoom), "O: zoom on your outposts", "", "J: base status (machines, defences)", "M or Esc closes"]:
 		if line.begins_with("O:") and outposts().is_empty():
 			continue
 		if line.begins_with("Grey -") and ignored.is_empty():

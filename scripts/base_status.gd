@@ -728,6 +728,8 @@ static func machine_state(building, water, rec: Dictionary, key: String, power: 
 	if rec.input < m.need:
 		if rec.type == "purifier":
 			return [STUCK, _purifier_dry(water, rec, key, springs)]
+		if m.in == "seep":
+			return [STUCK, "dry: it isn't on an oil seep"]
 		return [STUCK, "empty: load %s with E" % Items.display_name(m.in).to_lower()]
 	if rec.output + m.make > building.MACHINE_OUT_MAX:
 		if ChestFeed.chest_for(building, rec) != "":
@@ -742,6 +744,8 @@ static func machine_state(building, water, rec: Dictionary, key: String, power: 
 				return [STUCK, "no power: its generator is out of fuel"]
 		return [STUCK, "no power: cable it to a generator"]
 	var inside := "%d %s in" % [rec.input, "L" if m.in == "litre" else Items.display_name(m.in).to_lower()]
+	if m.in == "seep":
+		inside = "pumping from the seep"
 	return [RUNNING, "running: %s, %s" % [inside, made]]
 
 

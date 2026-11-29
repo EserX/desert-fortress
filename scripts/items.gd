@@ -89,6 +89,9 @@ const ITEMS := {
 	# v2.10.4 backpacks (inventory.gd BAGS): worn with F, more slots and weight.
 	"backpack": {"name": "Cloth backpack", "weight": 1.0, "stack": 1},
 	"frame_backpack": {"name": "Frame backpack", "weight": 2.0, "stack": 1},
+	# v2.10.7 oil (oil.gd): the pumpjack's crate and what it pumps (sold at the market).
+	"kit_pumpjack": {"name": "Oil pumpjack (crate)", "weight": 20.0, "stack": 1},
+	"crude_oil": {"name": "Crude oil", "weight": 4.0, "stack": 10},
 }
 
 ## What each kind of container can hold: item -> [min, max]. A negative min

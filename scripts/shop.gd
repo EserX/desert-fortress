@@ -45,6 +45,7 @@ const DRONE := [
 	{"name": "Machine: Sawmill (logs to wood)", "price": 150, "items": {"kit_sawmill": 1}},
 	{"name": "Machine: Rock crusher (stone to cement)", "price": 250, "items": {"kit_crusher": 1}},
 	{"name": "Machine: Nail press (scrap to nails)", "price": 200, "items": {"kit_press": 1}},
+	{"name": "Machine: Oil pumpjack (on an oil seep: crude oil to sell)", "price": 600, "items": {"kit_pumpjack": 1}},
 	{"name": "Blueprint: Auto-turret", "price": 150, "items": {"bp_turret": 1}},
 	{"name": "Blueprint: Electric fence", "price": 120, "items": {"bp_fence": 1}},
 	{"name": "Blueprint: Sandbag wall", "price": 60, "items": {"bp_sandbags": 1}},

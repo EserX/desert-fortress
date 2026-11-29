@@ -35,7 +35,7 @@ const CHEST_SLOTS := 20      # before upgrades
 ## Power: cables (laid with cable from a reel) join wired pieces; power flows from
 ## running generators along them, through switches that are on. Pieces within
 ## PLUG_RANGE of a running generator are plugged straight into it.
-const WIRED := ["generator", "switch", "floodlight", "electric_fence", "turret", "sawmill", "crusher", "nail_press", "purifier"]
+const WIRED := ["generator", "switch", "floodlight", "electric_fence", "turret", "sawmill", "crusher", "nail_press", "purifier", "pumpjack"]
 ## Machines (bought by drone, run on power): E loads what they take from your
 ## pockets and takes what they made. Every `secs` seconds with power they turn
 ## `need` of `in` into `make` of `out`.
@@ -45,6 +45,8 @@ const MACHINES := {
 	"nail_press": {"in": "scrap", "need": 1, "out": "nails", "make": 8, "secs": 8.0},
 	# v2.8: litres of well water in its tank, not an item (see purifier.gd).
 	"purifier": {"in": "litre", "need": 2, "out": "water", "make": 1, "secs": 12.0},
+	# v2.10.7: crude oil from the seep under it, not an item (see oil.gd).
+	"pumpjack": {"in": "seep", "need": 1, "out": "crude_oil", "make": 1, "secs": 40.0},
 }
 const MACHINE_IN_MAX := 30   # items a machine's hopper takes
 const MACHINE_OUT_MAX := 60  # items it holds before it stops
@@ -119,6 +121,8 @@ const PIECES := {
 	"crusher": {"name": "Rock crusher", "slot": "obj", "cost": {"kit_crusher": 1}, "dirs": 4, "fixed": true, "pickup": true},
 	"nail_press": {"name": "Nail press", "slot": "obj", "cost": {"kit_press": 1}, "dirs": 4, "fixed": true, "pickup": true},
 	"purifier": {"name": "Water purifier", "slot": "obj", "cost": {"kit_purifier": 1}, "dirs": 4, "fixed": true, "pickup": true},
+	# v2.10.7: only on an oil seep (oil.gd); "seep" makes evaluate() check that.
+	"pumpjack": {"name": "Oil pumpjack", "slot": "obj", "cost": {"kit_pumpjack": 1}, "dirs": 4, "fixed": true, "pickup": true, "seep": true, "steep_ok": true},
 	"sprinkler": {"name": "Sprinkler", "slot": "obj", "cost": {"scrap": 3, "nails": 2}, "dirs": 1, "fixed": true},
 	"dew_collector": {"name": "Dew collector", "slot": "obj", "cost": {"kit_dew": 1}, "dirs": 4, "fixed": true, "pickup": true},
 	"weather_station": {"name": "Weather station", "slot": "obj", "cost": {"kit_weather": 1}, "dirs": 4, "fixed": true, "pickup": true},
@@ -128,7 +132,7 @@ const PIECES := {
 	"glass_window": {"name": "Brick wall with glass window", "slot": "edge", "cost": {"brick": 9, "glass_pane": 1, "clay": 2}, "dirs": 2, "fixed": true, "hp": 1000.0, "repair": "brick"},
 	"spiked_pit": {"name": "Spiked pit", "slot": "obj", "cost": {"wood": 4, "nails": 6}, "dirs": 1, "fixed": true, "trap": true, "steep_ok": true, "pit": PIT_DEPTH},
 }
-const ORDER := ["foundation", "wall", "doorway", "window", "floor", "stairs", "ramp", "roof", "chest", "workbench", "spikes", "spike_strip", "barbed_wire", "landmine", "fire_pit", "generator", "electric_fence", "floodlight", "turret", "landing_pad", "sandbags", "ladder", "spiked_pit", "well", "half_wall", "low_wall", "slit_wall", "pillar", "trapdoor", "tri_foundation", "tri_roof", "metal_door", "switch", "log_stakes", "sawmill", "crusher", "nail_press", "sprinkler", "dew_collector", "weather_station", "furnace", "brick_wall", "glass_window", "purifier"]
+const ORDER := ["foundation", "wall", "doorway", "window", "floor", "stairs", "ramp", "roof", "chest", "workbench", "spikes", "spike_strip", "barbed_wire", "landmine", "fire_pit", "generator", "electric_fence", "floodlight", "turret", "landing_pad", "sandbags", "ladder", "spiked_pit", "well", "half_wall", "low_wall", "slit_wall", "pillar", "trapdoor", "tri_foundation", "tri_roof", "metal_door", "switch", "log_stakes", "sawmill", "crusher", "nail_press", "sprinkler", "dew_collector", "weather_station", "furnace", "brick_wall", "glass_window", "purifier", "pumpjack"]
 ## Pieces marked "blueprint" must be unlocked first (blueprints come by drone).
 const TURRET_RANGE := 22.0
 const TURRET_AMMO := 240     # 9mm rounds its ammo box holds
@@ -160,7 +164,7 @@ const PILLAR_T := 0.3
 const HATCH := 1.0    # trapdoor opening, on the north side of its square
 ## Objects that turn freely in TURN_STEP steps (Z / X in build mode), not just
 ## the four grid ways: slot "turn" holds the extra steps (0..5) past "dir".
-const FREE_TURN := ["chest", "workbench", "spikes", "spike_strip", "barbed_wire", "landmine", "fire_pit", "generator", "floodlight", "turret", "switch", "log_stakes", "sawmill", "crusher", "nail_press", "furnace", "purifier"]
+const FREE_TURN := ["chest", "workbench", "spikes", "spike_strip", "barbed_wire", "landmine", "fire_pit", "generator", "floodlight", "turret", "switch", "log_stakes", "sawmill", "crusher", "nail_press", "furnace", "purifier", "pumpjack"]
 const TURN_STEP := PI / 12.0
 ## Blueprints of ready-made buildings (see prefabs.gd) sit on interact layer 2.
 const SITE_LAYER := 2
@@ -171,6 +175,8 @@ var terrain  # Terrain
 var _by_type := {}
 ## Grown by base upgrades from the shop.
 var zone_radius := ZONE_RADIUS
+## v2.10.7: the oil seeps (oil.gd), for pumpjacks: has seep_at(Vector3) -> int and nearest(Vector3).
+var oil
 ## v1.18: claimed outposts' build zones, [Vector2 centre, radius] (set by oases.gd).
 var outposts: Array = []
 ## v2.8.1: the oases' ponds, [Vector2 centre, radius] (set by oases.gd): nothing is built in them.
@@ -215,6 +221,8 @@ func _ready() -> void:
 	_mats.cloth_dark = LowPoly.material(Color(0.6, 0.51, 0.36))
 	_mats.water = LowPoly.material(Color(0.18, 0.32, 0.38), 0.1)
 	_mats.cable = LowPoly.material(Color(0.12, 0.12, 0.13))
+	_mats.paint = LowPoly.material(Color(0.82, 0.58, 0.14), 0.6)  # v2.10.7: the pumpjack's yellow
+	_mats.oil = LowPoly.material(Color(0.05, 0.045, 0.04), 0.2)
 	_mats.live = StandardMaterial3D.new()  # electric fence wire with the power on
 	_mats.live.albedo_color = Color(0.6, 0.9, 1.0)
 	_mats.live.emission_enabled = true
@@ -492,6 +500,10 @@ func evaluate(type: String, slot: Dictionary) -> Dictionary:
 			return {"y": sy, "ok": false, "reason": "Too far from support (%d%%): build closer to walls" % maxi(int(s), 0), "support": s}
 		return {"y": sy, "ok": true, "reason": "", "support": s}
 	var g := _ground_level(type, slot)
+	if PIECES[type].get("seep", false):
+		var why := seep_reason(slot)
+		if why != "":
+			return {"y": g.y, "ok": false, "reason": why}
 	if g.steep and not PIECES[type].get("steep_ok", false):
 		return {"y": g.y, "ok": false, "reason": "Ground too steep"}
 	if PIECES[type].has("pit") and terrain and terrain.has_method("depth_at"):
@@ -499,6 +511,20 @@ func evaluate(type: String, slot: Dictionary) -> Dictionary:
 		if terrain.depth_at(c.x, c.z) < float(PIECES[type].pit) - 0.001:
 			return {"y": g.y, "ok": false, "reason": "Dig a pit at least %s m deep here first (%s)" % [str(PIECES[type].pit).trim_suffix(".0").replace("0.9", "1"), "pickaxe" if PIECES[type].pit > 2.7 else "shovel"]}
 	return {"y": g.y, "ok": true, "reason": ""}
+
+
+## v2.10.7: "" if a pumpjack in this slot stands on an oil seep, else why not
+## (with the way to the nearest one).
+func seep_reason(slot: Dictionary) -> String:
+	var c := slot_center(slot)
+	if oil != null and oil.seep_at(c) >= 0:
+		return ""
+	var why := "Build it on an oil seep (a black patch in the sand)"
+	if oil != null:
+		var n: Array = oil.nearest(c)
+		if n[0] >= 0:
+			why += ": the nearest is %d m %s" % [int(n[1]), oil.compass(c, oil.seeps[n[0]])]
+	return why
 
 
 ## True if a piece in this slot would stand in an oasis pond (its middle on the water).
@@ -699,6 +725,21 @@ static func piece_boxes(type: String) -> Array:
 			out.append([Vector3(0.06, 0.25, 0.06), Vector3(0.62, 0.62, 0.0), "metal"])  # tap
 			out.append([Vector3(0.3, 0.05, 0.3), Vector3(0.62, 0.33, 0.0), "rust"])     # tray
 			out.append([Vector3(0.06, 0.08, 0.02), Vector3(-0.25, 1.0, 0.41), "lamp"])
+		"pumpjack":
+			# A nodding donkey: skid, A-frame post, gearbox and motor at the back,
+			# the wellhead at the front (the beam and crank move: _add_rotor).
+			out.append([Vector3(0.9, 0.16, 2.6), Vector3(0, 0.08, 0), "concrete_dark"])  # skid
+			for x in [-0.28, 0.28]:
+				out.append([Vector3(0.1, 1.55, 0.1), Vector3(x, 0.9, 0.12), "paint"])   # post legs
+				out.append([Vector3(0.1, 1.5, 0.1), Vector3(x * 0.9, 0.85, 0.42), "paint", -0.35])
+			out.append([Vector3(0.7, 0.08, 0.14), Vector3(0, 1.62, 0.12), "paint"])     # bearing cross-bar
+			out.append([Vector3(0.5, 0.55, 0.55), Vector3(0, 0.44, 0.85), "metal"])     # gearbox
+			out.append([Vector3(0.38, 0.32, 0.42), Vector3(0, 0.32, 1.22), "rust"])     # motor
+			out.append([Vector3(0.06, 0.08, 0.02), Vector3(0.12, 0.4, 1.44), "lamp"])
+			out.append([Vector3(0.2, 0.42, 0.2), Vector3(0, 0.37, -1.1), "metal"])      # wellhead
+			out.append([Vector3(0.34, 0.08, 0.34), Vector3(0, 0.2, -1.1), "rust"])
+			out.append([Vector3(0.5, 0.07, 0.07), Vector3(0.2, 0.42, -1.1), "metal"])   # flow line
+			out.append([Vector3(0.07, 0.07, 0.6), Vector3(0.42, 0.42, -0.82), "metal"])
 		"spike_strip":
 			out.append([Vector3(1.8, 0.05, 0.5), Vector3(0, 0.03, 0), "wood_dark"])
 			for i in 8:
@@ -882,6 +923,8 @@ static func piece_colliders(type: String) -> Array:
 			return [[Vector3(0.9, 1.9, 0.9), Vector3(0, 0.95, 0), 0.0]]
 		"purifier":
 			return [[Vector3(1.4, 1.4, 0.9), Vector3(0, 0.7, 0), 0.0]]
+		"pumpjack":
+			return [[Vector3(0.9, 1.7, 2.6), Vector3(0, 0.85, 0), 0.0]]
 		"barbed_wire":
 			return [[Vector3(1.8, 0.95, 0.5), Vector3(0, 0.47, 0), 0.0]]
 		"landmine":
@@ -1123,6 +1166,10 @@ func _add_rotor(rec: Dictionary) -> void:
 			c.height = 0.05
 			c.radial_segments = 8
 			mi.mesh = c
+		"pumpjack":
+			mi.free()  # its parts are built there
+			_add_pump_beam(rec, rotor)
+			return
 		_:
 			rotor.position = Vector3(-0.5, 1.75, -0.1)
 			rotor.rotation.z = PI * 0.5
@@ -1136,6 +1183,52 @@ func _add_rotor(rec: Dictionary) -> void:
 	rotor.add_child(mi)
 	rec.node.add_child(rotor)
 	rec.rotor = rotor
+
+
+## v2.10.7: the pumpjack's moving parts. `rotor` is the walking beam's pivot on
+## top of the post (it nods round X), rec.crank the crank and counterweights on
+## the gearbox (they turn round X). power.gd moves both while it works.
+func _add_pump_beam(rec: Dictionary, rotor: Node3D) -> void:
+	rotor.position = Vector3(0, 1.72, 0.12)
+	var parts := [
+		[Vector3(0.16, 0.2, 2.3), Vector3(0, 0, -0.1), "paint"],       # walking beam
+		[Vector3(0.22, 0.62, 0.22), Vector3(0, -0.12, -1.3), "paint"],  # horse head
+		[Vector3(0.24, 0.14, 0.3), Vector3(0, 0.22, -1.22), "paint"],
+		[Vector3(0.03, 0.75, 0.03), Vector3(0, -0.82, -1.38), "metal"], # bridle and rod
+		[Vector3(0.5, 0.1, 0.14), Vector3(0, -0.02, 0.98), "metal"],    # equaliser
+		[Vector3(0.05, 0.75, 0.05), Vector3(0.22, -0.42, 0.98), "metal"],  # pitman arms
+		[Vector3(0.05, 0.75, 0.05), Vector3(-0.22, -0.42, 0.98), "metal"],
+	]
+	for p in parts:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = p[0]
+		mi.mesh = bm
+		mi.position = p[1]
+		mi.material_override = _mats[p[2]]
+		rotor.add_child(mi)
+	rec.node.add_child(rotor)
+	rec.rotor = rotor
+	var crank := Node3D.new()
+	crank.position = Vector3(0, 0.5, 0.85)
+	for x in [-0.33, 0.33]:
+		var arm := MeshInstance3D.new()
+		var am := BoxMesh.new()
+		am.size = Vector3(0.06, 0.7, 0.14)
+		arm.mesh = am
+		arm.position = Vector3(x, 0.1, 0)
+		arm.material_override = _mats.metal
+		crank.add_child(arm)
+		var w := MeshInstance3D.new()
+		var wm := BoxMesh.new()
+		wm.size = Vector3(0.1, 0.26, 0.4)
+		w.mesh = wm
+		w.position = Vector3(x, -0.18, 0)
+		w.material_override = _mats.rust
+		crank.add_child(w)
+	rec.node.add_child(crank)
+	rec.crank = crank
+	rec.pump_phase = 0.0
 
 
 ## "Sawmill (running): 3 logs in, 10 wood ready   [E] Load logs, take the wood"

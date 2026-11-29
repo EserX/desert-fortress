@@ -3704,6 +3704,7 @@ func _process(_delta: float) -> bool:
 			_test_crafting_chain()
 			_test_chest_feed()
 			_test_purifier()
+			_test_oil()
 			_test_spring_sprinklers()
 			_test_piped_purifier()
 			_test_water_map()
@@ -5603,9 +5604,9 @@ func _test_market() -> void:
 			check(false, "market good %s is a real item" % item)
 	var top := 0
 	for item in Market.GOODS:
-		if item != "saffron" and item != "dragon_fruit":
+		if item != "saffron" and item != "dragon_fruit" and item != "crude_oil":  # oil isn't a crop (v2.10.7)
 			top = maxi(top, Market.GOODS[item].base)
-	check(Market.GOODS.saffron.base > Market.GOODS.dragon_fruit.base and Market.GOODS.dragon_fruit.base > top, "exotic crops are worth the most")
+	check(Market.GOODS.saffron.base > Market.GOODS.dragon_fruit.base and Market.GOODS.dragon_fruit.base > top, "exotic crops are worth the most of the crops and goods")
 	check(Market.GOODS.rope.base * 1 > Market.GOODS.fibre.base * 3, "rope sells for more than the fibre it is made of")
 	# Daily prices: repeatable for a seed and day, different on other days.
 	var p3: int = m.price("saffron")
@@ -7117,6 +7118,111 @@ func _test_purifier() -> void:
 	inv.load_data({})
 	w.store = old_store
 	w.can = old_can
+	main.day_night.restore(day, 10.0)
+
+
+## v2.10.7: oil seeps and the pumpjack, the big money maker.
+func _test_oil() -> void:
+	var Oil = load("res://scripts/oil.gd")
+	var b = main.building
+	var inv = main.inventory
+	var sh = main.shop
+	var oil = main.oil
+	var oa = main.oases
+	b.load_data([])
+	inv.load_data({})
+	var day: int = main.day_night.day
+	main.day_night.restore(day, 10.0)
+	# Where the seeps lie.
+	check(oil != null and oil.seeps.size() == oa.list.size() + 1, "one oil seep at the base and one by each oasis (%d)" % (oil.seeps.size() if oil else 0))
+	var base: Vector3 = oil.seeps[0]
+	var bd := Vector2(base.x, base.z).length()
+	check(bd >= Oil.BASE_MIN - 1.5 and bd <= Oil.BASE_MAX + 1.5 and bd < b.zone_radius, "the base seep is in the base zone, %.1f m from the flag" % bd)
+	check(Vector2(base.x, base.z).distance_to(main.water.WELL_POS) >= Oil.WELL_CLEAR, "and away from the main well")
+	var in_zones := true
+	var off_ponds := true
+	for i in oa.list.size():
+		var sp: Vector3 = oil.seeps[i + 1]
+		if Vector2(sp.x, sp.z).distance_to(Vector2(oa.list[i].post_pos.x, oa.list[i].post_pos.z)) > oa.OUTPOST_R - 2.0:
+			in_zones = false
+		if Vector2(sp.x, sp.z).distance_to(Vector2(oa.list[i].pos.x, oa.list[i].pos.z)) < oa.POND_R + 3.0:
+			off_ponds = false
+	check(in_zones and off_ponds, "each oasis seep is inside its outpost zone and out of the pond")
+	var again: Array = Oil.find_seeps(main.world_seed, main.terrain, oa.list, [])
+	var other: Array = Oil.find_seeps(main.world_seed + 1, main.terrain, oa.list, [])
+	check(again.size() == oil.seeps.size() and Vector2(again[1].x, again[1].z).is_equal_approx(Vector2(oil.seeps[1].x, oil.seeps[1].z)), "the same seed gives the same seeps")
+	var same0: bool = Vector2(other[0].x, other[0].z).is_equal_approx(Vector2(base.x, base.z))
+	var same1: bool = other.size() > 1 and Vector2(other[1].x, other[1].z).is_equal_approx(Vector2(oil.seeps[1].x, oil.seeps[1].z))
+	check(not (same0 and same1), "another seed moves them")
+	check(oil.seep_at(base + Vector3(0.6, 0, -0.6)) == 0 and oil.seep_at(base + Vector3(2.5, 0, 0)) == -1, "a seep fills one building square")
+	var was_found: bool = oa.list[0].found
+	oa.list[0].found = false
+	check(oil.known(0, oa.list) and not oil.known(1, oa.list), "the base seep is on the map from the start, an oasis one isn't")
+	oa.list[0].found = true
+	check(oil.known(1, oa.list), "until you find that oasis")
+	oa.list[0].found = was_found
+	check(Oil.compass(Vector3.ZERO, Vector3(0, 0, -10)) == "north" and Oil.compass(Vector3.ZERO, Vector3(10, 0, 10)) == "south-east", "compass directions (north is -z)")
+	# Bought by drone, sold at the market.
+	var di := -1
+	for i in sh.DRONE.size():
+		if sh.DRONE[i].items.has("kit_pumpjack"):
+			di = i
+	check(di >= 0 and int(sh.DRONE[di].price) >= 500 and sh.order_unlocked(di), "the pumpjack is a big drone order ($%d), open from the start" % (int(sh.DRONE[di].price) if di >= 0 else 0))
+	check(main.market.GOODS.has("crude_oil") and main.market.GOODS.crude_oil.base >= 25, "the market buys crude oil, its best-paying everyday good")
+	check(main.test_items().has("kit_pumpjack") and b.PIECES.pumpjack.cost.has("kit_pumpjack"), "its crate builds it and is in the test box")
+	# Only on a seep.
+	var shift := -3 if base.x > 0.0 else 3  # towards the flag, so still in the zone
+	var off := {"kind": "obj", "cx": int(floor(base.x / b.CELL)) + shift, "cz": int(floor(base.z / b.CELL)), "dir": 0, "level": 0}
+	var oev: Dictionary = b.evaluate("pumpjack", off)
+	check(not oev.ok and str(oev.reason).contains("oil seep") and str(oev.reason).contains("nearest is 6 m " + ("east" if shift < 0 else "west")), "off a seep it can't be built, and says where the nearest is (%s)" % oev.reason)
+	var on := {"kind": "obj", "cx": int(floor(base.x / b.CELL)), "cz": int(floor(base.z / b.CELL)), "dir": 1, "level": 0}
+	var ev: Dictionary = b.evaluate("pumpjack", on)
+	check(ev.ok, "on the base seep it can (%s)" % ev.get("reason", ""))
+	var pk: String = b.place("pumpjack", on, ev.y)
+	var pj: Dictionary = b.pieces.get(pk, {})
+	check(pk != "" and pj.has("rotor") and pj.has("crank"), "a pumpjack with a walking beam and a crank")
+	# No power: the well fills but nothing comes up.
+	main.power.tick(0.25)
+	check(pj.input == b.MACHINE_IN_MAX and pj.output == 0, "with no power it pumps nothing")
+	check(main._prompt_for("machine:" + pk).contains("no power"), "its prompt says so: " + main._prompt_for("machine:" + pk).replace("\n", " / "))
+	check(main.power.machines_have_work(), "a pumpjack on a seep is work, so a generator starts for it by day")
+	# With power: a can every 40 s.
+	var gs := {"kind": "obj", "cx": on.cx + 2, "cz": on.cz, "dir": 0, "level": 0}
+	var gev: Dictionary = b.evaluate("generator", gs)
+	var gk: String = b.place("generator", gs, gev.y) if gev.ok else ""
+	check(gk != "", "a generator next to it (%s)" % gev.get("reason", ""))
+	if gk != "":
+		b.pieces[gk].fuel = 5.0
+		b.connect_cable(gk, pk)
+	for i in 4 * 81 + 1:
+		main.power.tick(0.25)
+	check(pj.output == 2 and pj.input == b.MACHINE_IN_MAX, "powered, it pumps a can of crude oil every 40 s (%d in 81 s), and the seep never runs dry" % pj.output)
+	var pr: String = main._prompt_for("machine:" + pk)
+	check(pr.contains("running") and pr.contains("2 cans of crude oil") and pr.contains("[E] Take the crude oil"), "its prompt: " + pr.replace("\n", " / "))
+	var bs: Array = load("res://scripts/base_status.gd").machine_state(b, main.water, pj, pk, {}, [])
+	check(str(bs[1]).contains("pumping from the seep"), "the base status page: " + str(bs[1]))
+	# The beam nods while it works and rests when it stops.
+	var r0: float = pj.rotor.rotation.x
+	main.power._process(0.4)
+	check(absf(pj.rotor.rotation.x - r0) > 0.01, "the walking beam nods while it works (%.2f to %.2f)" % [r0, pj.rotor.rotation.x])
+	pj.working = false
+	for i in 60:
+		main.power._nod(pj, 0.1)
+	check(absf(pj.rotor.rotation.x) < 0.01, "and comes to rest level when it stops (%.3f)" % pj.rotor.rotation.x)
+	var got: Array = main.use_machine(pk)
+	check(got[1] == 2 and inv.count_of("crude_oil") == 2 and pj.output == 0, "E takes the crude oil (%s)" % str(got))
+	var cash: int = sh.cash
+	var made: int = main.market.sell("crude_oil", 2, inv, sh)
+	check(made >= 30 and sh.cash == cash + made and inv.count_of("crude_oil") == 0, "two cans sell for $%d" % made)
+	# Saved and loaded with the pieces (nothing new to save: seeps come from the seed).
+	pj.output = 7
+	var saved: Dictionary = b.piece_data(pk)
+	b.remove(pk, false)
+	var rk: String = b.restore_piece(saved)
+	check(rk != "" and b.pieces[rk].type == "pumpjack" and b.pieces[rk].output == 7 and b.pieces[rk].has("rotor"), "a pumpjack and its oil are saved")
+	check(oil.draw(b, {}) == 0, "bad input is ignored")
+	b.load_data([])
+	inv.load_data({})
 	main.day_night.restore(day, 10.0)
 
 

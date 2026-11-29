@@ -81,6 +81,9 @@ var shots := [
 	{"name": "50_horde", "pos": Vector3(-1.4, 0, 8.9), "yaw": 1.5, "pitch": -0.35, "hour": 12.0, "horde": true},
 	{"name": "51_nav", "pos": Vector3(13, 22, 30), "yaw": 0.0, "pitch": -0.95, "hour": 15.0, "nav": true},
 	{"name": "52_trees", "pos": Vector3(0, 0, 0), "yaw": 0.0, "pitch": 0.05, "hour": 9.5, "trees": true},
+	{"name": "53b_oil_seep", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 9.0, "oil": "seep"},  # v2.10.7 (camera set by the sample)
+	{"name": "53c_pumpjack", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 15.5, "oil": "pump"},
+	{"name": "53d_pumpjack_dusk", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 18.6, "oil": "pump_far"},
 	{"name": "53_machines", "pos": Vector3(-8, 0, 12.5), "yaw": 0.1, "pitch": -0.3, "hour": 14.0, "machines": true},
 	{"name": "54_blast", "pos": Vector3(0, 0, 0), "yaw": 0.0, "pitch": -0.05, "hour": 16.0, "blast": true},
 	{"name": "55_greening", "pos": Vector3(15, 0, 13), "yaw": 0.62, "pitch": -0.3, "hour": 10.0, "greening": true},
@@ -298,6 +301,8 @@ func _process(_d: float) -> bool:
 			main.inventory.selected = 0
 		if s.get("machines", false):
 			_machines_sample(p if s.get("feed", false) else null)
+		if s.has("oil"):
+			_oil_sample(p, str(s.oil))
 		if s.get("purifier", false):
 			_purifier_sample(p, s.get("spring", false))
 		if s.get("sprinkler_spring", false):
@@ -1472,6 +1477,41 @@ func _raid_sample() -> void:
 
 ## With `feeder` (v2.7), a chest stands next to the sawmill and fills with its
 ## wood, and the player looks at the sawmill so its prompt shows.
+## v2.10.7: the base's oil seep, bare or with a pumpjack (cabled to a running
+## generator, a chest beside it) and the camera looking at it.
+func _oil_sample(p: Node3D, kind: String) -> void:
+	var b = main.building
+	b.load_data([])
+	main.mutants.clear()
+	var c: Vector3 = main.oil.seeps[0]
+	var off := Vector3(3.2, 0, 2.6)
+	if kind != "seep":
+		var cx := int(floor(c.x / b.CELL))
+		var cz := int(floor(c.z / b.CELL))
+		var put := func(t: String, x: int, z: int, d := 0) -> String:
+			var sl := {"kind": "obj", "cx": x, "cz": z, "dir": d, "level": 0}
+			var ev: Dictionary = b.evaluate(t, sl)
+			if not ev.ok:
+				print("oil sample: %s not placed: %s" % [t, ev.reason])
+			return b.place(t, sl, ev.y) if ev.ok else ""
+		var pk: String = put.call("pumpjack", cx, cz, 1)
+		var gk: String = put.call("generator", cx, cz - 2)
+		put.call("chest", cx + 1, cz - 1)
+		if gk != "" and pk != "":
+			b.pieces[gk].fuel = 5.0
+			b.connect_cable(gk, pk)
+			main.power.tick(0.25)
+			b.pieces[pk].output = 3
+		off = Vector3(4.2, 0, 3.4) if kind == "pump" else Vector3(-4.6, 0, -3.8)
+	var from := c + off
+	from.y = main.terrain.surface_height(from.x, from.z)
+	p.position = from
+	var aim := c + Vector3(0, 0.2 if kind == "seep" else 1.0, 0)
+	var d := aim - (from + Vector3(0, p.EYE_HEIGHT, 0))
+	p.rotation.y = atan2(-d.x, -d.z)
+	p.head.rotation.x = atan2(d.y, Vector2(d.x, d.z).length())
+
+
 func _machines_sample(feeder: Node3D = null) -> void:
 	var b = main.building
 	main.terrain.load_data({})

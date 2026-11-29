@@ -17,6 +17,7 @@ var building  # Building
 var player: Node3D  # gates don't close on you
 var day_night  # DayNight
 var waves  # Waves
+var oil  # Oil (v2.10.7): the seeps a pumpjack pumps from
 var water  # Water: the main well a water purifier draws from (v2.8)
 ## func() -> Array of claimed outposts' pond centres a purifier can draw from (v2.8.1; oases.claimed_springs).
 var springs := Callable()
@@ -35,7 +36,9 @@ func _process(delta: float) -> void:
 	_flicker += delta
 	for key in building.keys_of(building.MACHINES.keys()):
 		var mrec: Dictionary = building.pieces[key]
-		if mrec.get("working", false) and mrec.has("rotor"):
+		if mrec.type == "pumpjack":
+			_nod(mrec, delta)
+		elif mrec.get("working", false) and mrec.has("rotor"):
 			mrec.rotor.rotate_object_local(Vector3.UP, delta * 14.0)
 	# A few generators at most, every frame: only the running ones move.
 	for key in building.keys_of(["generator"]):
@@ -95,6 +98,8 @@ func tick(dt: float) -> void:
 					on = true
 					break
 		if building.MACHINES.has(rec.type):
+			if rec.type == "pumpjack" and oil != null:
+				oil.draw(building, rec)  # v2.10.7: from the seep under it
 			if rec.type == "purifier":
 				Purifier.draw(building, water, rec, springs.call() if springs.is_valid() else [], key)  # tops its tank up from the main well or a spring
 			building.set_powered(rec, on)
@@ -109,6 +114,24 @@ func tick(dt: float) -> void:
 		if not building.pieces.has(k):
 			_hums[k].queue_free()
 			_hums.erase(k)
+
+
+## v2.10.7: a working pumpjack nods its beam and turns its crank (one stroke
+## every 2.6 s); a stopped one slows to a rest in the middle of its stroke.
+func _nod(rec: Dictionary, delta: float) -> void:
+	if not rec.has("rotor") or not is_instance_valid(rec.rotor):
+		return
+	var ph: float = rec.get("pump_phase", 0.0)
+	if rec.get("working", false):
+		ph = fposmod(ph + delta * TAU / 2.6, TAU)
+	else:
+		# Coast to the nearest rest point (beam level: phase 0 or PI).
+		var rest := 0.0 if absf(angle_difference(ph, 0.0)) < PI * 0.5 else PI
+		ph = rotate_toward(ph, rest, delta * 1.5) if absf(angle_difference(ph, rest)) > 0.001 else rest
+	rec.pump_phase = ph
+	rec.rotor.rotation.x = sin(ph) * 0.26
+	if rec.has("crank") and is_instance_valid(rec.crank):
+		rec.crank.rotation.x = ph
 
 
 ## True if a machine has something to work on (generators start up for it by day).

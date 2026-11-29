@@ -23,6 +23,8 @@ const GOODS := {
 	"saffron": {"base": 80, "sat": 4, "swing": 0.5},
 	"olives": {"base": 3, "sat": 40, "swing": 0.3},
 	"prickly_pear": {"base": 5, "sat": 20, "swing": 0.35},
+	# v2.10.7: the big earner (a can every 40 s from each pumpjack).
+	"crude_oil": {"base": 30, "sat": 40, "swing": 0.35},
 }
 ## What the market sells: food at BUY_MARKUP times today's price.
 const FOR_SALE := ["millet", "melon", "dates", "dragon_fruit"]

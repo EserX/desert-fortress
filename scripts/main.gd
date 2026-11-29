@@ -46,6 +46,7 @@ const Animals = preload("res://scripts/animals.gd")
 const Raids = preload("res://scripts/raids.gd")
 const Livable = preload("res://scripts/livable.gd")
 const Oases = preload("res://scripts/oases.gd")
+const Oil = preload("res://scripts/oil.gd")
 const Weather = preload("res://scripts/weather.gd")
 const Goals = preload("res://scripts/goals.gd")
 const EndingUI = preload("res://scripts/ending_ui.gd")
@@ -123,6 +124,7 @@ var animals: Animals
 var raids: Raids
 var livable: Livable
 var oases: Oases
+var oil: Oil  # v2.10.7: oil seeps for pumpjacks (oil.gd)
 var weather: Weather
 var throwables: Throwables
 var camp: Camp  # v2.1: warmth round you, cooking, food going bad, heavy loads
@@ -990,7 +992,7 @@ func use_machine(key: String) -> Array:
 	if take > 0:
 		lines.append("+%d %s" % [take, Items.display_name(m.out)])
 	if lines.is_empty():
-		var bring := "Bring water in a watering can, or set it by the main well or an outpost's spring" if rec.type == "purifier" else "Bring %s to feed it" % Items.display_name(m.in).to_lower()
+		var bring := "Bring water in a watering can, or set it by the main well or an outpost's spring" if rec.type == "purifier" else ("No crude oil yet: it pumps a can every %d s with power" % int(m.secs) if rec.type == "pumpjack" else "Bring %s to feed it" % Items.display_name(m.in).to_lower())
 		hud.show_banner(bring if int(rec.output) == 0 else "No room in your bag")
 	else:
 		hud.show_pickup(lines)
@@ -1314,6 +1316,8 @@ func _prompt_for(id: String) -> String:
 		var mrec: Dictionary = building.pieces.get(mk, {})
 		if mrec.is_empty() or not Building.MACHINES.has(mrec.get("type", "")):
 			return ""  # a stale id: the body under the crosshair is a freed piece whose key is now another piece's
+		if mrec.type == "pumpjack":
+			return Oil.prompt(building, mrec)
 		if mrec.type == "purifier":
 			return Purifier.prompt(building, water, mrec, inventory.count_of("watering_can") > 0, oases.claimed_springs(), mk)
 		return building.machine_prompt(mk, inventory.count_of(Building.MACHINES[mrec.type].in))
@@ -1965,6 +1969,14 @@ func _setup_oases() -> void:
 		avoid.append(p.pos)
 	oases.setup(avoid)
 	oases.green_new_world()
+	oil = Oil.new()  # v2.10.7: after the oases (a seep by each)
+	oil.name = "Oil"
+	oil.terrain = terrain
+	oil.player = player
+	add_child(oil)
+	oil.setup(world_seed, oases.list, avoid)
+	building.oil = oil
+	power.oil = oil
 	oases.message.connect(hud.show_banner)
 	oases.pickup.connect(hud.show_pickup)
 	oases.spilled.connect(loot.spawn_drop)

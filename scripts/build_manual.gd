@@ -27,7 +27,7 @@ const CATEGORIES := [
 	[READY, "Ready-made buildings", []],
 	["traps", "Traps", ["spike_strip", "barbed_wire", "landmine", "spiked_pit", "log_stakes", "spikes", "electric_fence"]],
 	["defence", "Defence and light", ["turret", "floodlight", "fire_pit"]],
-	["power", "Power and machines", ["generator", "switch", "sawmill", "crusher", "nail_press", "furnace"]],
+	["power", "Power and machines", ["generator", "switch", "sawmill", "crusher", "nail_press", "furnace", "pumpjack"]],
 	["water", "Water and farming", ["well", "purifier", "sprinkler", "dew_collector", "weather_station"]],
 	["storage", "Storage and crafting", ["chest", "workbench", "landing_pad"]],
 ]
@@ -71,6 +71,7 @@ const DESC := {
 	"furnace": "Smelts scrap, clay and sand into plates, bricks and glass. Burns wood.",
 	"well": "Fresh water. Dig the shaft first, then build it over the hole.",
 	"purifier": "Turns well water into drinking bottles. Needs power. Comes by drone.",
+	"pumpjack": "Pumps crude oil from an oil seep to sell at the market. Needs power. Comes by drone.",
 	"sprinkler": "Sprays water round it from a pipe to the well.",
 	"dew_collector": "Waters the ground 8 m round it every morning, no pipes.",
 	"weather_station": "Most mornings rain falls 40 m round it.",

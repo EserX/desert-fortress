@@ -105,6 +105,7 @@ var shots := [
 	{"name": "95_problem_map", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "status_map": true, "zoom": 4.0, "low_gen": true},
 	{"name": "96_dusk_warning", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 18.6, "base_status": true, "dusk_warning": true},
 	{"name": "98_guide_me", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "guide_me": true},
+	{"name": "99_guide_marker", "pos": Vector3(-6, 0, 10), "yaw": 0.75, "pitch": 0.1, "hour": 11.0, "base_status": true, "guide_me": true},
 	{"name": "97_top_up", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "top_up": true},
 	{"name": "08_menu", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true},
 ]
@@ -358,7 +359,7 @@ func _process(_d: float) -> bool:
 		if s.get("hammer_ring", false):
 			_hammer_ring_sample(p)
 		if not s.get("dusk_warning", false) and not s.get("guide_me", false):
-			main.hud.stop_guide()  # v2.9.9: the siren's compass guide only in its own view
+			main.hud.stop_guide()  # v2.9.9: the siren's compass guide only in its own view (v2.9.11: and its floating !)
 		if s.get("base_status", false):
 			_base_status_sample()
 			if s.get("status_map", false):  # v2.9.3: the same base on the map, stuck ones marked

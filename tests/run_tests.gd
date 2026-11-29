@@ -3472,6 +3472,7 @@ func _process(_delta: float) -> bool:
 			_test_low_gen_marks()
 			_test_dusk_guide()
 			_test_guide_me()
+			_test_guide_marker()
 			_test_turret_top_up()
 			_test_generator_top_up()
 			_test_events()
@@ -3910,6 +3911,71 @@ func _test_guide_me() -> void:
 	check(not hud.guide.visible, "then it fades")
 	if ui.is_open():
 		ui.toggle()
+	hud.stop_guide()
+	b.load_data([])
+	main.day_night.restore(day, 10.0)
+	main.power.tick(0.25)
+
+
+## v2.9.11: a floating ! hangs over the piece the compass guide points to.
+func _test_guide_marker() -> void:
+	var BS = load("res://scripts/base_status.gd")
+	var GM = load("res://scripts/guide_marker.gd")
+	var b = main.building
+	var hud = main.hud
+	var ui = main.base_status_ui
+	b.load_data([])
+	main.mutants.clear()
+	hud.stop_guide()
+	var day: int = main.day_night.day
+	main.day_night.restore(day, 10.0)
+	check(hud.marker != null and not hud.marker.visible, "no guide: no marker")
+	check(BS.nearest([], Vector3.ZERO).is_empty(), "nearest of nothing is empty")
+	check(is_equal_approx(GM.scale_for(5.0), 1.0) and is_equal_approx(GM.scale_for(24.0), 2.0) and is_equal_approx(GM.scale_for(500.0), GM.MAX_SCALE), "size: 1 close up, grows with distance, capped")
+	var put := func(t: String, slot: Dictionary) -> String:
+		var ev: Dictionary = b.evaluate(t, slot)
+		return b.place(t, slot, ev.y) if ev.ok else ""
+	var sk: String = put.call("sawmill", {"kind": "obj", "cx": -9, "cz": 9, "dir": 0, "level": 0})
+	var gk: String = put.call("generator", {"kind": "obj", "cx": -7, "cz": 5, "dir": 0, "level": 0})
+	check(sk != "" and gk != "", "a sawmill and a generator are built")
+	if sk == "" or gk == "":
+		return
+	b.pieces[gk].fuel = 0.0
+	main.power.tick(0.25)
+	var gp: Vector3 = b.pieces[gk].node.global_position
+	var sp: Vector3 = b.pieces[sk].node.global_position
+	main.player.global_position = gp + Vector3(1.0, 0, 0)
+	if not ui.is_open():
+		ui.toggle()
+	check(ui.guide_me(), "K starts the guide")
+	hud._update_guide(0.6)
+	var m: Node3D = hud.marker
+	var flat := func(a: Vector3, c: Vector3) -> float: return Vector2(a.x - c.x, a.z - c.z).length()
+	check(m.visible and flat.call(m.global_position, gp) < 0.01 and m.global_position.y > gp.y + 2.5, "the ! hangs over the nearest (the generator): %s" % [m.global_position])
+	check(hud.guide.text.begins_with("Fix next: Fuel generator"), "and the line names the same piece: " + hud.guide.text)
+	main.player.global_position = sp + Vector3(0.5, 0, 30.0)
+	hud._update_guide(0.6)
+	check(flat.call(m.global_position, sp) < 0.01 and m.scale.x > 2.0, "walk away past the sawmill: it moves there and grows (%.2f)" % m.scale.x)
+	b.pieces[gk].fuel = 2.0
+	b.pieces[sk].input = 5
+	b.connect_cable(gk, sk)
+	b.pieces[gk].fuel = 5.0
+	main.power.tick(0.25)
+	hud._update_guide(0.6)
+	check(not hud.guide_is_on() and not m.visible, "all fixed: the ! goes with the green line")
+	if ui.is_open():
+		ui.toggle()
+	# The siren's guide shows it too, and nightfall takes it away.
+	hud.stop_guide()
+	b.load_data([])
+	var tk: String = put.call("turret", {"kind": "obj", "cx": -9, "cz": 9, "dir": 0, "level": 0})
+	main.power.tick(0.25)
+	check(tk != "" and hud.start_guide(func(): return BS.dusk_targets(BS.entries(b, main.water, main.oases))), "the siren's guide starts for an empty turret")
+	hud._update_guide(0.6)
+	check(m.visible and flat.call(m.global_position, b.pieces[tk].node.global_position) < 0.01 if tk != "" else false, "the ! hangs over the turret")
+	main.day_night.restore(day, 21.0)
+	hud._update_guide(0.6)
+	check(not hud.guide_is_on() and not m.visible, "nightfall ends the siren's guide and its !")
 	hud.stop_guide()
 	b.load_data([])
 	main.day_night.restore(day, 10.0)

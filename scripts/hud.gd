@@ -3,6 +3,7 @@ extends CanvasLayer
 
 const Items = preload("res://scripts/items.gd")
 const BaseStatus = preload("res://scripts/base_status.gd")
+const GuideMarker = preload("res://scripts/guide_marker.gd")
 const DIRS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 
 var player: Node
@@ -54,6 +55,7 @@ var _guide_targets: Array = []
 var _guide_refresh := 0.0
 var _guide_done_time := 0.0 # the green "all ready" line fades out
 var guide_manual := false   # v2.9.10: started with K on the J page (any time, not ended by nightfall)
+var marker: Node3D          # v2.9.11: the floating ! over the piece the guide points to (guide_marker.gd)
 var _help_time := 12.0
 
 
@@ -140,6 +142,10 @@ func _ready() -> void:
 	guide.position = Vector2(-400, 74)
 	guide.visible = false
 	root.add_child(guide)
+	# A Node3D under the HUD still draws in the game's 3D world (same viewport).
+	marker = GuideMarker.new()
+	marker.name = "GuideMarker"
+	add_child(marker)
 
 	stamina_bar = ProgressBar.new()
 	stamina_bar.show_percentage = false
@@ -350,6 +356,7 @@ func stop_guide() -> void:
 	_guide_targets = []
 	_guide_done_time = 0.0
 	guide.visible = false
+	marker.visible = false
 
 
 func _update_guide(delta: float) -> void:
@@ -374,8 +381,14 @@ func _update_guide(delta: float) -> void:
 			guide_manual = false
 			guide.add_theme_color_override("font_color", GUIDE_DONE_COLOR)
 			_guide_done_time = GUIDE_DONE_TIME
+			marker.visible = false
 			return
 	guide.text = BaseStatus.guide_line(_guide_targets, player.global_position, player.heading_degrees())
+	var best: Dictionary = BaseStatus.nearest(_guide_targets, player.global_position)
+	if best.is_empty():
+		marker.visible = false
+	else:
+		marker.point_at(best.pos, player.global_position)
 
 
 func show_banner(text: String) -> void:

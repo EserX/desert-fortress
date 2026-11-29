@@ -2,6 +2,21 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.11 (2026-11-29): A floating ! over the piece the guide points to
+No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.10 "next" list.
+- **Checked first:** all tests passed with no Godot errors before any change.
+- **New: an orange "!" floats over the piece the compass guide names.** Whenever the "Fix next" line shows (after the 18:30 siren, or K on the J page), a "!" hangs about 3 m above that piece, bobbing and turning slowly. It shows through walls and roofs so you can find it round a corner, and it grows with distance (normal size up to 12 m, up to 3x far away) so you can see it from across the base. It moves with the line: fix that piece and it jumps to the next nearest. When everything is fixed it goes with the green line; nightfall takes it away with the siren's guide.
+- **Decisions:**
+  - Its own small script, `scripts/guide_marker.gd` (two unshaded boxes, no assets); the HUD owns it and moves it each frame, so main.gd is untouched. A Node3D under the HUD's CanvasLayer still draws in the 3D world.
+  - Same target as the line: the nearest-target search moved into `base_status.nearest()`, used by both `guide_line()` and the marker, so they can't disagree.
+  - Drawn without depth test (through walls): a hidden piece is the case where you need it most.
+  - Not saved (the guide isn't). No save changes.
+- **Tests (1 new, 12 checks):** no guide, no marker; size at 5, 24 and 500 m; K: it hangs over the nearest (the generator) and the line names the same piece; walk away and it moves to the sawmill and grows; all fixed: it goes; the siren's guide puts it over an empty turret; nightfall takes it away. All tests passed with no Godot errors.
+- New screenshot view `99_guide_marker` (facing the guided nail press: the ! over it); `96_dusk_warning` shows it too. Checked with both renderer settings (the sandbox has no Vulkan, so both fall back to OpenGL here).
+
+**Try:** leave something stuck (an empty sawmill or turret), press J then K, and look for the orange ! over it, even behind a wall.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): outposts' pipes on a zoomed map round the outpost; a map layer marking spare sprinklers; an option in Settings to turn the floating ! off.
+
 ## v2.9.10 (2026-11-29): K on the status page guides you to the nearest problem, any time
 No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.9 "next" list.
 - **Checked first:** all tests passed with no Godot errors before any change.

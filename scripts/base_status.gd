@@ -255,13 +255,8 @@ static func _reason(text: String) -> String:
 static func guide_line(targets: Array, from: Vector3, heading: float) -> String:
 	if targets.is_empty():
 		return ""
-	var best: Dictionary = {}
-	var best_d := INF
-	for t in targets:
-		var d := Vector2(t.pos.x - from.x, t.pos.z - from.z).length()
-		if d < best_d:
-			best_d = d
-			best = t
+	var best: Dictionary = nearest(targets, from)
+	var best_d := Vector2(best.pos.x - from.x, best.pos.z - from.z).length()
 	var more := "  (+%d more)" % (targets.size() - 1) if targets.size() > 1 else ""
 	if best_d < 3.0:
 		return "Fix next: %s, right here%s" % [best.label, more]
@@ -269,6 +264,20 @@ static func guide_line(targets: Array, from: Vector3, heading: float) -> String:
 	var bearing := fposmod(rad_to_deg(atan2(to.x, -to.y)), 360.0)
 	var dir: String = SHORT_DIRS[int(round(bearing / 45.0)) % 8]
 	return "Fix next: %s, %d m %s, %s%s" % [best.label, int(round(best_d)), dir, side(bearing - heading), more]
+
+
+## v2.9.11: the target nearest to `from` on the ground ({} with none). The
+## guide line names it and the floating ! hangs over it. One pass over the
+## targets (a few hundred fence pieces at most), twice a second while a guide is on.
+static func nearest(targets: Array, from: Vector3) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d := INF
+	for t in targets:
+		var d := Vector2(t.pos.x - from.x, t.pos.z - from.z).length()
+		if d < best_d:
+			best_d = d
+			best = t
+	return best
 
 
 ## v2.9.9: "ahead", "on your right", "behind you" or "on your left" for a

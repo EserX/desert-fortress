@@ -2,7 +2,7 @@
 
 A 3D low-poly survival and fortress-defence game for Linux, made with Godot 4.5. Scavenge the desert by day, build and arm a fortress around the flag, and survive a bigger mutant wave every night. Each night pays cash you spend at the shop terminal on supplies, weapons, drone deliveries and base upgrades. Now also: turning the desert green from a main well at the centre, farming it and selling the harvest at the market, and hunting the animals the green land draws in (by night the water draws the mutants); claiming hidden oases as outposts, and green milestones that end with the rain coming back (then free play). A peaceful mode leaves out the mutants altogether.
 
-**Current version: v2.10.7.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
+**Current version: v2.10.8.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
 
 ## Play (Linux Mint)
 
@@ -124,7 +124,7 @@ Milestones stay reached even if the green fades later. You can't get to 10% with
 
 In Peaceful mode sandstorms still blow (and fill holes) but bring no mutants, and there are no raids or Behemoths.
 
-**Weapons.** Melee costs stamina. Guns are loud and bring mutants running. Hold **right click** to aim (the rifle has a scope), **R** reloads. Headshots do double damage.
+**Weapons.** Melee costs stamina. Guns are loud and bring mutants running. Hold **right click** to aim (the rifle has a scope, the assault rifle a red dot), **R** reloads. Headshots do double damage. Six guns: the **pistol** (12 rounds of 9mm), **pump shotgun** (6 shells) and **hunting rifle** (5 rounds of 7.62, scoped) from the workbench or the counter, and three that only come by drone: the **SMG** (30 rounds of 9mm, automatic), the **assault rifle** (30 rounds of 7.62, automatic) and the **double-barrel shotgun** (2 shells, the hardest blast up close; it breaks open to reload). Automatic guns keep firing while you hold **left click**; a long burst spreads wider, so fire short bursts or aim. Bottom right: a pip for each round in the magazine (amber when it runs low), SEMI or AUTO, and a bar while reloading. The four ticks round the aim point open up to show where your shots can land.
 
 **Throwing.** Hold a **stone**, a **molotov** or a **pipe bomb** and hold **left click** to draw back; let go to throw. The longer you hold (up to about a second), the further it flies. Everything flies in an arc and bounces off walls and the ground.
 - **Stone:** bruises and shoves a mutant (or an animal) it hits hard, then lies where it stopped; pick it up again with **E** (stones landing close together make one pile).
@@ -137,7 +137,7 @@ Dropped bags (**Q**) are tossed a step ahead, fall and roll, and blasts throw th
 
 **Cash and the shop.** Every night pays for kills, for surviving, and for how much of the base still stands (more if you kill the whole wave). The **shop terminal** next to the flag has four pages:
 - **Counter:** materials, food, weapons, ammo and trap parts, straight into your pockets.
-- **Drone orders:** big loads and **blueprints** (auto-turret, electric fence, sandbag wall), flown to a **drone landing pad** you build.
+- **Drone orders:** sorted under tabs (**Supplies, Weapons, Machines, Blueprints, Farming**) and flown to a **drone landing pad** you build: big loads, **guns with their first ammo** (SMG, assault rifle, double-barrel, pump shotgun, hunting rifle), bulk shells and 7.62, pipe bombs, machines, seeds and **blueprints** (auto-turret, electric fence, sandbag wall).
 - **Base upgrades:** a bigger build zone, bigger chests, workbench tiers (shotgun at tier 2, rifle and medkits at tier 3), and a radio that tells you at dusk which mutants are coming.
 - **Market:** sell crops, flowers, fruit, cotton, fibre, rope, cloth and logs from your pockets (Sell 1 or Sell all), and buy fresh food. Prices change every morning (the page says what is wanted today; green is a good price, red a poor one) and drop with each one you sell, so spread big harvests over a few days: a glut halves overnight. Saffron is worth the most, then dragon fruit; rope is worth more than the fibre it's made from. Crude oil from a pumpjack pays well and keeps its price longer than crops.
 

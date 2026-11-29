@@ -3705,6 +3705,7 @@ func _process(_delta: float) -> bool:
 			_test_chest_feed()
 			_test_purifier()
 			_test_oil()
+			_test_drone_weapons()
 			_test_spring_sprinklers()
 			_test_piped_purifier()
 			_test_water_map()
@@ -7122,6 +7123,203 @@ func _test_purifier() -> void:
 
 
 ## v2.10.7: oil seeps and the pumpjack, the big money maker.
+## v2.10.8: weapons by drone (tabs on the drone page), three new guns,
+## automatic fire, burst bloom, the gun's action, spent cases and the ammo HUD.
+func _test_drone_weapons() -> void:
+	var g = main.guns
+	var sh = main.shop
+	var ui = main.shop_ui
+	var inv = main.inventory
+	var b = main.building
+	var player = main.player
+	var d = main.dummy
+	var Items = main.Items
+	var G: Dictionary = g.GUNS
+	b.load_data([])
+	inv.load_data({})
+	main.mutants.clear()
+	# Every gun is an item; every drone order sits under a tab and sells real items.
+	var ok := true
+	for id in G:
+		ok = ok and Items.ITEMS.has(id) and Items.ITEMS.has(G[id].ammo)
+	check(ok and G.size() == 6, "all %d guns and their ammo are items" % G.size())
+	var bad := []
+	for e in sh.DRONE:
+		if not e.get("cat", "") in sh.DRONE_CATS:
+			bad.append(e.name)
+		for it in e.items:
+			if not Items.ITEMS.has(it):
+				bad.append(it)
+	check(bad.is_empty(), "every drone order is under a tab and sells real items %s" % str(bad))
+	var by_gun := {}
+	for i in sh.DRONE.size():
+		for it in sh.DRONE[i].items:
+			if G.has(it) and sh.DRONE[i].cat == "Weapons":
+				by_gun[it] = i
+	check(by_gun.has("smg") and by_gun.has("assault_rifle") and by_gun.has("double_barrel") and by_gun.has("shotgun") and by_gun.has("rifle"), "the drone flies in guns: %s" % str(by_gun.keys()))
+	var smg_i: int = by_gun.get("smg", 0)
+	check(sh.DRONE[smg_i].items.get("ammo_9mm", 0) > 0 and sh.DRONE[by_gun.get("assault_rifle", 0)].items.get("ammo_762", 0) > 0, "each gun comes with ammo")
+	# The drone page's tabs.
+	var slot := {"kind": "obj", "cx": 6, "cz": 6, "dir": 0, "level": 0}
+	b.place("landing_pad", slot, b.evaluate("landing_pad", slot).y)
+	sh.cash = 2000
+	ui.open()
+	ui.show_page(1)
+	ui.show_drone_cat("Weapons")
+	var shown := []
+	for i in ui.drone_buttons.size():
+		if ui.drone_buttons[i].visible:
+			shown.append(i)
+	check(shown.size() >= 8 and shown.all(func(i): return sh.DRONE[i].cat == "Weapons") and shown.has(smg_i), "the Weapons tab shows only weapon orders (%d)" % shown.size())
+	check(ui._drone_tabs[sh.DRONE_CATS.find("Weapons")].button_pressed and ui._drone_tabs[1].text.begins_with("Weapons ("), "its tab is lit and counts them: " + ui._drone_tabs[1].text)
+	var most := 0
+	for c in sh.DRONE_CATS:
+		most = maxi(most, sh.DRONE.filter(func(e): return e.cat == c).size())
+	check(most <= 12, "no tab has more than 12 orders, so it fits a 720 px window (%d)" % most)
+	ui.show_drone_cat("Nonsense")
+	check(ui.drone_cat == "Supplies", "an unknown tab falls back to Supplies")
+	ui.show_drone_cat("Weapons")
+	ui.order(smg_i)
+	var queued := false
+	for o in main.drone.orders:
+		queued = queued or o.has("smg")
+	check(queued and sh.cash == 2000 - int(sh.DRONE[smg_i].price), "ordering the SMG sends it on the drone ($%d)" % int(sh.DRONE[smg_i].price))
+	ui.close()
+	ui.show_drone_cat("Supplies")
+	main.drone.orders.clear()
+	b.load_data([])
+	# Automatic fire: the SMG keeps firing while the trigger is held.
+	player.position = Vector3(-3, main.terrain.surface_height(-3, 14), 14)
+	player.rotation.y = 0.0
+	player.head.rotation.x = -0.03
+	inv.add_all({"smg": 1, "ammo_9mm": 60})
+	g.set_item("smg")
+	g._process(g.RAISE_TIME + 0.01)
+	g.mag["smg"] = 30
+	g._cooldown = 0.0
+	g.trigger = true
+	for i in 30:
+		g._process(1.0 / 60.0)
+	var fired: int = 30 - g.loaded("smg")
+	check(fired >= 5 and fired <= 7, "holding the trigger fires the SMG on its own (%d shots in 0.5 s)" % fired)
+	check(g.bloom > 0.5 and g.current_spread() > G.smg.spread_hip + 0.5, "a burst opens up the spread (%.1f°)" % g.current_spread())
+	g.trigger = false
+	var left: int = g.loaded("smg")
+	for i in 60:
+		g._process(1.0 / 60.0)
+	check(g.loaded("smg") == left, "letting go stops it")
+	check(is_zero_approx(g.bloom), "and the spread settles again")
+	# The mouse: pressing pulls the trigger, letting go releases it.
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	g.trigger = true
+	main._gun_input(up)
+	check(not g.trigger, "releasing left click lets go of the trigger")
+	# Empty: one click, then it lets go (no rattle of clicks).
+	g.mag["smg"] = 0
+	inv.load_data({})
+	inv.add("smg", 1)
+	g._cooldown = 0.0
+	g.trigger = true
+	g._process(1.0 / 60.0)
+	check(not g.trigger and g.loaded("smg") == 0, "an empty automatic clicks once and lets go")
+	# A semi-automatic doesn't fire on its own.
+	inv.add_all({"pistol": 1})
+	g.set_item("pistol")
+	g._process(g.RAISE_TIME + 0.01)
+	g.mag["pistol"] = 12
+	g.trigger = true
+	for i in 60:
+		g._process(1.0 / 60.0)
+	check(g.loaded("pistol") == 12, "holding the trigger on the pistol fires nothing more")
+	g.trigger = false
+	# The slide works back and comes home.
+	var slide: Node3D = g._action.pistol[0]
+	var rest: Vector3 = g._action.pistol[1]
+	g._cooldown = 0.0
+	g.try_fire()
+	g._process(0.03)
+	check(g.action_amount() > 0.5 and slide.position.z > rest.z + 0.01, "a shot kicks the pistol's slide back (%.2f)" % g.action_amount())
+	for i in 6:
+		g._process(0.05)
+	check(slide.position.is_equal_approx(rest) and g.action_amount() == 0.0, "and it runs home")
+	var q: int = root.get_node("Settings").quality
+	if q > 0:
+		g._cooldown = 0.0
+		g.try_fire()
+		check(g.cases_flying() >= 1, "a spent case flies out")
+		for i in 12:
+			g._process(0.1)
+		check(g.cases_flying() == 0, "and is gone a moment later")
+	# The double-barrel: two shells, a hard blast, breaks open to reload.
+	check(G.double_barrel.pellets * G.double_barrel.damage > G.shotgun.pellets * G.shotgun.damage, "the double-barrel hits harder per blast than the pump shotgun")
+	inv.add_all({"double_barrel": 1, "shells": 10})
+	g.set_item("double_barrel")
+	g._process(g.RAISE_TIME + 0.01)
+	g.mag["double_barrel"] = 2
+	var aim: Vector3 = d.global_position + Vector3(0, 1.3, 0) - (Vector3(-3, main.terrain.surface_height(-3, 8), 8) + Vector3(0, player.EYE_HEIGHT, 0))
+	player.position = Vector3(-3, main.terrain.surface_height(-3, 8), 8)
+	player.head.rotation.x = atan2(aim.y, Vector2(aim.x, aim.z).length())
+	player.rotation.y = 0.0
+	var before: float = d.total_damage
+	g._cooldown = 0.0
+	g.try_fire()
+	check(d.total_damage - before > 80.0, "a double-barrel blast at 4 m tears into the dummy (%.0f)" % (d.total_damage - before))
+	g._cooldown = 0.0
+	g.try_fire()
+	g._cooldown = 0.0
+	var r: Dictionary = g.try_fire()
+	check(not r.fired and g.reload_t >= 0.0, "after two shots it clicks and breaks open to reload")
+	g._process(G.double_barrel.reload * 0.5)
+	check(g._barrels.rotation.x < -0.4, "the barrels tip down while reloading (%.2f)" % g._barrels.rotation.x)
+	g._process(G.double_barrel.reload * 0.6)
+	check(g.loaded("double_barrel") == 2 and is_zero_approx(g._barrels.rotation.x), "two shells in and it snaps shut")
+	# The assault rifle on the dummy, aimed (from 4 m: pieces cleared this frame still stand further back).
+	inv.add_all({"assault_rifle": 1, "ammo_762": 30})
+	g.set_item("assault_rifle")
+	g._process(g.RAISE_TIME + 0.01)
+	g.mag["assault_rifle"] = 30
+	player.position = Vector3(-3, main.terrain.surface_height(-3, 8), 8)
+	aim = d.global_position + Vector3(0, 1.3, 0) - (player.position + Vector3(0, player.EYE_HEIGHT, 0))
+	player.rotation.y = 0.0
+	player.head.rotation.x = atan2(aim.y, Vector2(aim.x, aim.z).length())
+	g.set_ads(true)
+	for i in 5:
+		g._process(0.1)
+	before = d.total_damage
+	g._cooldown = 0.0
+	r = g.try_fire()
+	check(r.kind == "target" and is_equal_approx(d.total_damage - before, G.assault_rifle.damage), "an aimed assault rifle round hits the dummy for %.0f" % (d.total_damage - before))
+	# The HUD: pips, the fire mode and a crosshair that opens with the spread.
+	main.hud._update_ammo()
+	var tight: float = main.hud.spread_pixels()
+	check(main.hud.ammo_pips.visible and main.hud.gun_cross.visible and not main.hud._cross.visible, "with a gun the HUD shows ammo pips and the spread crosshair")
+	check(main.hud.ammo_label.text.begins_with("Assault rifle  29 / 30"), "and the count: " + main.hud.ammo_label.text.replace("\n", " | "))
+	g.set_ads(false)
+	for i in 5:
+		g._process(0.1)
+	g.set_item("double_barrel")
+	g._process(g.RAISE_TIME + 0.01)
+	main.hud._update_ammo()
+	check(main.hud.spread_pixels() > tight * 4.0, "the crosshair is wide for the double-barrel at the hip, tight for the aimed rifle (%.0f vs %.0f px)" % [main.hud.spread_pixels(), tight])
+	# Saved rounds in the new guns.
+	g.mag["smg"] = 17
+	var data: Dictionary = JSON.parse_string(JSON.stringify(g.save_data()))
+	g.mag = {}
+	g.load_data(data)
+	check(g.loaded("smg") == 17 and g.loaded("double_barrel") == 2, "rounds in the new guns are saved")
+	g.load_data({"mag": {"smg": 999, "assault_rifle": "x"}})
+	check(g.loaded("smg") == 30 and g.loaded("assault_rifle") == 0, "a hand-edited save can't overfill a magazine")
+	g.set_item("")
+	main.hud._update_ammo()
+	check(not main.hud.ammo_pips.visible and main.hud._cross.visible, "putting the gun away brings the plain crosshair back")
+	inv.load_data({})
+	sh.cash = sh.START_CASH
+	main.senses._flash_t = 0.0  # the muzzle flashes no longer light you up for the tests after
+	main.senses.local_light = 0.0
+
+
 func _test_oil() -> void:
 	var Oil = load("res://scripts/oil.gd")
 	var b = main.building

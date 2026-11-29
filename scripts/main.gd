@@ -694,6 +694,7 @@ func _process(delta: float) -> void:
 		guns.set_item(hand)
 		if inventory_ui.is_open() or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			guns.set_ads(false)
+			guns.trigger = false
 		_check_station_reach()
 	if _orbit_camera:
 		_orbit_angle += delta * 0.04
@@ -1267,14 +1268,19 @@ func _hammer_input(event: InputEvent) -> bool:
 	return true
 
 
-## Left click fires, right click (held) aims, R reloads. Returns true if used.
+## Left click fires (held: automatic guns keep firing), right click (held)
+## aims, R reloads. Returns true if used.
 func _gun_input(event: InputEvent) -> bool:
 	if event.is_action_pressed("rotate"):
 		guns.start_reload()
 		return true
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		guns.trigger = false
+		return false
 	if not event is InputEventMouseButton or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return false
 	if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		guns.trigger = true
 		guns.try_fire()
 		return true
 	if event.button_index == MOUSE_BUTTON_RIGHT:

@@ -92,6 +92,10 @@ const ITEMS := {
 	# v2.10.7 oil (oil.gd): the pumpjack's crate and what it pumps (sold at the market).
 	"kit_pumpjack": {"name": "Oil pumpjack (crate)", "weight": 20.0, "stack": 1},
 	"crude_oil": {"name": "Crude oil", "weight": 4.0, "stack": 10},
+	# v2.10.8 guns by drone (guns.gd).
+	"smg": {"name": "SMG", "weight": 2.6, "stack": 1},
+	"assault_rifle": {"name": "Assault rifle", "weight": 3.6, "stack": 1},
+	"double_barrel": {"name": "Double-barrel shotgun", "weight": 3.0, "stack": 1},
 }
 
 ## What each kind of container can hold: item -> [min, max]. A negative min

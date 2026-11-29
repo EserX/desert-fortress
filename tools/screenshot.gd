@@ -3,7 +3,7 @@ extends SceneTree
 ## Needs a display (use xvfb-run on servers):
 ##   xvfb-run -a -s "-screen 0 1600x900x24" godot --path . -s tools/screenshot.gd \
 ##       --rendering-method gl_compatibility --resolution 1280x720
-## Optional: add "-- only=05_wreck" to render a single shot, or "-- from=45_well"
+## Optional: add "-- only=05_wreck" to render a single shot (or "only=a,b" for several), or "-- from=45_well"
 ## to render that shot and all after it.
 ## A watchdog thread (v2.10.2) notices when the main loop stops moving for
 ## stall_seconds (an endless loop): it prints which shot it was on and makes
@@ -49,6 +49,9 @@ var shots := [
 	{"name": "24_pistol", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 10.5, "gun": "pistol", "aim": false},
 	{"name": "25_pistol_ads", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 18.8, "gun": "pistol", "aim": true},
 	{"name": "26_shotgun", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 9.0, "gun": "shotgun", "aim": false},
+	{"name": "26b_smg_burst", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 16.5, "gun": "smg", "aim": false, "burst": true},
+	{"name": "26c_assault_rifle_ads", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 10.0, "gun": "assault_rifle", "aim": true},
+	{"name": "26d_double_barrel_reload", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 17.7, "gun": "double_barrel", "aim": false, "reload_at": 0.45},
 	{"name": "27_rifle_scope", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.0, "hour": 9.0, "gun": "rifle", "aim": true},
 	{"name": "28_traps", "pos": Vector3(5, 0, -0.5), "yaw": 0.55, "pitch": -0.3, "hour": 16.5, "traps": true},
 	{"name": "29_power", "pos": Vector3(6, 0, 10), "yaw": 0.35, "pitch": -0.12, "hour": 22.0, "power": true},
@@ -57,6 +60,7 @@ var shots := [
 	{"name": "32_shop", "pos": Vector3(-0.6, 0, 4.2), "yaw": 0.5, "pitch": -0.2, "hour": 10.0, "shop": true},
 	{"name": "33_drone", "pos": Vector3(4.5, 0, 12.5), "yaw": 0.17, "pitch": 0.28, "hour": 15.0, "drone": true},
 	{"name": "34_drone_shop", "pos": Vector3(4, 0, 9), "yaw": 0.6, "pitch": 0.0, "hour": 15.0, "drone_shop": true},
+	{"name": "34b_drone_weapons", "pos": Vector3(4, 0, 9), "yaw": 0.6, "pitch": 0.0, "hour": 15.0, "drone_shop": true, "drone_cat": "Weapons"},
 	{"name": "35_upgrades", "pos": Vector3(-0.6, 0, 4.2), "yaw": 0.5, "pitch": -0.2, "hour": 10.0, "upgrades": true},
 	{"name": "36_chest", "pos": Vector3(-0.6, 0, 4.2), "yaw": 0.5, "pitch": -0.2, "hour": 10.0, "bigchest": true},
 	{"name": "36b_chest_backpack", "pos": Vector3(-0.6, 0, 4.2), "yaw": 0.5, "pitch": -0.2, "hour": 10.0, "bigchest": true, "backpack": 2},
@@ -103,7 +107,7 @@ var shots := [
 	{"name": "69_weather_station", "pos": Vector3(19, 0, 9), "yaw": PI, "pitch": 0.12, "hour": 11.5, "goals": "station"},
 	{"name": "70_rain", "pos": Vector3(20, 0, 38), "yaw": 0.1, "pitch": -0.15, "hour": 8.0, "goals": "rain"},
 	{"name": "71_goals_map", "pos": Vector3(20, 0, 40), "yaw": 0.9, "pitch": 0.0, "hour": 10.0, "map": true, "goals": "map"},
-	{"name": "72_goals_drone", "pos": Vector3(4, 0, 9), "yaw": 0.6, "pitch": 0.0, "hour": 15.0, "drone_shop": true, "goals": "drone"},
+	{"name": "72_goals_drone", "pos": Vector3(4, 0, 9), "yaw": 0.6, "pitch": 0.0, "hour": 15.0, "drone_shop": true, "goals": "drone", "drone_cat": "Machines"},
 	{"name": "73_ending", "pos": Vector3(20, 0, 38), "yaw": 0.1, "pitch": -0.15, "hour": 8.0, "goals": "ending"},
 	{"name": "74_molotov", "pos": Vector3(-30, 0, -40), "yaw": PI, "pitch": -0.12, "hour": 19.4, "throw": "molotov"},
 	{"name": "75_pipe_bomb", "pos": Vector3(-30, 0, -40), "yaw": PI, "pitch": 0.05, "hour": 16.0, "throw": "pipe_bomb"},
@@ -147,8 +151,8 @@ var shots := [
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("only="):
-			var want := arg.substr(5)
-			shots = shots.filter(func(s): return s.name == want)
+			var want := arg.substr(5).split(",")  # one name, or several with commas
+			shots = shots.filter(func(s): return s.name in want)
 		elif arg.begins_with("stall="):
 			stall_seconds = maxf(2.0, float(arg.substr(6)))
 		elif arg == "hang_test":
@@ -381,9 +385,10 @@ func _process(_d: float) -> bool:
 		if s.get("walker", false):
 			_walker_sample(p)
 		if s.has("gun"):
-			_gun_sample(p, s.gun, s.aim)
+			_gun_sample(p, s.gun, s.aim, s.get("burst", false), s.get("reload_at", -1.0))
 		elif main.guns.item != "":
 			main.guns.set_item("")
+			_hide_cases()
 		if s.get("terminal", false) or s.get("shop", false):
 			main.building.load_data([])
 			main.mutants.clear()
@@ -426,6 +431,7 @@ func _process(_d: float) -> bool:
 			main.shop_ui.show_page(3)
 		elif s.get("drone_shop", false):
 			main.shop_ui.open()
+			main.shop_ui.show_drone_cat(s.get("drone_cat", "Supplies"))
 			main.shop_ui.show_page(true)
 		elif main.shop_ui.is_open():
 			main.shop_ui.close()
@@ -893,7 +899,15 @@ func _types_sample(p: Node3D) -> void:
 
 
 ## The pistol at the hip, or aimed with the muzzle flashing at a walker (v0.17).
-func _gun_sample(p: Node3D, gun: String, aimed: bool) -> void:
+## Spent cases held in the air for 26b go away.
+func _hide_cases() -> void:
+	main.guns.set_process(true)  # 26d holds the gun still mid-reload
+	for c in main.guns._cases:
+		c[0].visible = false
+
+
+func _gun_sample(p: Node3D, gun: String, aimed: bool, burst := false, reload_at := -1.0) -> void:
+	_hide_cases()
 	var ms = main.mutants
 	ms.clear()
 	var w = ms.spawn("walker", p.position - p.global_transform.basis.z * (25.0 if gun == "rifle" else 9.0))
@@ -913,6 +927,34 @@ func _gun_sample(p: Node3D, gun: String, aimed: bool) -> void:
 		main.guns._flash.visible = true
 		main.guns._flash_t = 30.0
 		main.guns._kick = 0.4
+	if burst:  # mid-burst: a few rounds gone, cases in the air, the crosshair opened up
+		var g = main.guns
+		g.mag = {gun: 30}
+		for i in 5:
+			g._cooldown = 0.0
+			g.raise_t = 0.0
+			g.try_fire()
+			g._fly_cases(0.025)
+		g.player.head.rotation.x = -0.03
+		g.player.rotation.y = p.rotation.y
+		g._flash.visible = true
+		g._flash_t = 30.0
+		g._kick = 0.6
+		g._action_t = 0.02
+		for c in g._cases:
+			c[1] = Vector3.ZERO  # hold them in the air for the picture
+			c[2] = Vector3.ZERO
+			c[3] = -30.0
+		g._process(0.0)
+		g.set_process(false)  # gravity would pull the cases down before the picture
+	if reload_at >= 0.0:
+		main.guns.mag = {gun: 0}
+		main.guns.start_reload()
+		main.guns.reload_t = reload_at * float(main.guns.GUNS[gun].reload)
+		main.guns._process(0.0)
+		main.guns.set_process(false)  # held there for the picture
+		for c in main.guns._cases:
+			c[0].visible = false  # the dropped shells sit right in front of the eye in a still
 
 
 ## A line of traps north of the flag, a walker caught in the wire and a mine going off (v0.19).

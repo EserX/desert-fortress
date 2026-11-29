@@ -2,6 +2,31 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.10.8 (2026-11-29): Guns by drone, three new guns, and guns that feel alive
+Player feedback: "include weapon deliveries purchasable from drone. and more weapon selection please." (Also the run's standing brief: UI/UX, visuals and animation polish.)
+- **New: weapon deliveries.** The drone page now has tabs: **Supplies, Weapons, Machines, Blueprints, Farming** (with how many orders each has), so the list fits on one screen and the guns are easy to find. The Weapons tab: SMG + 90 9mm ($340), assault rifle + 60 7.62 ($650), double-barrel shotgun + 24 shells ($240), pump shotgun + 24 shells ($300), hunting rifle + 20 7.62 ($420), 60 shells ($100), 80 7.62 rounds ($190), 4 pipe bombs ($90), and the 120 9mm rounds that were already there.
+- **Three new guns (drone only):**
+  - **SMG:** 30 rounds of 9mm, **automatic** (hold left click), light and fast, weak per round. Folding wire stock.
+  - **Assault rifle:** 30 rounds of 7.62, **automatic**, hits hard and far, with a **red-dot sight** you look through when aiming.
+  - **Double-barrel shotgun:** 2 shells, 12 pellets each: the hardest blast in the game up close. It **breaks open** to reload (the barrels drop on the hinge, the spent shells fall out, it snaps shut).
+- **Guns feel alive (all six):**
+  - The **pistol's slide** kicks back, the **shotgun's pump** racks (the left hand rides it), the **rifle's bolt** works, the SMG and assault rifle's cocking handles snap.
+  - **Spent cases fly out** to the right, spinning (brass for bullets, red hulls for shotgun shells; off on Low quality).
+  - **Burst spread:** each round of an automatic widens the spread a little, and it settles again when you let go (aiming holds it tighter). Short bursts are accurate, holding it down sprays.
+- **New ammo HUD (bottom right):** a pip for every round in the magazine (shells are red, spent pips go dark and flash as they empty), **SEMI / AUTO**, and a bar that fills while reloading. The count turns amber when a quarter or less is left. The gun name line is wider so "Double-barrel shotgun 2 / 22" fits.
+- **New crosshair with a gun:** four ticks round a dot that open up to where your shots can actually land (wide for a shotgun at the hip, tight when aiming the rifle, growing during a burst). Melee and tools keep the plain +.
+- **Decisions:**
+  - New guns are drone only (no workbench recipe, not in loot), as asked, so the drone is the way to the big guns. Each comes with a first load of ammo so it's usable on arrival. They use the existing 9mm, shells and 7.62, so no new ammo items; turrets still take 9mm.
+  - Automatic fire: left click pulls a `trigger` that guns.gd holds until you let go (or open a menu, switch weapons, start a reload or run dry: an empty automatic clicks once instead of rattling).
+  - Spent cases are a small pool of 14 boxes moved by hand (no physics bodies), reused oldest first, gone after 0.9 s. Only a look, so plain randomness, per CLAUDE.md.
+  - Each gun's muzzle, left-hand spot, case and action travel are now in its `GUNS` entry instead of separate tables in `set_item`.
+  - No save change: the magazines are saved by gun name as before (and clamped to the gun's size), new items are just new names. main.gd grew 6 lines (the trigger).
+- **Fix on the way:** a test's muzzle flashes kept "lighting up" the player for the senses tests that came after (the flash timer only counts down in real frames); the test now clears it. And the screenshot tool's `only=` takes several names (`only=24_pistol,26b_smg_burst`).
+- **Tests (1 new group, 32 checks):** every gun and its ammo is an item, every drone order is under a tab and sells real items; the drone sells the guns with ammo; the Weapons tab shows only weapons and is lit with its count; no tab has more than 12 orders (fits 720p); an unknown tab falls back; ordering the SMG puts it on the drone; holding the trigger fires the SMG on its own (5-7 shots in 0.5 s), opens the spread, letting go stops it and the spread settles; releasing the mouse button lets go; an empty automatic clicks once; the pistol doesn't fire on its own; the slide kicks back and runs home; a case flies out and goes; the double-barrel hits harder than the pump, tears into the dummy, clicks after two, tips its barrels down while reloading and snaps shut with 2 in; an aimed assault rifle round hits for 40; the HUD shows pips and the spread crosshair, the count, a wide crosshair for the double-barrel and a tight one for the aimed rifle; rounds saved; a hand-edited save can't overfill; putting the gun away brings the + back. All tests passed with no Godot errors.
+- **Before and after (screenshots):** `26_shotgun` before had just "Shotgun 3 / 24"; now it has the pips and SEMI, and the ticks crosshair. `34_drone_shop` before was one list of 27 orders filling the whole panel; now it is tabs of 3 to 11. New views: `26b_smg_burst` (mid-burst: flash, brass in the air, crosshair opened), `26c_assault_rifle_ads` (through the red dot), `26d_double_barrel_reload` (broken open), `34b_drone_weapons` (the Weapons tab); `72_goals_drone` shows the Machines tab with its locked orders.
+
+**Try:** buy a drone landing pad if you haven't, then at the shop terminal open Drone orders, Weapons, and order the SMG or the double-barrel. Hold left click with the SMG and watch the brass fly and the crosshair open; fire short bursts at a walker. Reload the double-barrel and watch it break open.
+**Next:** v2.11 Light and sky (the Player feedback list is now down to the screenshot freeze note, which hasn't shown up again).
 ## v2.10.7 (2026-11-29): Oil seeps and the pumpjack, the big money maker
 Player feedback: "ultimate money making object should be oil mining".
 - **New: oil seeps.** Black, ragged patches in the sand with an old survey stake and a faded orange rag beside them (so you can spot them from afar), bubbles that swell and pop while you are near. One lies in the base zone (13-20 m from the flag, away from the main well) and one beside every oasis, past its marker post, so it is inside the outpost zone once you claim it. The map shows them as a black drop ("Oil", or "Oil pump" once one is built): the base one from the start, an oasis one once you've found that oasis.

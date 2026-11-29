@@ -26,6 +26,10 @@ var _hint_label: Label
 var _hint_queue: Array = []
 var _hint_time := 0.0
 var ammo_label: Label
+var ammo_pips: Control      # v2.10.8: a pip per round in the magazine, reload bar, SEMI / AUTO
+var gun_cross: Control      # v2.10.8: four ticks round the aim point that open with the spread
+var _pip_flash := 0.0       # the newest spent pip glows for a moment
+var _last_loaded := -1
 var scope: Control
 var _cross: Label
 var summary: PanelContainer
@@ -93,9 +97,23 @@ func _ready() -> void:
 	ammo_label = _label("", 26)
 	ammo_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ammo_label.size = Vector2(300, 40)
-	ammo_label.position = Vector2(-320, -150)
+	ammo_label.size = Vector2(460, 40)  # "Double-barrel shotgun  2 / 22" fits
+	ammo_label.position = Vector2(-480, -150)
 	root.add_child(ammo_label)
+	ammo_pips = Control.new()
+	ammo_pips.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	ammo_pips.size = Vector2(300, 26)
+	ammo_pips.position = Vector2(-320, -178)
+	ammo_pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ammo_pips.visible = false
+	ammo_pips.draw.connect(_draw_pips)
+	root.add_child(ammo_pips)
+	gun_cross = Control.new()
+	gun_cross.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gun_cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gun_cross.visible = false
+	gun_cross.draw.connect(_draw_gun_cross)
+	root.add_child(gun_cross)
 	scope = Control.new()
 	scope.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scope.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -615,6 +633,10 @@ func _update_ammo() -> void:
 	if guns == null or guns.item == "":
 		ammo_label.text = ""
 		_cross.modulate.a = 1.0
+		_cross.visible = true
+		ammo_pips.visible = false
+		gun_cross.visible = false
+		_last_loaded = -1
 		return
 	var g: Dictionary = guns.GUNS[guns.item]
 	var text := "%s  %d / %d" % [Items.display_name(guns.item), guns.loaded(guns.item), inventory.count_of(g.ammo)]
@@ -623,11 +645,82 @@ func _update_ammo() -> void:
 	elif guns.loaded(guns.item) == 0:
 		text += "\n[R] Reload" if inventory.count_of(g.ammo) > 0 else "\nNo ammo"
 	ammo_label.text = text
-	_cross.modulate.a = 1.0 - guns.ads_amount
+	var low: bool = guns.loaded(guns.item) * 4 <= int(g.mag) and guns.reload_t < 0.0
+	ammo_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.35) if low else Color(1, 0.97, 0.9))
+	# The plain "+" gives way to ticks that open up with the spread.
+	_cross.visible = false
+	gun_cross.visible = true
+	gun_cross.modulate.a = 1.0 - guns.ads_amount
+	gun_cross.queue_redraw()
+	var n: int = guns.loaded(guns.item)
+	if n < _last_loaded:
+		_pip_flash = 1.0
+	_last_loaded = n
+	_pip_flash = maxf(_pip_flash - get_process_delta_time() * 6.0, 0.0)
+	ammo_pips.visible = true
+	ammo_pips.queue_redraw()
 	var scoped: bool = g.get("scope", false) and guns.ads_amount > 0.9
 	if scoped != scope.visible:
 		scope.visible = scoped
 		scope.queue_redraw()
+
+
+## Pixels from the screen centre to where the gun's spread cone reaches.
+func spread_pixels() -> float:
+	if guns == null or guns.item == "" or player == null:
+		return 0.0
+	var fov: float = deg_to_rad(player.camera.fov)
+	var h: float = gun_cross.size.y if gun_cross.size.y > 0.0 else 720.0
+	return tan(deg_to_rad(guns.current_spread())) / tan(fov / 2.0) * h / 2.0
+
+
+## Four ticks round the aim point, as far out as the shots can land, and a dot.
+func _draw_gun_cross() -> void:
+	var c := gun_cross.size / 2.0
+	var gap := clampf(spread_pixels(), 4.0, 120.0) + 3.0
+	var shade := Color(0.1, 0.05, 0.02, 0.9)
+	var ink := Color(1, 1, 1)
+	for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		gun_cross.draw_line(c + d * (gap - 1.0), c + d * (gap + 11.0), shade, 4.0)
+		gun_cross.draw_line(c + d * gap, c + d * (gap + 10.0), ink, 2.0)
+	gun_cross.draw_rect(Rect2(c - Vector2(2, 2), Vector2(4, 4)), shade)
+	gun_cross.draw_rect(Rect2(c - Vector2(1, 1), Vector2(2, 2)), ink)
+
+
+## One pip per round in the magazine (right to left, spent ones dim), SEMI or
+## AUTO on the left, and while reloading a bar that fills up.
+func _draw_pips() -> void:
+	if guns == null or guns.item == "":
+		return
+	var g: Dictionary = guns.GUNS[guns.item]
+	var cap: int = g.mag
+	var n: int = guns.loaded(guns.item)
+	var w := ammo_pips.size.x
+	var shell: bool = g.ammo == "shells"
+	var pw := 10.0 if shell else (7.0 if cap <= 12 else 4.0)
+	var ph := 18.0 if shell else (16.0 if cap <= 12 else 14.0)
+	var step := pw + (4.0 if cap <= 12 else 2.0)
+	var full := Color(0.98, 0.78, 0.35) if not shell else Color(0.9, 0.25, 0.18)
+	var spent := Color(0.2, 0.15, 0.1, 0.55)
+	for i in cap:
+		var x := w - (i + 1) * step
+		var r := Rect2(x, 26.0 - ph, pw, ph)
+		ammo_pips.draw_rect(r.grow(1.0), Color(0.12, 0.06, 0.02, 0.7))
+		var col: Color = full if i < n else spent
+		if i == n and _pip_flash > 0.0:
+			col = spent.lerp(Color(1, 1, 0.85), _pip_flash)
+		ammo_pips.draw_rect(r, col)
+	var font := ThemeDB.fallback_font
+	var mode := "AUTO" if g.get("auto", false) else "SEMI"
+	var left_x := w - cap * step - 8.0
+	ammo_pips.draw_string_outline(font, Vector2(left_x - 46.0, 22.0), mode, HORIZONTAL_ALIGNMENT_RIGHT, 46.0, 15, 4, Color(0.15, 0.08, 0.03))
+	ammo_pips.draw_string(font, Vector2(left_x - 46.0, 22.0), mode, HORIZONTAL_ALIGNMENT_RIGHT, 46.0, 15, Color(0.85, 0.95, 0.75) if mode == "AUTO" else Color(0.9, 0.88, 0.8))
+	if guns.reload_t >= 0.0:
+		var t := clampf(guns.reload_t / float(g.reload), 0.0, 1.0)
+		var bw := maxf(cap * step - 2.0, 120.0)
+		var bar := Rect2(w - bw - 2.0, -8.0, bw, 4.0)
+		ammo_pips.draw_rect(bar.grow(1.0), Color(0.12, 0.06, 0.02, 0.7))
+		ammo_pips.draw_rect(Rect2(bar.position, Vector2(bar.size.x * t, bar.size.y)), Color(0.6, 0.9, 1.0))
 
 
 ## Looking through the rifle scope: black all round a circle, with thin cross hairs.

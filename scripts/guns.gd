@@ -1,8 +1,10 @@
 extends Node3D
-## Guns, held in both hands on the camera. Left click fires (semi-automatic),
-## holding right click aims down the sights (tighter spread, zoomed view),
-## R reloads from the ammo in your inventory. Each shot kicks the view up,
-## flashes at the muzzle and is loud enough to bring mutants running.
+## Guns, held in both hands on the camera. Left click fires (semi-automatic;
+## the SMG and assault rifle keep firing while it is held), holding right click
+## aims down the sights (tighter spread, zoomed view), R reloads from the ammo in
+## your inventory. Each shot kicks the view up, flashes at the muzzle, works the
+## gun's action (slide, pump, bolt), throws out a spent case and is loud enough
+## to bring mutants running.
 
 const LowPoly = preload("res://scripts/lowpoly.gd")
 
@@ -11,20 +13,46 @@ const LowPoly = preload("res://scripts/lowpoly.gd")
 ## view kick in radians, aimed zoom, how far mutants hear it, where the gun sits
 ## at the hip and when aimed, whether aiming looks through a scope, and the
 ## knockback (m/s, per pellet) and stagger (s, once per shot) a hit gives.
+## v2.10.8: "auto" fires while the button is held, "bloom" widens the spread
+## per shot (degrees, it settles again), "muzzle" is how far out the barrel
+## ends, "left" where the left hand holds it, "case" the colour of the spent
+## case it throws ("" for none: the double-barrel drops its shells on reload),
+## and "action" how far (m) and how long (s) the slide / pump / bolt travels.
 const GUNS := {
 	"pistol": {"damage": 34.0, "pellets": 1, "mag": 12, "rate": 0.2, "reload": 1.5, "ammo": "ammo_9mm",
 		"range": 90.0, "spread_hip": 1.8, "spread_ads": 0.25, "kick": 0.035, "zoom": 0.75, "loud": 45.0,
-		"hip": Vector3(0.2, -0.2, -0.42), "ads": Vector3(0.0, -0.064, -0.58), "pitch": 1.0, "knock": 1.2, "stagger": 0.12},
+		"hip": Vector3(0.2, -0.2, -0.42), "ads": Vector3(0.0, -0.064, -0.58), "pitch": 1.0, "knock": 1.2, "stagger": 0.12,
+		"muzzle": 0.17, "left": Vector3(-0.035, -0.065, 0.0), "case": "brass", "action": [0.035, 0.09]},
 	"shotgun": {"damage": 13.0, "pellets": 9, "mag": 6, "rate": 0.85, "reload": 2.6, "ammo": "shells",
 		"range": 32.0, "spread_hip": 5.0, "spread_ads": 3.0, "kick": 0.09, "zoom": 0.85, "loud": 60.0,
-		"hip": Vector3(0.22, -0.22, -0.36), "ads": Vector3(0.0, -0.075, -0.3), "pitch": 0.62, "knock": 0.9, "stagger": 0.5},
+		"hip": Vector3(0.22, -0.22, -0.36), "ads": Vector3(0.0, -0.075, -0.3), "pitch": 0.62, "knock": 0.9, "stagger": 0.5,
+		"muzzle": 0.62, "left": Vector3(0.0, -0.035, -0.3), "case": "hull", "action": [0.1, 0.55]},
 	"rifle": {"damage": 90.0, "pellets": 1, "mag": 5, "rate": 1.1, "reload": 2.4, "ammo": "ammo_762",
 		"range": 220.0, "spread_hip": 2.5, "spread_ads": 0.03, "kick": 0.07, "zoom": 0.32, "loud": 75.0,
-		"hip": Vector3(0.22, -0.22, -0.34), "ads": Vector3(0.0, -0.1, -0.2), "pitch": 0.8, "scope": true, "knock": 3.5, "stagger": 0.45},
+		"hip": Vector3(0.22, -0.22, -0.34), "ads": Vector3(0.0, -0.1, -0.2), "pitch": 0.8, "scope": true, "knock": 3.5, "stagger": 0.45,
+		"muzzle": 0.73, "left": Vector3(0.0, -0.04, -0.22), "case": "brass", "action": [0.07, 0.75]},
+	# v2.10.8 (by drone): a light automatic on 9mm, a hard-hitting automatic
+	# on 7.62 with a red-dot sight, and a two-shot shotgun that hits like a truck.
+	"smg": {"damage": 19.0, "pellets": 1, "mag": 30, "rate": 0.085, "reload": 1.9, "ammo": "ammo_9mm",
+		"range": 70.0, "spread_hip": 3.0, "spread_ads": 1.0, "kick": 0.014, "zoom": 0.8, "loud": 50.0,
+		"hip": Vector3(0.2, -0.2, -0.38), "ads": Vector3(0.0, -0.083, -0.42), "pitch": 1.15, "knock": 0.5, "stagger": 0.05,
+		"auto": true, "bloom": 0.45, "muzzle": 0.36, "left": Vector3(0.0, -0.1, -0.13), "case": "brass", "action": [0.03, 0.06]},
+	"assault_rifle": {"damage": 40.0, "pellets": 1, "mag": 30, "rate": 0.12, "reload": 2.3, "ammo": "ammo_762",
+		"range": 160.0, "spread_hip": 2.6, "spread_ads": 0.35, "kick": 0.026, "zoom": 0.6, "loud": 70.0,
+		"hip": Vector3(0.22, -0.21, -0.34), "ads": Vector3(0.0, -0.098, -0.4), "pitch": 0.9, "knock": 1.5, "stagger": 0.14,
+		"auto": true, "bloom": 0.55, "muzzle": 0.7, "left": Vector3(0.0, -0.045, -0.3), "case": "brass", "action": [0.04, 0.08]},
+	"double_barrel": {"damage": 14.0, "pellets": 12, "mag": 2, "rate": 0.3, "reload": 2.0, "ammo": "shells",
+		"range": 26.0, "spread_hip": 6.5, "spread_ads": 4.5, "kick": 0.13, "zoom": 0.9, "loud": 70.0,
+		"hip": Vector3(0.22, -0.22, -0.36), "ads": Vector3(0.0, -0.072, -0.3), "pitch": 0.55, "knock": 1.1, "stagger": 0.65,
+		"muzzle": 0.66, "left": Vector3(0.0, -0.035, -0.32), "case": "", "action": [0.0, 0.0]},
 }
 const HEADSHOT := 2.0     # damage multiplier for a hit on a mutant's head
 const RAISE_TIME := 0.35  # seconds to bring a gun up after switching to it
 const MIX_RATE := 22050.0
+const BLOOM_MAX := 4.0     # degrees the spread can widen by in a long burst
+const BLOOM_SETTLE := 7.0  # degrees per second it narrows again
+const CASE_LIFE := 0.9     # seconds a spent case flies before it vanishes
+const CASES := 14          # spent cases in flight at once (reused)
 
 ## A shot connected: "target", "head" or "solid".
 signal hit_landed(kind: String)
@@ -50,6 +78,13 @@ var _flash_light: OmniLight3D
 var _flash_t := 0.0
 var _audio: AudioStreamPlayer
 var _sounds := {}
+var trigger := false        # left mouse held (automatic guns keep firing)
+var bloom := 0.0            # extra spread in degrees from a burst, settles again
+var _action := {}           # gun id -> [moving part, rest position]
+var _action_t := -1.0       # seconds since the slide / pump / bolt started moving, or -1
+var _barrels: Node3D        # the double-barrel's barrels, hinged to break open
+var _cases: Array = []      # pool of [MeshInstance3D, velocity, spin, age]
+var _case_mats := {}
 
 
 func _ready() -> void:
@@ -61,7 +96,8 @@ func _ready() -> void:
 	_rig.position = GUNS.pistol.hip
 	add_child(_rig)
 	var pistol := Node3D.new()
-	_box(pistol, Vector3(0.034, 0.042, 0.2), Vector3(0, 0.03, -0.06), steel)        # slide
+	var slide := _box(pistol, Vector3(0.034, 0.042, 0.2), Vector3(0, 0.03, -0.06), steel)  # slide
+	_action["pistol"] = [slide, slide.position]
 	_box(pistol, Vector3(0.03, 0.035, 0.17), Vector3(0, 0.0, -0.05), grip)          # frame
 	var g := _box(pistol, Vector3(0.03, 0.11, 0.045), Vector3(0, -0.05, 0.02), grip)  # grip
 	g.rotation.x = 0.25
@@ -74,7 +110,8 @@ func _ready() -> void:
 	var shotgun := Node3D.new()
 	_box(shotgun, Vector3(0.036, 0.036, 0.62), Vector3(0, 0.035, -0.3), steel)     # barrel
 	_box(shotgun, Vector3(0.03, 0.03, 0.5), Vector3(0, 0.0, -0.26), steel)         # tube magazine
-	_box(shotgun, Vector3(0.05, 0.05, 0.16), Vector3(0, 0.005, -0.3), wood)        # pump
+	var pump := _box(shotgun, Vector3(0.05, 0.05, 0.16), Vector3(0, 0.005, -0.3), wood)  # pump
+	_action["shotgun"] = [pump, pump.position]
 	_box(shotgun, Vector3(0.05, 0.07, 0.2), Vector3(0, 0.02, 0.02), steel)         # receiver
 	var st := _box(shotgun, Vector3(0.045, 0.08, 0.3), Vector3(0, -0.03, 0.22), wood)  # stock
 	st.rotation.x = 0.12
@@ -85,7 +122,8 @@ func _ready() -> void:
 	_box(rifle, Vector3(0.026, 0.026, 0.72), Vector3(0, 0.03, -0.36), steel)       # barrel
 	_box(rifle, Vector3(0.05, 0.055, 0.5), Vector3(0, 0.005, -0.12), wood)         # fore-end
 	_box(rifle, Vector3(0.045, 0.06, 0.16), Vector3(0, 0.03, 0.02), steel)         # action
-	_box(rifle, Vector3(0.012, 0.012, 0.06), Vector3(0.04, 0.04, 0.05), steel)     # bolt handle
+	var bolt := _box(rifle, Vector3(0.012, 0.012, 0.06), Vector3(0.04, 0.04, 0.05), steel)  # bolt handle
+	_action["rifle"] = [bolt, bolt.position]
 	var rs := _box(rifle, Vector3(0.045, 0.09, 0.32), Vector3(0, -0.035, 0.24), wood)
 	rs.rotation.x = 0.1
 	_box(rifle, Vector3(0.045, 0.045, 0.3), Vector3(0, 0.09, -0.02), steel)        # scope tube
@@ -93,6 +131,7 @@ func _ready() -> void:
 	_box(rifle, Vector3(0.05, 0.05, 0.04), Vector3(0, 0.09, 0.13), steel)          # eyepiece
 	_models["rifle"] = rifle
 	_rig.add_child(rifle)
+	_build_new_guns(steel, grip, wood)
 	# Right fist wrapped round the grip, left hand cupping it, forearms back to the camera.
 	_box(_rig, Vector3(0.07, 0.08, 0.08), Vector3(0.005, -0.06, 0.03), skin)
 	_box(_rig, Vector3(0.09, 0.09, 0.36), Vector3(0.03, -0.09, 0.22), sleeve)
@@ -135,6 +174,68 @@ func _ready() -> void:
 	_sounds.reload = _make_sound("reload", 0.9)
 
 
+## v2.10.8: the SMG, the assault rifle and the double-barrel shotgun.
+func _build_new_guns(steel: Material, grip: Material, wood: Material) -> void:
+	var olive := LowPoly.material(Color(0.3, 0.32, 0.22))
+	var smg := Node3D.new()
+	_box(smg, Vector3(0.05, 0.06, 0.26), Vector3(0, 0.03, -0.07), steel)           # receiver
+	_box(smg, Vector3(0.022, 0.022, 0.14), Vector3(0, 0.035, -0.27), steel)        # barrel
+	_box(smg, Vector3(0.034, 0.034, 0.06), Vector3(0, 0.035, -0.33), grip)         # muzzle nut
+	var sm := _box(smg, Vector3(0.026, 0.15, 0.04), Vector3(0, -0.07, -0.12), grip)  # straight magazine
+	sm.rotation.x = 0.08
+	var sg := _box(smg, Vector3(0.03, 0.1, 0.04), Vector3(0, -0.04, 0.02), grip)  # pistol grip
+	sg.rotation.x = 0.25
+	_box(smg, Vector3(0.01, 0.03, 0.01), Vector3(0, 0.072, -0.19), steel)          # front post
+	_box(smg, Vector3(0.03, 0.022, 0.012), Vector3(0, 0.07, 0.04), steel)          # rear aperture
+	for x in [-0.02, 0.02]:  # folding wire stock
+		_box(smg, Vector3(0.008, 0.008, 0.22), Vector3(x, 0.02, 0.17), steel)
+	_box(smg, Vector3(0.05, 0.06, 0.012), Vector3(0, 0.0, 0.28), steel)            # butt plate
+	var ch := _box(smg, Vector3(0.03, 0.014, 0.02), Vector3(0.0, 0.066, -0.02), steel)  # cocking knob
+	_action["smg"] = [ch, ch.position]
+	_models["smg"] = smg
+	_rig.add_child(smg)
+	var ar := Node3D.new()
+	_box(ar, Vector3(0.024, 0.024, 0.34), Vector3(0, 0.03, -0.52), steel)          # barrel
+	_box(ar, Vector3(0.036, 0.036, 0.05), Vector3(0, 0.03, -0.69), grip)           # flash hider
+	_box(ar, Vector3(0.05, 0.055, 0.3), Vector3(0, 0.025, -0.3), olive)            # handguard
+	_box(ar, Vector3(0.05, 0.07, 0.26), Vector3(0, 0.02, -0.03), steel)            # receiver
+	var m1 := _box(ar, Vector3(0.03, 0.09, 0.05), Vector3(0, -0.05, -0.1), grip)   # curved magazine, two bends
+	m1.rotation.x = -0.1
+	var m2 := _box(ar, Vector3(0.03, 0.08, 0.05), Vector3(0, -0.125, -0.07), grip)
+	m2.rotation.x = -0.45
+	var ag := _box(ar, Vector3(0.032, 0.1, 0.04), Vector3(0, -0.04, 0.05), grip)   # pistol grip
+	ag.rotation.x = 0.3
+	var ast := _box(ar, Vector3(0.045, 0.075, 0.26), Vector3(0, -0.005, 0.24), olive)  # stock
+	ast.rotation.x = 0.06
+	# Red-dot sight: a small open frame with a glowing dot in the middle.
+	_box(ar, Vector3(0.05, 0.012, 0.07), Vector3(0, 0.061, -0.03), steel)          # base
+	for x in [-0.025, 0.025]:
+		_box(ar, Vector3(0.004, 0.036, 0.01), Vector3(x, 0.084, -0.05), steel)
+	_box(ar, Vector3(0.054, 0.004, 0.01), Vector3(0, 0.104, -0.05), steel)
+	var dot := StandardMaterial3D.new()
+	dot.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dot.albedo_color = Color(1.0, 0.12, 0.08)
+	_box(ar, Vector3(0.0035, 0.0035, 0.002), Vector3(0, 0.098, -0.05), dot)
+	var ah := _box(ar, Vector3(0.012, 0.014, 0.03), Vector3(0.032, 0.035, 0.0), steel)  # charging handle
+	_action["assault_rifle"] = [ah, ah.position]
+	_models["assault_rifle"] = ar
+	_rig.add_child(ar)
+	var db := Node3D.new()
+	_box(db, Vector3(0.05, 0.07, 0.14), Vector3(0, 0.015, -0.02), steel)           # action block
+	var dst := _box(db, Vector3(0.045, 0.085, 0.32), Vector3(0, -0.03, 0.2), wood)  # stock
+	dst.rotation.x = 0.14
+	_barrels = Node3D.new()  # hinged at the front of the action, breaks open downwards
+	_barrels.position = Vector3(0, 0.0, -0.09)
+	db.add_child(_barrels)
+	for x in [-0.019, 0.019]:
+		_box(_barrels, Vector3(0.034, 0.034, 0.58), Vector3(x, 0.035, -0.29), steel)
+	_box(_barrels, Vector3(0.06, 0.04, 0.22), Vector3(0, 0.0, -0.17), wood)        # fore-end
+	_box(_barrels, Vector3(0.008, 0.008, 0.5), Vector3(0, 0.056, -0.3), steel)     # rib
+	_box(_barrels, Vector3(0.012, 0.012, 0.012), Vector3(0, 0.064, -0.56), LowPoly.material(Color(0.9, 0.85, 0.6)))
+	_models["double_barrel"] = db
+	_rig.add_child(db)
+
+
 func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var m := BoxMesh.new()
@@ -174,10 +275,17 @@ func set_item(id: String) -> void:
 	for k in _models:
 		_models[k].visible = k == id
 	reload_t = -1.0
+	trigger = false
+	bloom = 0.0
+	_flash_t = 0.0
+	_flash.visible = false
+	_end_action()
+	if _barrels:
+		_barrels.rotation.x = 0.0
 	if id != "":
 		raise_t = RAISE_TIME
-		_flash.position = Vector3(0, 0.035, -{"pistol": 0.17, "shotgun": 0.62, "rifle": 0.73}[id])
-		_left.position = {"pistol": Vector3(-0.035, -0.065, 0.0), "shotgun": Vector3(0.0, -0.035, -0.3), "rifle": Vector3(0.0, -0.04, -0.22)}[id]
+		_flash.position = Vector3(0, 0.035, -float(GUNS[id].muzzle))
+		_left.position = GUNS[id].left
 	if id == "":
 		ads = false
 
@@ -194,16 +302,23 @@ func try_fire() -> Dictionary:
 	if loaded(item) <= 0:
 		_play(_sounds.dry, 1.0)
 		_cooldown = 0.25
+		trigger = false  # one click, not a rattle of clicks while the button is held
 		start_reload()
 		return {"fired": false, "kind": ""}
 	mag[item] = loaded(item) - 1
 	_cooldown = g.rate
 	_kick = 1.0
+	_end_action()
+	if float(g.action[1]) > 0.0:
+		_action_t = 0.0
+	if g.case != "":
+		_eject(g.case)
 	_flash_t = 0.05
 	_flash.visible = true
 	_flash.rotation.z = _rng.randf() * TAU
 	_play(_sounds.shot, g.pitch * _rng.randf_range(0.95, 1.05))
 	var res := shoot_ray(g)
+	bloom = minf(bloom + float(g.get("bloom", 0.0)), BLOOM_MAX)
 	# Then the view kicks up and a little to the side.
 	player.head.rotation.x = clampf(player.head.rotation.x + g.kick * lerpf(1.0, 0.6, ads_amount), -1.5, 1.5)
 	player.rotate_y(_rng.randf_range(-0.3, 0.3) * g.kick)
@@ -215,7 +330,7 @@ func try_fire() -> Dictionary:
 ## Damage on the same target adds up into one hit; head hits count double.
 func shoot_ray(g: Dictionary) -> Dictionary:
 	var cam: Camera3D = player.camera
-	var spread := deg_to_rad(lerpf(g.spread_hip, g.spread_ads, ads_amount))
+	var spread := deg_to_rad(spread_of(g))
 	var from := cam.global_position
 	var res := {"fired": true, "kind": ""}
 	var totals := {}   # node -> [damage, point, dir, head, pellets]
@@ -256,6 +371,95 @@ func shoot_ray(g: Dictionary) -> Dictionary:
 	return res
 
 
+## The spread right now in degrees: hip or aimed, plus any burst bloom
+## (aiming holds a burst tighter). The HUD's crosshair opens up with it.
+func spread_of(g: Dictionary) -> float:
+	return lerpf(g.spread_hip, g.spread_ads, ads_amount) + bloom * lerpf(1.0, 0.5, ads_amount)
+
+
+## The current gun's spread (0 with no gun).
+func current_spread() -> float:
+	return spread_of(GUNS[item]) if item != "" else 0.0
+
+
+## How far the slide / pump / bolt is pulled back right now (0..1).
+func action_amount() -> float:
+	if item == "" or _action_t < 0.0:
+		return 0.0
+	var dur: float = GUNS[item].action[1]
+	# Snaps back fast, then runs home: a quick rise, a slower return.
+	var t := clampf(_action_t / dur, 0.0, 1.0)
+	return t / 0.35 if t < 0.35 else 1.0 - (t - 0.35) / 0.65
+
+
+func _end_action() -> void:
+	_action_t = -1.0
+	for id in _action:
+		_action[id][0].position = _action[id][1]
+
+
+## A spent case flies out to the right of the gun, spinning, and drops.
+## Only a look, so plain randomness; off on Low quality.
+func _eject(kind: String) -> void:
+	if Settings.quality <= 0 or player == null or not is_inside_tree():
+		return
+	var world: Node = player.get_parent()
+	if world == null:
+		return
+	if _case_mats.is_empty():
+		_case_mats["brass"] = LowPoly.material(Color(0.78, 0.5, 0.12), 0.4)  # darker than the sand, so it shows
+		_case_mats["hull"] = LowPoly.material(Color(0.75, 0.12, 0.1))
+	var c: Array
+	if _cases.size() < CASES:
+		var mi := MeshInstance3D.new()
+		mi.mesh = BoxMesh.new()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		world.add_child(mi)
+		c = [mi, Vector3.ZERO, Vector3.ZERO, 0.0]
+		_cases.append(c)
+	else:
+		c = _cases[0]  # the oldest one goes again
+		for e in _cases:
+			if e[3] > c[3]:
+				c = e
+	var mi: MeshInstance3D = c[0]
+	if not is_instance_valid(mi):
+		_cases.erase(c)
+		return
+	(mi.mesh as BoxMesh).size = Vector3(0.01, 0.01, 0.024) if kind == "brass" else Vector3(0.018, 0.018, 0.05)
+	mi.material_override = _case_mats[kind]
+	var b: Basis = _rig.global_transform.basis
+	mi.global_position = _rig.global_transform * Vector3(0.03, 0.04, -0.04)
+	mi.global_basis = b
+	c[1] = b.x * _rng.randf_range(0.9, 1.4) + b.y * _rng.randf_range(2.0, 2.8) + b.z * _rng.randf_range(0.2, 0.7)
+	if player is CharacterBody3D:
+		c[1] += player.velocity
+	c[2] = Vector3(_rng.randf_range(8, 16), _rng.randf_range(-6, 6), _rng.randf_range(-4, 4))
+	c[3] = 0.0
+	mi.visible = true
+
+
+## Moves the spent cases in flight (at most CASES, every frame).
+func _fly_cases(delta: float) -> void:
+	for c in _cases:
+		var mi: MeshInstance3D = c[0]
+		if not is_instance_valid(mi) or not mi.visible:
+			continue
+		c[3] += delta
+		if c[3] > CASE_LIFE:
+			mi.visible = false
+			continue
+		c[1] += Vector3(0, -9.8, 0) * delta
+		mi.global_position += c[1] * delta
+		mi.rotate_object_local(Vector3.RIGHT, c[2].x * delta)
+		mi.rotate_object_local(Vector3.UP, c[2].y * delta)
+
+
+## Spent cases still in the air.
+func cases_flying() -> int:
+	return _cases.filter(func(c): return is_instance_valid(c[0]) and c[0].visible).size()
+
+
 ## R. Takes rounds from the inventory; finishes after the reload time.
 func start_reload() -> bool:
 	if item == "" or reload_t >= 0.0:
@@ -264,7 +468,13 @@ func start_reload() -> bool:
 	if loaded(item) >= g.mag or inventory.count_of(g.ammo) <= 0:
 		return false
 	reload_t = 0.0
+	trigger = false
+	_end_action()
 	_play(_sounds.reload, 1.0)
+	# Breaking the double-barrel open drops its spent shells.
+	if g.case == "" and g.ammo == "shells":
+		for i in g.mag - loaded(item):
+			_eject("hull")
 	return true
 
 
@@ -278,6 +488,11 @@ func _finish_reload() -> void:
 
 func _process(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
+	bloom = move_toward(bloom, 0.0, delta * BLOOM_SETTLE * (0.4 if trigger else 1.0))
+	_fly_cases(delta)
+	# Automatic guns keep firing while the button is held.
+	if trigger and visible and item != "" and GUNS[item].get("auto", false) and _cooldown <= 0.0:
+		try_fire()
 	var target_ads := 1.0 if ads and reload_t < 0.0 and item != "" and raise_t <= 0.0 else 0.0
 	ads_amount = move_toward(ads_amount, target_ads, delta * 7.0)
 	if player:
@@ -303,11 +518,35 @@ func _process(delta: float) -> void:
 	pos.z += _kick * 0.05
 	var rot := Vector3(_kick * 0.25, 0, 0)
 	if reload_t >= 0.0:
-		# Tip the gun down and to the side while swapping the magazine.
 		var t: float = reload_t / GUNS[item].reload
 		var dip := sin(clampf(t, 0.0, 1.0) * PI)
-		pos += Vector3(-0.04, -0.08, 0.04) * dip
-		rot += Vector3(-0.5, 0.2, 0.6) * dip
+		if item == "double_barrel":
+			# Stock up, breech turned in towards you, barrels hanging open.
+			pos += Vector3(-0.05, 0.0, 0.03) * dip
+			rot += Vector3(0.1, 0.25, 0.3) * dip
+		else:
+			# Tip the gun down and to the side while swapping the magazine.
+			pos += Vector3(-0.04, -0.08, 0.04) * dip
+			rot += Vector3(-0.5, 0.2, 0.6) * dip
+	# The slide, pump or bolt works back and forth after a shot.
+	if _action_t >= 0.0:
+		_action_t += delta
+		if _action_t >= float(g.action[1]):
+			_end_action()
+	var act := action_amount()
+	if _action.has(item):
+		_action[item][0].position = _action[item][1] + Vector3(0, 0, float(g.action[0]) * act)
+	_left.position = (g.left as Vector3) + (Vector3(0, 0, float(g.action[0]) * act) if item == "shotgun" else Vector3.ZERO)
+	if item == "double_barrel" and _barrels:
+		# Break open, shells in, snap shut.
+		var open := 0.0
+		if reload_t >= 0.0:
+			var t: float = reload_t / g.reload
+			open = clampf(t / 0.2, 0.0, 1.0) * clampf((1.0 - t) / 0.15, 0.0, 1.0)
+		_barrels.rotation.x = -0.6 * open
+		# The left hand stays on the fore-end as the barrels drop.
+		var hinge: Vector3 = _barrels.position
+		_left.position = hinge + ((g.left as Vector3) - hinge).rotated(Vector3.RIGHT, _barrels.rotation.x)
 	_rig.position = pos
 	_rig.rotation = rot
 

@@ -25,6 +25,9 @@ var drone_buttons: Array[Button] = []
 var _counter: VBoxContainer
 var _drone_page: VBoxContainer
 var _drone_note: Label
+var _drone_tabs: Array[Button] = []
+## The drone page's tab shown (Shop.DRONE_CATS).
+var drone_cat := "Supplies"
 var _tabs: Array[Button] = []
 var _upgrade_page: VBoxContainer
 var upgrade_buttons := {}
@@ -76,15 +79,26 @@ func _ready() -> void:
 		b.custom_minimum_size = Vector2(0, 54)
 		upgrade_buttons[id] = b
 	_build_market_page(col)
+	# v2.10.8: the drone orders sorted under tabs, so the list fits and weapons are easy to find.
+	var dtabs := HBoxContainer.new()
+	dtabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	dtabs.add_theme_constant_override("separation", 6)
+	_drone_page.add_child(dtabs)
+	for c in shop.DRONE_CATS:
+		var tb := UI.button(dtabs, c, show_drone_cat.bind(c))
+		tb.add_theme_font_size_override("font_size", 15)
+		tb.custom_minimum_size = Vector2(136, 32)
+		tb.toggle_mode = true
+		_drone_tabs.append(tb)
 	var dgrid := GridContainer.new()
-	dgrid.columns = 3
-	dgrid.add_theme_constant_override("h_separation", 6)
-	dgrid.add_theme_constant_override("v_separation", 4)
+	dgrid.columns = 2
+	dgrid.add_theme_constant_override("h_separation", 8)
+	dgrid.add_theme_constant_override("v_separation", 6)
 	_drone_page.add_child(dgrid)
 	for i in shop.DRONE.size():
 		var b := UI.button(dgrid, "", order.bind(i))
-		b.add_theme_font_size_override("font_size", 14)
-		b.custom_minimum_size = Vector2(244, 40)  # 9 rows must fit a 720 px window
+		b.add_theme_font_size_override("font_size", 15)
+		b.custom_minimum_size = Vector2(370, 48)  # the biggest tab (11 orders, 6 rows) fits a 720 px window
 		drone_buttons.append(b)
 	var cat := ""
 	var grid: GridContainer
@@ -187,6 +201,23 @@ func show_page(page) -> void:
 	refresh()
 
 
+## Shows one tab of drone orders (a name from Shop.DRONE_CATS).
+func show_drone_cat(cat: String) -> void:
+	if not cat in shop.DRONE_CATS:
+		cat = shop.DRONE_CATS[0]
+	drone_cat = cat
+	for i in drone_buttons.size():
+		drone_buttons[i].visible = shop.DRONE[i].get("cat", shop.DRONE_CATS[0]) == cat
+	for i in _drone_tabs.size():
+		_drone_tabs[i].set_pressed_no_signal(shop.DRONE_CATS[i] == cat)
+		var n := 0
+		for e in shop.DRONE:
+			if e.get("cat", "") == shop.DRONE_CATS[i]:
+				n += 1
+		_drone_tabs[i].text = "%s (%d)" % [shop.DRONE_CATS[i], n]
+	refresh()
+
+
 func buy_upgrade(id: String) -> void:
 	if shop.buy_upgrade(id):
 		upgrade_bought.emit(id)
@@ -195,6 +226,7 @@ func buy_upgrade(id: String) -> void:
 
 func open() -> void:
 	_root.visible = true
+	show_drone_cat(drone_cat)
 	show_page(0)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	refresh()

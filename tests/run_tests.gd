@@ -3470,6 +3470,7 @@ func _process(_delta: float) -> bool:
 			_test_dusk_warning()
 			_test_dusk_low_fuel()
 			_test_low_gen_marks()
+			_test_dusk_guide()
 			_test_turret_top_up()
 			_test_generator_top_up()
 			_test_events()
@@ -3759,6 +3760,88 @@ func _test_dusk_low_fuel() -> void:
 	main.waves.siren.emit()
 	check(main.hud._warning_time > 0.0 and main.hud.warning.text.contains("under 3 cans of fuel"), "the siren shows it: " + main.hud.warning.text)
 	main.hud._warning_time = 0.0
+	b.load_data([])
+	main.day_night.restore(day, 10.0)
+	main.power.tick(0.25)
+
+
+## v2.9.9: from the siren to nightfall a line under the compass points to the
+## nearest defence the dusk warning counts.
+func _test_dusk_guide() -> void:
+	var BS = load("res://scripts/base_status.gd")
+	var b = main.building
+	var hud = main.hud
+	b.load_data([])
+	main.mutants.clear()
+	var day: int = main.day_night.day
+	main.day_night.restore(day, 10.0)
+	var put := func(t: String, slot: Dictionary) -> String:
+		var ev: Dictionary = b.evaluate(t, slot)
+		return b.place(t, slot, ev.y) if ev.ok else ""
+	var targets := func() -> Array:
+		main.power.tick(0.25)
+		return BS.dusk_targets(BS.entries(b, main.water, main.oases))
+	check(targets.call().is_empty(), "nothing built: nothing to point at")
+	hud.stop_guide()
+	main.waves.siren.emit()
+	check(not hud.guide.visible and not hud._guide_on, "nothing to fix: the siren starts no guide")
+	check(BS.guide_line([], Vector3.ZERO, 0.0) == "", "no targets: no line")
+	var tk: String = put.call("turret", {"kind": "obj", "cx": -9, "cz": 9, "dir": 0, "level": 0})
+	var gk: String = put.call("generator", {"kind": "obj", "cx": -7, "cz": 5, "dir": 0, "level": 0})
+	check(tk != "" and gk != "", "a turret and a generator are built")
+	if tk == "" or gk == "":
+		return
+	b.pieces[tk].ammo = 0
+	b.pieces[gk].fuel = 0.0
+	var t: Array = targets.call()
+	check(t.size() == 1 and t[0].label == "Auto-turret (no rounds)", "an empty turret is a target, the dry generator with nothing on it isn't: %s" % [t])
+	var tp: Vector3 = b.pieces[tk].node.global_position
+	var south := tp + Vector3(0, 0, 10)  # 10 m south of the turret (north is -z)
+	check(BS.guide_line(t, south, 0.0) == "Fix next: Auto-turret (no rounds), 10 m N, ahead", "facing north, it's ahead: " + BS.guide_line(t, south, 0.0))
+	check(BS.guide_line(t, south, 180.0).ends_with("10 m N, behind you"), "facing south, it's behind you: " + BS.guide_line(t, south, 180.0))
+	check(BS.guide_line(t, south, 90.0).ends_with("on your left"), "facing east, it's on your left: " + BS.guide_line(t, south, 90.0))
+	check(BS.guide_line(t, south, 270.0).ends_with("on your right"), "facing west, it's on your right: " + BS.guide_line(t, south, 270.0))
+	check(BS.guide_line(t, tp + Vector3(1, 0, 1), 0.0) == "Fix next: Auto-turret (no rounds), right here", "next to it: right here: " + BS.guide_line(t, tp + Vector3(1, 0, 1), 0.0))
+	b.pieces[tk].ammo = 10
+	t = targets.call()
+	check(t.size() == 1 and t[0].label == "Auto-turret (low on rounds)", "a low turret: %s" % [t])
+	# Two fence pieces on the dry generator: the generator and both pieces count.
+	var f1: String = put.call("electric_fence", {"kind": "edge", "cx": -12, "cz": 3, "dir": 0, "level": 0})
+	var f2: String = put.call("electric_fence", {"kind": "edge", "cx": -13, "cz": 3, "dir": 0, "level": 0})
+	check(f1 != "" and f2 != "" and b.connect_cable(gk, f1) and b.connect_cable(gk, f2), "two fence pieces cabled to the dry generator")
+	t = targets.call()
+	var labels: Array = t.map(func(x): return x.label)
+	check(t.size() == 4 and labels.count("Electric fence (no power)") == 2 and labels.has("Fuel generator (out of fuel)"), "turret, dry generator and both fence pieces: %s" % [labels])
+	var gp: Vector3 = b.pieces[gk].node.global_position
+	var at_gen: String = BS.guide_line(t, gp + Vector3(0.5, 0, 0), 0.0)
+	check(at_gen == "Fix next: Fuel generator (out of fuel), right here  (+3 more)", "the nearest wins and the rest are counted: " + at_gen)
+	b.pieces[gk].fuel = 2.0
+	t = targets.call()
+	labels = t.map(func(x): return x.label)
+	check(t.size() == 2 and labels.has("Fuel generator (low on fuel)"), "2 cans: the generator is low, the fence is ready: %s" % [labels])
+	# The siren starts it on the HUD; fixing everything turns it green, then it fades.
+	hud.stop_guide()
+	main.waves.siren.emit()
+	check(hud._guide_on and hud.guide.visible, "the siren starts the guide")
+	hud._update_guide(0.01)
+	check(hud.guide.text.begins_with("Fix next: ") and hud.guide.text.contains("(+1 more)"), "it names the nearest of two: " + hud.guide.text)
+	b.pieces[tk].ammo = b.TURRET_AMMO
+	hud._update_guide(0.6)
+	check(hud._guide_on and hud.guide.text.begins_with("Fix next: Fuel generator (low on fuel)"), "the turret loaded: it moves on to the generator: " + hud.guide.text)
+	b.pieces[gk].fuel = 5.0
+	main.power.tick(0.25)
+	hud._update_guide(0.6)
+	check(not hud._guide_on and hud.guide.text == "All defences ready for the night", "all fixed: the green line: " + hud.guide.text)
+	hud._update_guide(5.0)
+	check(not hud.guide.visible, "then it fades")
+	# Night ends it.
+	b.pieces[tk].ammo = 0
+	main.waves.siren.emit()
+	check(hud._guide_on, "an empty turret again: the guide is back")
+	main.day_night.restore(day, 21.0)
+	hud._update_guide(0.01)
+	check(not hud._guide_on and not hud.guide.visible, "nightfall ends the guide")
+	hud.stop_guide()
 	b.load_data([])
 	main.day_night.restore(day, 10.0)
 	main.power.tick(0.25)

@@ -2,6 +2,21 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.9 (2026-11-29): After the siren, the compass guides you to what needs fixing
+No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.8 "next" list.
+- **Checked first:** all tests passed with no Godot errors before any change.
+- **New: a "Fix next" line under the compass from the 18:30 siren until night falls.** It points to the nearest defence the siren's red line counts: "Fix next: Auto-turret (no rounds), 14 m NE, on your right  (+2 more)". It names the piece and why (no rounds, low on rounds, no power, low on fuel, out of fuel), how far and which way (compass direction, plus ahead / on your left / on your right / behind you from where you face), and "right here" within 3 m. It updates twice a second, so loading that turret moves it on to the next one; when the last is fixed it says "All defences ready for the night" in green and fades. Nightfall (20:00) ends it. If nothing needs fixing at the siren, no line shows.
+- **Decisions:**
+  - Targets are exactly what the dusk warning counts (stuck turrets, floodlights and fence pieces, generators a defence hangs on that are low), plus a dry generator that a defence hangs on, since fuelling it is the fix for the fence behind it. Stuck machines (a sawmill) are left out, as in the warning. `base_status.dusk_targets()` and `guide_line()`; the HUD just asks again every 0.5 s.
+  - Words instead of arrow symbols: the default font may not draw arrows, and "on your left" reads at a glance.
+  - Not saved: it's a short dusk reminder, and the red line plus the J page still cover a game loaded after the siren.
+  - main.gd: one line (the siren starts the guide). No save changes. A dry generator's page entry now also counts the defences on it (only used by the guide).
+- **Tests (1 new, 22 checks):** nothing built, no guide; an empty turret is a target but a dry generator with nothing on it isn't; ahead / behind / left / right / right here; low turret label; dry generator plus two fence pieces gives 4 targets and the nearest wins with "(+3 more)"; 2 cans makes it "low on fuel"; the siren starts it, loading the turret moves it to the generator, fuelling that shows the green line, then it fades; nightfall ends it. All tests passed with no Godot errors.
+- Screenshot view `96_dusk_warning` now shows the line under the compass (checked with both renderer settings; the sandbox has no Vulkan, so both fall back to OpenGL here). Other views switch it off.
+
+**Try:** leave a turret empty or a generator on 1–2 cans, wait for the 18:30 siren and follow the orange line under the compass round your base.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): outposts' pipes on a zoomed map round the outpost; a map layer marking spare sprinklers; a key on the J page that marks the nearest problem on the compass any time of day, not just at dusk.
+
 ## v2.9.8 (2026-11-29): Low generators get an amber mark on the map
 No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.7 "next" list.
 - **Checked first:** all tests passed with no Godot errors before any change.

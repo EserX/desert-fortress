@@ -2,6 +2,7 @@ extends CanvasLayer
 ## On-screen info: crosshair, compass, distance to base, stamina, controls help.
 
 const Items = preload("res://scripts/items.gd")
+const BaseStatus = preload("res://scripts/base_status.gd")
 const DIRS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 
 var player: Node
@@ -46,6 +47,12 @@ var _slot_selected_style: StyleBoxFlat
 var _banner_time := 0.0
 var warning: Label          # v2.9.4: the dusk warning about defences that aren't ready
 var _warning_time := 0.0
+var guide: Label            # v2.9.9: "Fix next: ..." under the compass from the siren to nightfall
+var _guide_source: Callable # returns base_status.dusk_targets()
+var _guide_on := false
+var _guide_targets: Array = []
+var _guide_refresh := 0.0
+var _guide_done_time := 0.0 # the green "all ready" line fades out
 var _help_time := 12.0
 
 
@@ -124,6 +131,14 @@ func _ready() -> void:
 	base_label.size = Vector2(300, 24)
 	base_label.position = Vector2(-150, 48)
 	root.add_child(base_label)
+
+	guide = _label("", 18)
+	guide.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	guide.size = Vector2(800, 26)
+	guide.position = Vector2(-400, 74)
+	guide.visible = false
+	root.add_child(guide)
 
 	stamina_bar = ProgressBar.new()
 	stamina_bar.show_percentage = false
@@ -238,6 +253,7 @@ func _process(delta: float) -> void:
 	else:
 		var bdeg := fposmod(rad_to_deg(atan2(to_base.x, -to_base.z)), 360.0)
 		base_label.text = "Base: %d m  %s" % [int(dist), DIRS[int(round(bdeg / 45.0)) % 8]]
+	_update_guide(delta)
 	if day_night:
 		var text: String = "Day %d  %s" % [day_night.day, day_night.clock_text()]
 		if shop:
@@ -287,6 +303,64 @@ func show_warning(text: String) -> void:
 		return
 	warning.text = text
 	_warning_time = WARNING_TIME
+
+
+const GUIDE_REFRESH := 0.5
+const GUIDE_DONE_TIME := 4.0
+const GUIDE_COLOR := Color(1.0, 0.72, 0.3)
+const GUIDE_DONE_COLOR := Color(0.6, 1.0, 0.6)
+
+
+## v2.9.9: after the siren, point to the nearest defence the dusk warning
+## counts until nightfall. `source` returns base_status.dusk_targets(); it is
+## asked again twice a second, so fixing one moves the guide to the next and
+## fixing the last shows a green "All defences ready" line. Nothing to fix: no guide.
+func start_guide(source: Callable) -> void:
+	if not source.is_valid():
+		return
+	var targets: Array = source.call()
+	if targets.is_empty():
+		return
+	_guide_source = source
+	_guide_targets = targets
+	_guide_on = true
+	_guide_refresh = GUIDE_REFRESH
+	_guide_done_time = 0.0
+	guide.add_theme_color_override("font_color", GUIDE_COLOR)
+	guide.modulate.a = 1.0
+	guide.visible = true
+
+
+func stop_guide() -> void:
+	_guide_on = false
+	_guide_targets = []
+	_guide_done_time = 0.0
+	guide.visible = false
+
+
+func _update_guide(delta: float) -> void:
+	if _guide_done_time > 0.0:
+		_guide_done_time -= delta
+		guide.modulate.a = clampf(_guide_done_time, 0.0, 1.0)
+		if _guide_done_time <= 0.0:
+			guide.visible = false
+		return
+	if not _guide_on:
+		return
+	if (day_night and day_night.is_night()) or not _guide_source.is_valid():
+		stop_guide()
+		return
+	_guide_refresh -= delta
+	if _guide_refresh <= 0.0:
+		_guide_refresh = GUIDE_REFRESH
+		_guide_targets = _guide_source.call()
+		if _guide_targets.is_empty():
+			_guide_on = false
+			guide.text = "All defences ready for the night"
+			guide.add_theme_color_override("font_color", GUIDE_DONE_COLOR)
+			_guide_done_time = GUIDE_DONE_TIME
+			return
+	guide.text = BaseStatus.guide_line(_guide_targets, player.global_position, player.heading_degrees())
 
 
 func show_banner(text: String) -> void:

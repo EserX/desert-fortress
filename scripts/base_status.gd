@@ -25,6 +25,7 @@ const LOW_AMMO := 40        # a turret with fewer rounds than this is flagged (a
 const TOP_UP_REACH := 60.0  # v2.9.5: the page's top-up (L) loads turrets this close to you
 const LOW_FUEL := 3.0       # v2.9.6: cans the top-up gives every generator first (a 4-minute night burns about 3)
 
+const SHORT_DIRS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const COMPASS := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
 
 
@@ -76,7 +77,8 @@ static func entries(building, water = null, oases = null) -> Array:
 		if rec.type == "generator":
 			# v2.9.7: for the dusk warning: its fuel, and for a low one how many defences hang on it.
 			e.fuel = float(rec.fuel)
-			e.defences = generator_defences(building, key) if e.fuel > 0.0 and e.fuel < LOW_FUEL else 0
+			# v2.9.9: also for a dry one, so the compass guide can send you to it.
+			e.defences = generator_defences(building, key) if e.fuel < LOW_FUEL else 0
 		out.append(e)
 	for grp in fences.values():
 		var n: int = grp.keys.size()
@@ -188,10 +190,77 @@ static func dusk_warning(list: Array) -> String:
 	return "Before night: %s. Press J to see why." % ", ".join(parts)
 
 
+## v2.9.9: where the compass guide sends you after the siren: one
+## {"pos", "label"} for every piece the dusk warning counts. Stuck turrets,
+## floodlights and fence pieces, generators under LOW_FUEL cans that a defence
+## hangs on, and dry generators that a defence hangs on (fuel fixes the fence
+## behind them). Stuck machines are left out, as in dusk_warning(). Runs twice
+## a second from the siren to nightfall, over the page's lines.
+static func dusk_targets(list: Array) -> Array:
+	var out: Array = []
+	for e in list:
+		var label := ""
+		if is_low_generator(e):
+			label = "%s (low on fuel)" % e.name
+		elif e.state != STUCK:
+			continue
+		elif e.get("type", "") in DEFENCES:
+			label = "%s (%s)" % ["Electric fence" if e.type == "electric_fence" else e.name, _reason(e.text)]
+		elif e.get("type", "") == "generator" and int(e.get("defences", 0)) > 0:
+			label = "%s (out of fuel)" % e.name
+		else:
+			continue
+		for p in e.get("spots", []):
+			out.append({"pos": p, "label": label})
+	return out
+
+
+## "no rounds: load 9mm..." -> "no rounds"; "low, 10/200 rounds: ..." -> "low on rounds".
+static func _reason(text: String) -> String:
+	var r := text.get_slice(":", 0)
+	if r.begins_with("low,"):
+		return "low on rounds"
+	return r
+
+
+## v2.9.9: the guide line under the compass for the nearest target from `from`
+## while facing `heading` (degrees, 0 = north, as player.heading_degrees()):
+## "Fix next: Turret (no rounds), 14 m NE, on your right  (+2 more)". "" with
+## no targets. One pass over the targets (a few hundred fence pieces at most).
+static func guide_line(targets: Array, from: Vector3, heading: float) -> String:
+	if targets.is_empty():
+		return ""
+	var best: Dictionary = {}
+	var best_d := INF
+	for t in targets:
+		var d := Vector2(t.pos.x - from.x, t.pos.z - from.z).length()
+		if d < best_d:
+			best_d = d
+			best = t
+	var more := "  (+%d more)" % (targets.size() - 1) if targets.size() > 1 else ""
+	if best_d < 3.0:
+		return "Fix next: %s, right here%s" % [best.label, more]
+	var to := Vector2(best.pos.x - from.x, best.pos.z - from.z)
+	var bearing := fposmod(rad_to_deg(atan2(to.x, -to.y)), 360.0)
+	var dir: String = SHORT_DIRS[int(round(bearing / 45.0)) % 8]
+	return "Fix next: %s, %d m %s, %s%s" % [best.label, int(round(best_d)), dir, side(bearing - heading), more]
+
+
+## v2.9.9: "ahead", "on your right", "behind you" or "on your left" for a
+## bearing `rel` degrees clockwise from where you face.
+static func side(rel: float) -> String:
+	var r := fposmod(rel + 180.0, 360.0) - 180.0
+	if absf(r) <= 35.0:
+		return "ahead"
+	if absf(r) >= 145.0:
+		return "behind you"
+	return "on your right" if r > 0.0 else "on your left"
+
+
 ## v2.9.7: how many turrets, floodlights and fence pieces generator `key` would
 ## power: joined to it by cable (through switches that are on, as power.gd runs
 ## it) or plugged in within PLUG_RANGE. Only asked for generators under
-## LOW_FUEL cans; one walk of the cables plus a pass over the defences
+## LOW_FUEL cans (dry ones too since v2.9.9); one walk of the cables plus a pass over the defences
 ## (a few hundred at most).
 static func generator_defences(building, key: String) -> int:
 	var rec: Dictionary = building.pieces.get(key, {})

@@ -356,6 +356,8 @@ func _process(_d: float) -> bool:
 			main.build_mode.range_ring.visible = false
 		if s.get("hammer_ring", false):
 			_hammer_ring_sample(p)
+		if not s.get("dusk_warning", false):
+			main.hud.stop_guide()  # v2.9.9: the siren's compass guide only in its own view
 		if s.get("base_status", false):
 			_base_status_sample()
 			if s.get("status_map", false):  # v2.9.3: the same base on the map, stuck ones marked
@@ -385,7 +387,7 @@ func _process(_d: float) -> bool:
 							break
 				main.waves.siren.emit()
 				main.hud._banner_time = 2.5
-				main.hud._warning_time = 6.0
+				main.hud._warning_time = 6.0  # v2.9.9: the siren also starts the "Fix next" line under the compass
 		elif main.base_status_ui.is_open():
 			main.base_status_ui.toggle()
 		if s.get("power", false):

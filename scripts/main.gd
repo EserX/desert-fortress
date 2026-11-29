@@ -506,7 +506,8 @@ func _ready() -> void:
 				" Your water and green land draw %d of them." % waves.lure if waves.lure > 0 else ""])
 		else:
 			hud.show_banner("Siren! Mutants come at nightfall. Get back to the base.")
-		hud.show_warning(BaseStatus.dusk_warning(BaseStatus.entries(building, water, oases))))
+		hud.show_warning(BaseStatus.dusk_warning(BaseStatus.entries(building, water, oases)))
+		hud.start_guide(func(): return BaseStatus.dusk_targets(BaseStatus.entries(building, water, oases))))
 	shop.upgraded.connect(func(_id): apply_upgrades())
 	mutants.player_hit.connect(_on_player_hit)
 	mutants.piece_hit.connect(_on_piece_attacked)

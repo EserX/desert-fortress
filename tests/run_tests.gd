@@ -3474,6 +3474,7 @@ func _process(_delta: float) -> bool:
 			_test_guide_me()
 			_test_guide_marker()
 			_test_guide_beep()
+			_test_guide_fixed_count()
 			_test_turret_top_up()
 			_test_generator_top_up()
 			_test_events()
@@ -3834,7 +3835,7 @@ func _test_dusk_guide() -> void:
 	b.pieces[gk].fuel = 5.0
 	main.power.tick(0.25)
 	hud._update_guide(0.6)
-	check(not hud._guide_on and hud.guide.text == "All defences ready for the night", "all fixed: the green line: " + hud.guide.text)
+	check(not hud._guide_on and hud.guide.text == "All defences ready for the night  (2 fixed)", "all fixed: the green line counts both: " + hud.guide.text)
 	hud._update_guide(5.0)
 	check(not hud.guide.visible, "then it fades")
 	# Night ends it.
@@ -3907,7 +3908,7 @@ func _test_guide_me() -> void:
 	b.pieces[gk].fuel = 5.0
 	main.power.tick(0.25)
 	hud._update_guide(0.6)
-	check(not hud.guide_is_on() and hud.guide.text == "Nothing left to fix at your base" and not hud.guide_manual, "all fixed: the green line: " + hud.guide.text)
+	check(not hud.guide_is_on() and hud.guide.text == "Nothing left to fix at your base  (1 fixed)" and not hud.guide_manual, "all fixed: the green line: " + hud.guide.text)
 	hud._update_guide(5.0)
 	check(not hud.guide.visible, "then it fades")
 	if ui.is_open():
@@ -4077,6 +4078,78 @@ func _test_guide_beep() -> void:
 		ui.toggle()
 	hud.stop_guide()
 	settings.guide_beep = was_on
+	b.load_data([])
+	main.day_night.restore(day, 10.0)
+	main.power.tick(0.25)
+
+
+## v2.9.14: the green "all ready" line counts the pieces fixed while the guide ran.
+func _test_guide_fixed_count() -> void:
+	var BS = load("res://scripts/base_status.gd")
+	var b = main.building
+	var hud = main.hud
+	var ui = main.base_status_ui
+	var a := {"pos": Vector3(1, 0, 1), "label": "Turret (empty)"}
+	var c := {"pos": Vector3(9, 0, 1), "label": "Sawmill (empty)"}
+	var d := {"pos": Vector3(4, 0, 7), "label": "Furnace (no fuel)"}
+	var seen := {}
+	check(BS.count_fixed(seen, [a, c]) == 0 and seen.size() == 2, "count_fixed: the first list fixes nothing and is remembered")
+	check(BS.count_fixed(seen, [a, c]) == 0, "the same list again: nothing fixed")
+	check(BS.count_fixed(seen, [{"pos": Vector3(1, 0, 1), "label": "Turret (low on rounds)"}, c]) == 0, "a problem that only changes keeps its spot: not fixed")
+	check(BS.count_fixed(seen, [c, d]) == 1 and seen.size() == 2, "the turret gone, a furnace new: 1 fixed, the furnace remembered")
+	check(BS.count_fixed(seen, []) == 2 and seen.is_empty(), "all gone: both fixed")
+	check(BS.done_line(false, 3) == "All defences ready for the night  (3 fixed)" and BS.done_line(true, 1) == "Nothing left to fix at your base  (1 fixed)", "done lines with a count: " + BS.done_line(false, 3))
+	check(BS.done_line(false, 0) == "All defences ready for the night", "nothing fixed: no count")
+	# In play: three problems, fixed in two steps, a fourth one turns up on the way.
+	b.load_data([])
+	main.mutants.clear()
+	hud.stop_guide()
+	var day: int = main.day_night.day
+	main.day_night.restore(day, 10.0)
+	var put := func(t: String, slot: Dictionary) -> String:
+		var ev: Dictionary = b.evaluate(t, slot)
+		return b.place(t, slot, ev.y) if ev.ok else ""
+	var s1: String = put.call("sawmill", {"kind": "obj", "cx": -9, "cz": 9, "dir": 0, "level": 0})
+	var s2: String = put.call("sawmill", {"kind": "obj", "cx": -3, "cz": 12, "dir": 0, "level": 0})
+	var gk: String = put.call("generator", {"kind": "obj", "cx": -7, "cz": 5, "dir": 0, "level": 0})
+	check(s1 != "" and s2 != "" and gk != "", "two sawmills and a generator are built (%s, %s, %s)" % [s1, s2, gk])
+	if s1 == "" or s2 == "" or gk == "":
+		return
+	b.pieces[gk].fuel = 0.0
+	main.power.tick(0.25)
+	main.player.global_position = b.pieces[gk].node.global_position + Vector3(1.0, 0, 0)
+	if not ui.is_open():
+		ui.toggle()
+	check(ui.guide_me() and hud.guide_fixed == 0, "K starts the guide with nothing fixed yet")
+	hud._update_guide(0.6)
+	b.pieces[gk].fuel = 5.0
+	main.power.tick(0.25)
+	hud._update_guide(0.6)
+	main.player.global_position = b.pieces[s1].node.global_position + Vector3(0, 0, 15.0)
+	hud._update_guide(0.6)
+	check(hud.guide_is_on() and hud.guide_fixed == 1, "the generator fuelled: 1 fixed, walking about adds none (%d)" % hud.guide_fixed)
+	var s3: String = put.call("sawmill", {"kind": "obj", "cx": 0, "cz": 12, "dir": 0, "level": 0})
+	check(s3 != "", "a third sawmill is built")
+	if s3 == "":
+		hud.stop_guide()
+		return
+	hud._update_guide(0.6)
+	check(hud.guide.text.contains("(+2 more)"), "a new empty sawmill joins the list: " + hud.guide.text)
+	for k in [s1, s2, s3]:
+		b.pieces[k].input = 5
+		b.connect_cable(gk, k)
+	main.power.tick(0.25)
+	hud._update_guide(0.6)
+	check(not hud.guide_is_on() and hud.guide.text == "Nothing left to fix at your base  (4 fixed)", "all fixed at once: the green line counts all four: " + hud.guide.text)
+	# Stopped and started again: the count starts over.
+	b.pieces[gk].fuel = 0.0
+	main.power.tick(0.25)
+	if not ui.is_open():
+		ui.toggle()
+	check(ui.guide_me() and hud.guide_fixed == 0, "a new guide starts counting from 0")
+	hud.stop_guide()
+	if ui.is_open():
+		ui.toggle()
 	b.load_data([])
 	main.day_night.restore(day, 10.0)
 	main.power.tick(0.25)

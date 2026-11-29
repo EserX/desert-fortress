@@ -2,6 +2,20 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.14 (2026-11-29): The green "all ready" line counts your fixes
+No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.13 "next" list.
+- **Checked first:** the code was clean at the start (v2.9.13 had passed all tests); the full suite was run after the change.
+- **New: a fix count on the green line.** When the compass guide (after the siren, or K on the J page) runs out of things to fix, the green line now says how many pieces were fixed while it ran: "All defences ready for the night  (3 fixed)" or "Nothing left to fix at your base  (4 fixed)". If nothing was counted the line stays as before.
+- **Decisions:**
+  - A "fix" is a spot that was on the guide's list and is gone from it, the same "same spot" test as the v2.9.13 beep. A problem that only changes (empty turret to low on rounds) isn't a fix; a new problem that turns up while the guide runs joins the list and counts once fixed. Several fixed in the same half second all count.
+  - Logic in `base_status.gd` (`count_fixed()`, `spot_key()`, `done_line()`); the HUD keeps the seen spots and the count, reset whenever a guide starts or stops. main.gd untouched.
+  - Not saved (the guide isn't). No save changes.
+- **Tests (1 new, 15 checks; 2 old checks now expect the count):** count_fixed with the first list / the same list / a changed problem / one gone and one new / all gone; done lines with and without a count; in play: K, fuel the generator (1 fixed, walking about adds none), a third empty sawmill joins the list, all fixed at once reads "(4 fixed)", a new guide counts from 0. All tests passed with no Godot errors.
+- New screenshot view `99b_guide_done` (the green line with "(3 fixed)"), checked.
+
+**Try:** leave a turret empty and a generator dry, wait for the 18:30 siren (or press J then K), fix them, and read the count on the green line.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): outposts' pipes on a zoomed map round the outpost; a map layer marking spare sprinklers; the guide skipping pieces you mark "ignore" on the J page.
+
 ## v2.9.13 (2026-11-29): The compass guide beeps when it moves on
 No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.12 "next" list.
 - **Checked first:** all tests passed with no Godot errors before any change.

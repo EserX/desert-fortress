@@ -295,6 +295,40 @@ static func moved_on(last: Dictionary, targets: Array) -> bool:
 	return true
 
 
+## v2.9.14: how many pieces the guide saw that are now fixed. `seen` maps a
+## spot key (spot_key()) to true for every target the guide has named so far;
+## spots missing from `targets` count as fixed and leave `seen`, and new targets
+## join it. One pass over the targets and one over `seen` (a few hundred at most),
+## twice a second while a guide is on.
+static func count_fixed(seen: Dictionary, targets: Array) -> int:
+	var now := {}
+	for t in targets:
+		now[spot_key(t.pos)] = true
+	var fixed := 0
+	for k in seen.keys():
+		if not now.has(k):
+			seen.erase(k)
+			fixed += 1
+	for k in now.keys():
+		seen[k] = true
+	return fixed
+
+
+## v2.9.14: a target's spot as a key (10 cm steps, ground plane), the same
+## "same spot" test moved_on() uses.
+static func spot_key(pos: Vector3) -> Vector2i:
+	return Vector2i(roundi(pos.x * 10.0), roundi(pos.z * 10.0))
+
+
+## v2.9.14: the green line when the guide is done, with how many were fixed
+## ("All defences ready for the night (3 fixed)").
+static func done_line(manual: bool, fixed: int) -> String:
+	var text := "Nothing left to fix at your base" if manual else "All defences ready for the night"
+	if fixed > 0:
+		text += "  (%d fixed)" % fixed
+	return text
+
+
 ## v2.9.9: "ahead", "on your right", "behind you" or "on your left" for a
 ## bearing `rel` degrees clockwise from where you face.
 static func side(rel: float) -> String:

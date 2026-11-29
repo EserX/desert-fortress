@@ -59,6 +59,8 @@ var guide_manual := false   # v2.9.10: started with K on the J page (any time, n
 var marker: Node3D          # v2.9.11: the floating ! over the piece the guide points to (guide_marker.gd)
 var beeper: Node            # v2.9.13: beep when the guide moves on, chime when all is fixed (guide_beep.gd)
 var _guide_last: Dictionary = {}  # v2.9.13: the piece the line named last ({} before the first)
+var _guide_seen: Dictionary = {}  # v2.9.14: spots the guide has listed (base_status.count_fixed())
+var guide_fixed := 0              # v2.9.14: pieces fixed since the guide started
 var _help_time := 12.0
 
 
@@ -327,7 +329,8 @@ const GUIDE_DONE_COLOR := Color(0.6, 1.0, 0.6)
 ## v2.9.9: after the siren, point to the nearest defence the dusk warning
 ## counts until nightfall. `source` returns base_status.dusk_targets(); it is
 ## asked again twice a second, so fixing one moves the guide to the next and
-## fixing the last shows a green "All defences ready" line. Nothing to fix: no guide.
+## fixing the last shows a green "All defences ready" line with how many were
+## fixed (v2.9.14). Nothing to fix: no guide.
 ## v2.9.10: `manual` is K on the J page (base_status.problem_targets()): it runs at
 ## any time of day until everything is fixed or K turns it off, and the siren
 ## leaves it alone (it already covers what the siren's guide would).
@@ -344,6 +347,9 @@ func start_guide(source: Callable, manual := false) -> bool:
 	_guide_source = source
 	_guide_targets = targets
 	_guide_last = {}
+	_guide_seen = {}
+	BaseStatus.count_fixed(_guide_seen, targets)
+	guide_fixed = 0
 	_guide_on = true
 	_guide_refresh = GUIDE_REFRESH
 	_guide_done_time = 0.0
@@ -362,6 +368,8 @@ func stop_guide() -> void:
 	guide_manual = false
 	_guide_targets = []
 	_guide_last = {}
+	_guide_seen = {}
+	guide_fixed = 0
 	_guide_done_time = 0.0
 	guide.visible = false
 	marker.visible = false
@@ -383,11 +391,12 @@ func _update_guide(delta: float) -> void:
 	if _guide_refresh <= 0.0:
 		_guide_refresh = GUIDE_REFRESH
 		_guide_targets = _guide_source.call()
+		guide_fixed += BaseStatus.count_fixed(_guide_seen, _guide_targets)
 		if _guide_targets.is_empty():
 			_guide_on = false
 			_guide_last = {}
 			beeper.chime()
-			guide.text = "Nothing left to fix at your base" if guide_manual else "All defences ready for the night"
+			guide.text = BaseStatus.done_line(guide_manual, guide_fixed)
 			guide_manual = false
 			guide.add_theme_color_override("font_color", GUIDE_DONE_COLOR)
 			_guide_done_time = GUIDE_DONE_TIME

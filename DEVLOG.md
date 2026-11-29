@@ -2,6 +2,17 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.10.3 (2026-11-29): Walker top-up can't loop for ever, and a stall catcher for the game
+This run worked on the same bug as v2.10.2 at the same time (both started from v2.10.1); v2.10.2 landed first, so this entry adds only what it didn't have.
+- **Tried to make the freeze happen:** 4 more full screenshot runs (the third with both CPU cores also kept busy, which made it twice as slow; the fourth with the catcher below attached). All finished every shot with no new errors; the slowest shot took 15 s (27 s under load). Together with v2.10.2's six, ten runs without a freeze, so the bug note stays open.
+- **Fix: walker top-up can't loop for ever.** `mutants.top_up` (each morning and on a new game) spawned walkers *until the count went up* to 8, the kind of loop the bug note named as a suspect: if a new walker ever didn't count, the game would hang. It now counts once and spawns exactly what is missing. Same walkers in the same spots as before (same random numbers in the same order), so worlds don't change.
+- **New tool: `tools/stall_watch.gd`,** for the game itself (v2.10.2's watchdog lives inside the screenshot tool only). Start it, then start the game or any tool with `--remote-debug tcp://127.0.0.1:6007`. When the game sends nothing for 60 s it presses "pause" the way the editor's debugger does; Godot stops between two GDScript lines and the catcher prints the stack (file, line, function) and the locals of the top frames, without killing the game. If the game doesn't pause it says the freeze is outside GDScript (engine, physics or renderer). Script errors are printed with their stack and the game is told to go on. Checked on a stand-in script stuck in a loop (it named the loop's line and its counter), on a script error (stack printed, the script went on and quit normally) and on a full screenshot run (no false alarms).
+- **Decisions:** only the top-up loop changed in the game; nothing saved changed. The catcher uses only Godot's own debugger messages (no outside programs).
+- **Tests (4 new checks):** a full desert gets no more walkers; only missing wanderers are added (a guard doesn't count); no top-up in peaceful mode; the old top-up check still passes. All tests passed with no Godot errors. Screenshots: a full run checked, no visual change.
+
+**Try:** nothing new to see; the game plays the same. If it ever freezes on you, write a line under Player feedback (where you were and what you were doing).
+**Next:** the rest of the Player feedback, one per run: object animations, a backpack, a building manual with categories, oil mining, drone weapon deliveries. Then v2.11 Light and sky.
+
 ## v2.10.2 (2026-11-29): A watchdog for the screenshot freeze
 Bug first: the v2.10.1 run saw the full screenshot run freeze part-way (Godot at full CPU, no more pictures) four times in six tries.
 - **Tried to catch it:** 6 full screenshot runs this time (one alone, then two and three side by side so frames ran slower and the game's timing differed), all 150-odd shots each: **every run finished**, no freeze, no new errors (only the usual "no sound card" line). Also read every `while` loop in the game scripts and the tool: all have an end (`mutants.top_up` always adds a living walker; the blueprint upgrade loops stop at the top tier), so no suspect was found by reading.

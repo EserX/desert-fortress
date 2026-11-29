@@ -90,10 +90,14 @@ func random_spot(rng: RandomNumberGenerator) -> Vector3:
 func top_up(day: int) -> int:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("mutants:%d:%d" % [world_seed, day])
-	var n := 0
-	while not peaceful and alive().filter(func(m): return not m.hunter and m.guard_of < 0).size() < WANDERERS:
+	if peaceful:
+		return 0
+	# v2.10.2: counted once, then a fixed number of spawns. It used to spawn
+	# until the count went up, which would never end if a new walker didn't
+	# count (a suspect for the screenshot-run freeze).
+	var n := maxi(WANDERERS - alive().filter(func(m): return not m.hunter and m.guard_of < 0).size(), 0)
+	for i in n:
 		spawn("walker", random_spot(rng))
-		n += 1
 	return n
 
 

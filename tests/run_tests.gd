@@ -632,6 +632,17 @@ func _test_mutants() -> void:
 	check(ms.alive().size() == 1, "older saves keep the walkers already there")
 	ms.clear()
 	check(ms.top_up(2) == ms.WANDERERS and ms.alive().size() == ms.WANDERERS, "each morning the walkers are topped up")
+	# v2.10.2: a fixed number of spawns, not "until the count goes up".
+	check(ms.top_up(3) == 0 and ms.alive().size() == ms.WANDERERS, "a full desert gets no more walkers")
+	ms.clear()
+	ms.spawn("walker", Vector3(80, 0, 80))
+	ms.spawn("walker", Vector3(-80, 0, 80)).guard_of = 0  # a guard doesn't count as a wanderer
+	check(ms.top_up(4) == ms.WANDERERS - 1 and ms.alive().size() == ms.WANDERERS + 1, "top-up only adds the missing wanderers")
+	ms.peaceful = true
+	check(ms.top_up(5) == 0, "no top-up in peaceful mode")
+	ms.peaceful = false
+	ms.clear()
+	ms.top_up(2)  # back to the desert the checks below had before
 	# Death by walker.
 	main.survival.health = 5.0
 	main._on_player_hit(12.0, player.global_position + Vector3(0, 0, -2))

@@ -4,6 +4,15 @@
 <!-- Write bugs, feelings and ideas here. Each run handles these BEFORE roadmap items. -->
 <!-- Example: - Sprint feels too slow. - Fell through the ground near a big rock. -->
 
+what are these 3 brown blocks near the well?
+objects animations are missing
+need to add backpack to carry more items
+need to have some king of building manual with building categories:
+traps
+building (include pre-built some builing like cabins, platforms or towers)
+ultimate money making object should be oil mining.
+include weapon deliveries purchasable from drone. and more weapon selection please.
+
 ## Milestones
 One version per development run, in this order. The full plan with reasons is in the "Desert Fortress: Version Plan" doc. Player feedback above always comes first.
 

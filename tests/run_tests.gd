@@ -565,10 +565,13 @@ func _test_mutants() -> void:
 	w.rotation.y = 0.0
 	check(not w.notices_target(false), "it doesn't see you behind its back")
 	w.position = Vector3(8, py, -14)
-	check(w.notices_target(false), "but it hears you when you are close")
+	player.velocity = Vector3(0, 0, 3.0)  # walking
+	check(w.notices_target(false), "but it hears your footsteps when you are close")
 	player.crouching = true
 	check(not w.notices_target(false), "crouching keeps you quiet")
 	player.crouching = false
+	player.velocity = Vector3.ZERO
+	check(not w.notices_target(false), "and so does standing still (v2.10)")
 	w.position = Vector3(8, py, -34)
 	w.rotation.y = PI
 	check(not w.notices_target(false), "26 m away it doesn't notice you")
@@ -842,7 +845,7 @@ func _test_pistol() -> void:
 	w.rotation.y = atan2(-1, 0)  # looking away
 	check(w.state == w.State.WANDER, "the walker is minding its own business")
 	g.try_fire()
-	check(w.state == w.State.CHASE, "a gunshot 27 m away brings it running")
+	check(w.state == w.State.SEARCH and w.last_known.distance_to(player.global_position) < 0.5, "a gunshot 27 m away brings it to look where it came from: " + w.debug_line())
 	ms.clear()
 	var data: Dictionary = JSON.parse_string(JSON.stringify(main.collect_save_data()))
 	g.mag = {}
@@ -3484,6 +3487,7 @@ func _process(_delta: float) -> bool:
 			_test_turret_top_up()
 			_test_generator_top_up()
 			_test_top_up_places()
+			_test_senses()
 			_test_events()
 			_start_shelter()
 		4280:
@@ -7456,3 +7460,163 @@ func _test_events() -> void:
 	ev.plan_day(dn.day)
 	dn.hour = 9.0
 	ev.tick(0.25)
+
+
+## v2.10: mutant senses. Light on you (day, shade, storm, moon, fires,
+## floodlights, your muzzle flash), footsteps and noises, searching where it
+## last knew you were.
+func _test_senses() -> void:
+	const Senses = preload("res://scripts/senses.gd")
+	const Mutant = preload("res://scripts/mutant.gd")
+	var ms = main.mutants
+	var sn = main.senses
+	var b = main.building
+	var player = main.player
+	b.load_data([])
+	ms.clear()
+	var was_shade: bool = main.in_shade
+	# The numbers.
+	check(is_equal_approx(Senses.ambient(false, 0.0, false, false), 1.0) and is_equal_approx(Senses.ambient(false, 0.0, false, true), Senses.SHADE_LIGHT), "full sun 1.0, shade %.1f" % Senses.SHADE_LIGHT)
+	check(is_equal_approx(Senses.ambient(false, 0.0, true, false), Senses.STORM_LIGHT) and Senses.ambient(true, 1.0, false, false) < Senses.STORM_LIGHT, "a sandstorm dims it, a moonlit night more")
+	check(Senses.ambient(true, 0.0, false, false) < Senses.ambient(true, 1.0, false, false), "the moon helps them see")
+	var day_ok := true
+	for t in Mutant.TYPES:
+		var st: Dictionary = Mutant.TYPES[t]
+		if not is_equal_approx(Senses.sight_range(st.sight, st.sight_night, 1.0, false), st.sight):
+			day_ok = false
+		# Old hearing: hear x1.6 sprinting, x1 walking, x0.5 crouching.
+		if Senses.hear_range(Senses.footstep_noise(true, false, true), st.hear) > st.hear * 1.6 or Senses.hear_range(Senses.footstep_noise(true, false, false), st.hear) > st.hear or Senses.hear_range(Senses.footstep_noise(true, true, false), st.hear) > st.hear * 0.5:
+			day_ok = false
+	check(day_ok, "by day in the open every type sees as far as before and hears no further (day play no harder)")
+	var w_st: Dictionary = Mutant.TYPES.walker
+	check(Senses.sight_range(w_st.sight, w_st.sight_night, 0.1, false) < w_st.sight_night * 0.7, "a dark night hides you (walker sight %.1f m)" % Senses.sight_range(w_st.sight, w_st.sight_night, 0.1, false))
+	check(Senses.sight_range(w_st.sight, w_st.sight_night, 1.0, true) < w_st.sight * 0.75, "crouching makes you harder to spot")
+	check(Senses.fire_light(2.0) > 0.7 and Senses.fire_light(Senses.FIRE_REACH) == 0.0, "a fire lights you up close, not far off")
+	check(Senses.flood_light(Vector3(0, 0, -10), Vector3(0, 0, -1)) >= 0.99 and Senses.flood_light(Vector3(0, 0, 10), Vector3(0, 0, -1)) == 0.0 and Senses.flood_light(Vector3(2, 0, 2), Vector3(0, 0, -1)) > 0.5, "a floodlight shows you in its beam and right under it, not behind it")
+	# In play: a dark night.
+	var py: float = main.terrain.surface_height(8, -8)
+	player.position = Vector3(8, py, -8)
+	player.velocity = Vector3.ZERO
+	player.crouching = false
+	sn.update()
+	sn.moon = 0.0
+	var w = ms.spawn("walker", Vector3(8, 0, -20))
+	w.rotation.y = PI  # facing you
+	check(not w.notices_target(true), "on a dark night it misses you standing still 12 m away: " + w.debug_line())
+	check(w.notices_target(false), "by day it sees you there: " + w.debug_line())
+	w.position = Vector3(8, py, -17)
+	check(w.notices_target(true), "on a dark night it still sees you 9 m away")
+	w.position = Vector3(8, py, -27)
+	# A lit fire pit beside you.
+	var slot := {"kind": "obj", "cx": 2, "cz": -2, "dir": 0, "level": 0}
+	var fk: String = b.place("fire_pit", slot, b.evaluate("fire_pit", slot).y)
+	b.pieces[fk].burn = 300.0
+	main.power.tick(0.25)
+	var fire: Vector3 = b.pieces[fk].node.global_position
+	player.position = Vector3(fire.x + 1.2, main.terrain.surface_height(fire.x + 1.2, fire.z), fire.z)
+	w.position = player.position + Vector3(0, 0, -19)
+	sn.update()
+	sn.moon = 0.0
+	check(sn.local_light > 0.7 and w.notices_target(true), "by a lit fire it sees you 19 m away at night: " + w.debug_line())
+	b.pieces[fk].burn = 0.0
+	main.power.tick(0.25)
+	sn.update()
+	check(not w.notices_target(true), "the fire out, it doesn't: " + w.debug_line())
+	# Your muzzle flash.
+	sn.flash()
+	check(w.notices_target(true), "a shot lights you up for a moment")
+	sn._process(Senses.FLASH_SECONDS + 0.05)
+	sn.update()
+	check(not w.notices_target(true), "and then you are dark again")
+	b.load_data([])
+	# A floodlight shining on you.
+	slot = {"kind": "obj", "cx": 2, "cz": -2, "dir": 0, "level": 0}
+	var lk: String = b.place("floodlight", slot, b.evaluate("floodlight", slot).y)
+	var lamp: Dictionary = b.pieces[lk]
+	b.set_powered(lamp, true)
+	var fwd: Vector3 = -lamp.light.global_transform.basis.z
+	fwd = Vector3(fwd.x, 0, fwd.z).normalized()
+	var spot: Vector3 = lamp.light.global_position + fwd * 10.0
+	player.position = Vector3(spot.x, main.terrain.surface_height(spot.x, spot.z), spot.z)
+	w.position = player.position + fwd * 19.0
+	w.rotation.y = atan2(fwd.x, fwd.z)  # facing back down the beam
+	sn.update()
+	sn.moon = 0.0
+	check(w.notices_target(true), "in a floodlight's beam it sees you 19 m away at night: " + w.debug_line())
+	b.set_powered(lamp, false)
+	sn.update()
+	check(not w.notices_target(true), "the light off, it doesn't")
+	b.load_data([])
+	# Shade and storms by day.
+	player.position = Vector3(8, py, -8)
+	w.position = Vector3(8, py, -29)
+	w.rotation.y = PI
+	main.in_shade = true
+	sn.update()
+	check(not w.notices_target(false), "in the shade it misses you 21 m away by day: " + w.debug_line())
+	main.in_shade = false
+	sn.update()
+	check(w.notices_target(false), "in full sun it sees you there")
+	ms.storm = true
+	check(not w.notices_target(false), "a sandstorm hides you too")
+	ms.storm = false
+	# Footsteps.
+	w.rotation.y = 0.0  # its back to you
+	w.position = Vector3(8, py, -18)
+	player.velocity = Vector3(0, 0, 3.0)
+	check(not w.notices_target(false), "walking 10 m behind it, it doesn't hear you")
+	player.sprinting = true
+	check(w.notices_target(false), "sprinting, it does: " + w.debug_line())
+	player.sprinting = false
+	player.velocity = Vector3.ZERO
+	ms.clear()
+	# Noises: go and look.
+	w = ms.spawn("walker", Vector3(8, py, -38))
+	check(ms.alert(Vector3(8, py, -8), 45.0) == 1 and w.state == Mutant.State.SEARCH and w.last_known.distance_to(Vector3(8, py, -8)) < 0.1, "a pistol shot 30 m away: it comes to look (" + w.debug_line() + ")")
+	var left: float = w._search_left
+	w._search_left -= 3.0
+	w.hear_noise(Vector3(9, py, -9))
+	check(is_equal_approx(w._search_left, left - 3.0), "the same noise again doesn't start the search over")
+	w._search_to = w.global_position
+	w._search(0.1)
+	check(w._search_arrived and is_equal_approx(w._search_left, Mutant.SEARCH_SECONDS), "at the spot it searches for %.0f s" % Mutant.SEARCH_SECONDS)
+	w._search(Mutant.SEARCH_SECONDS + 0.1)
+	check(w.state == Mutant.State.WANDER and w.home.distance_to(w.global_position) < 0.1, "then gives up and wanders there")
+	ms.clear()
+	w = ms.spawn("walker", Vector3(8, py, -20))
+	var w2 = ms.spawn("walker", Vector3(8, py, -30))
+	check(sn.noise(Vector3(8, py, -8), "dig") == 1 and w.state == Mutant.State.SEARCH and w2.state == Mutant.State.WANDER, "digging is heard 12 m away, not 22")
+	ms.clear()
+	slot = {"kind": "obj", "cx": 2, "cz": -2, "dir": 0, "level": 0}
+	var gk: String = b.place("generator", slot, b.evaluate("generator", slot).y)
+	b.pieces[gk].running = true
+	var gp: Vector3 = b.pieces[gk].node.global_position
+	w = ms.spawn("walker", gp + Vector3(10, 0, 0))
+	var h = ms.spawn("walker", gp + Vector3(0, 0, 10))
+	h.make_hunter(Vector3.ZERO)
+	sn.hum()
+	check(w.state == Mutant.State.SEARCH and h.state == Mutant.State.WANDER, "a running generator draws a wanderer 10 m off; wave mutants ignore the hum")
+	b.load_data([])
+	ms.clear()
+	# Losing you: it searches where it last knew you were.
+	player.position = Vector3(8, py, -8)
+	w = ms.spawn("walker", Vector3(8, py, -13))
+	w.rotation.y = PI
+	sn.update()
+	sn.moon = 0.0
+	w._decide(true)
+	check(w.state == Mutant.State.CHASE, "a walker 5 m off spots you at night")
+	var seen_at: Vector3 = player.global_position
+	player.position = Vector3(8, main.terrain.surface_height(8, 12), 12)  # off into the dark, 25 m away
+	for i in 17:
+		w._decide(true)
+	check(w.state == Mutant.State.SEARCH and w.last_known.distance_to(seen_at) < 0.1, "out of sight and earshot for %.0f s it goes to search where it last saw you: %s" % [Mutant.MEMORY, w.debug_line()])
+	h = ms.spawn("walker", Vector3(8, py, -8))
+	h.make_hunter(Vector3(200, 0, 200))
+	h._set_state(Mutant.State.CHASE)
+	for i in 17:
+		h._decide(true)
+	check(h.state == Mutant.State.CHASE, "a wave mutant within %.0f m still smells you in the dark" % Mutant.SMELL)
+	ms.clear()
+	main.in_shade = was_shade
+	player.position = Vector3(8, py, -8)

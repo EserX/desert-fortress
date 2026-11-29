@@ -4,6 +4,7 @@ extends Node3D
 
 const Mutant = preload("res://scripts/mutant.gd")
 const Spit = preload("res://scripts/spit.gd")
+const Senses = preload("res://scripts/senses.gd")
 
 const WANDERERS := 5         # walkers roaming the desert by day
 const MIN_BASE_DIST := 70.0  # never spawn closer than this to the flag
@@ -26,6 +27,8 @@ var health_mult := 1.0  # difficulty
 var peaceful := false   # peaceful mode (v1.19): no walkers roam the desert
 ## v2.3: a sandstorm is blowing (they see as little as at night).
 var storm := false
+## v2.10: the Senses node (light on the player, noises); null in some tests.
+var senses: Node
 ## Raids' raid_point (plants and pipes for wave mutants to wreck), given to each mutant.
 var raid := Callable()
 var _sounds := {}
@@ -112,12 +115,18 @@ func spits() -> Array:
 	return get_children().filter(func(c): return c is Spit)
 
 
-## A loud noise (a gunshot): mutants within radius come to look.
-func alert(pos: Vector3, radius: float) -> int:
+## A noise at pos (a gunshot, a blast, digging, a generator) that carries
+## radius metres (scaled by each mutant's hearing): wandering and searching
+## mutants in reach go to look where it came from (v2.10). A hum (generators,
+## machines) is ignored by wave mutants, who are after the base anyway.
+## Returns how many heard it.
+func alert(pos: Vector3, radius: float, hum := false) -> int:
 	var n := 0
-	for m in alive():
-		if m.state == Mutant.State.WANDER and m.global_position.distance_to(pos) < radius:
-			m.hear_noise()
+	for m in alive():  # every living mutant (a few dozen at most), per noise
+		if hum and m.hunter:
+			continue
+		if m.state in [Mutant.State.WANDER, Mutant.State.SEARCH] and m.global_position.distance_to(pos) < Senses.hear_range(radius, float(m.stats.hear)):
+			m.hear_noise(pos)
 			n += 1
 	return n
 

@@ -6,10 +6,14 @@ extends CharacterBody3D
 ## take_hit(); at 0 health it falls over and sinks into the sand.
 ## Hits knock it back and stagger it (v2.0), blasts throw it, and a long fall
 ## (off a roof, into a deep pit) hurts.
+## v2.10 senses: it spots you in a cone, further the more light is on you
+## (senses.gd), hears your footsteps and other noises, and when it loses you
+## it goes to where it last saw or heard you and searches before giving up.
 
 const LowPoly = preload("res://scripts/lowpoly.gd")
+const Senses = preload("res://scripts/senses.gd")
 
-enum State { WANDER, CHASE, ATTACK, DEAD, BREAK, SPIT }
+enum State { WANDER, CHASE, ATTACK, DEAD, BREAK, SPIT, SEARCH }
 
 ## Stats per mutant type. Later versions add more types here.
 ## scale: model size (x, y, z); push: how far hits knock it back and how long
@@ -76,6 +80,15 @@ const STAGGER_MAX := 1.5
 ## Falls higher than this hurt, by FALL_DAMAGE per metre more.
 const FALL_SAFE := 2.5
 const FALL_DAMAGE := 22.0
+## v2.10: a chasing mutant that neither sees, hears nor smells you for this
+## long goes to search where it last knew you were.
+const MEMORY := 4.0
+## Searching: it gives up this long after reaching the spot (or this long on
+## the way there, if it can't get there).
+const SEARCH_SECONDS := 8.0
+const SEARCH_TRAVEL := 25.0
+## How far round the spot it looks.
+const SEARCH_RADIUS := 5.0
 ## _wreck_key while it goes for a plant or pipe rather than a piece.
 const RAID_KEY := "#raid"
 
@@ -132,6 +145,16 @@ var _walk_v := Vector3.ZERO   # its own walking velocity (without the knock)
 var _air_top := -INF          # highest point since it left the ground
 var _launched := false        # thrown up this frame: don't snap back to the floor
 var _los := false             # line of sight to the target, refreshed a few times a second
+## v2.10: where it last saw or heard you (or heard a noise), Vector3.INF if nowhere.
+var last_known := Vector3.INF
+## Seconds since it last knew where you were (while chasing).
+var _memory := 0.0
+## Searching: the spot it is heading for now, seconds left, and whether it got there.
+var _search_to := Vector3.ZERO
+var _search_left := 0.0
+var _search_arrived := false
+## What its senses made of you at the last check (for debug_line() and tests).
+var sense := {"light": 1.0, "sight": 0.0, "hear": 0.0, "d": 0.0, "how": ""}
 var _wander_to := Vector3.ZERO
 var _wander_wait := 0.0
 var _think := 0.0
@@ -293,10 +316,33 @@ func is_headshot(point: Vector3) -> bool:
 	return point.y - global_position.y > 1.5 * float(stats.scale.y)
 
 
-## Heard a gunshot: come after the player.
-func hear_noise() -> void:
-	if not is_dead() and state == State.WANDER and target and not target_dead.call():
-		_set_state(State.CHASE)
+## Heard a noise at pos (a gunshot, digging, a generator): go and look.
+func hear_noise(pos: Vector3) -> void:
+	if is_dead() or not (state == State.WANDER or state == State.SEARCH):
+		return
+	if state == State.SEARCH and last_known != Vector3.INF and Vector2(pos.x - last_known.x, pos.z - last_known.z).length() < SEARCH_RADIUS:
+		return  # the same noise again (a humming generator): keep searching as it was
+	if state == State.WANDER:
+		_play("groan", 1.05)
+	search_at(pos)
+
+
+## Go to pos and search round it for a while (then back to wandering).
+func search_at(pos: Vector3) -> void:
+	last_known = pos
+	_search_to = pos
+	_search_left = SEARCH_TRAVEL
+	_search_arrived = false
+	_attack_t = -1.0
+	state = State.SEARCH
+
+
+## One line on what it senses, for tests and debugging:
+## "Walker SEARCH light 0.25 sight 12.2 m hear 8.0 m at 14.0 m (heard) last (3, -8)".
+func debug_line() -> String:
+	var names := ["WANDER", "CHASE", "ATTACK", "DEAD", "BREAK", "SPIT", "SEARCH"]
+	var last := "-" if last_known == Vector3.INF else "(%d, %d)" % [roundi(last_known.x), roundi(last_known.z)]
+	return "%s %s light %.2f sight %.1f m hear %.1f m at %.1f m (%s) last %s" % [stats.name, names[state], sense.light, sense.sight, sense.hear, sense.d, sense.how if sense.how != "" else "nothing", last]
 
 
 func is_dead() -> bool:
@@ -319,7 +365,7 @@ func take_hit(damage: float, point: Vector3, dir: Vector3, force := HIT_KNOCK, s
 		_die(dir)
 		return
 	_play("hurt", 0.9)
-	if state == State.WANDER:
+	if state == State.WANDER or state == State.SEARCH:
 		_set_state(State.CHASE)
 
 
@@ -387,31 +433,52 @@ func _die(dir: Vector3) -> void:
 
 
 func _set_state(s: State) -> void:
-	if s == State.CHASE and state == State.WANDER:
+	if s == State.CHASE and (state == State.WANDER or state == State.SEARCH):
 		_play("groan", 1.15)
 		spotted.emit(self)
+		_memory = 0.0
+		if target:
+			last_known = target.global_position
 	state = s
 
 
-## True if the walker can see or hear the target right now.
-func notices_target(night: bool) -> bool:
+## True if it can see or hear the target right now (v2.10: sight depends on
+## the light on you and crouching, hearing on the noise you make).
+## While chasing (`chasing`), anything in plain sight within CHASE_SIGHT times
+## the spotting range counts, whichever way it faces.
+func notices_target(night: bool, chasing := false) -> bool:
 	if target == null or target_dead.call():
 		return false
+	var sn = get_parent().get("senses") if get_parent() else null
+	var storm: bool = get_parent() != null and get_parent().get("storm") == true
 	var to: Vector3 = target.global_position - global_position
 	var d := to.length()
-	var hear: float = stats.hear * (1.6 if target.get("sprinting") else (0.5 if target.get("crouching") else 1.0))
-	if d < hear:
-		return true
-	var sight: float = stats.sight_night if night else stats.sight
+	var light := Senses.ambient(night, 0.0, storm, false)
+	var noise := Senses.footstep_noise(true, target.get("crouching") == true, target.get("sprinting") == true)
+	if sn:
+		light = sn.player_light(night, storm)
+		noise = sn.player_noise()
+	var hear := Senses.hear_range(noise, float(stats.hear))
+	var sight := Senses.sight_range(float(stats.sight), float(stats.sight_night), light, target.get("crouching") == true)
 	if hunter:
 		sight *= 1.5
+	if chasing:
+		sight *= Senses.CHASE_SIGHT
+	sense = {"light": light, "sight": sight, "hear": hear, "d": d, "how": ""}
+	if d < hear:
+		sense.how = "heard"
+		return true
 	if d > sight:
 		return false
 	# Only in front of it (a wide cone) and in plain sight.
-	var fwd := -global_transform.basis.z
-	if fwd.dot(Vector3(to.x, 0, to.z).normalized()) < -0.2:
-		return false
-	return has_line_of_sight()
+	if not chasing:
+		var fwd := -global_transform.basis.z
+		if fwd.dot(Vector3(to.x, 0, to.z).normalized()) < -0.2:
+			return false
+	if has_line_of_sight():
+		sense.how = "seen"
+		return true
+	return false
 
 
 func has_line_of_sight() -> bool:
@@ -453,8 +520,8 @@ func _physics_process(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	_spit_cd = maxf(_spit_cd - delta, 0.0)
 	_think -= delta
-	# A sandstorm (v2.3) cuts their sight like the dark does.
-	var night: bool = get_parent().get("night") == true or get_parent().get("storm") == true
+	# A sandstorm (v2.3) cuts their sight too (notices_target reads it).
+	var night: bool = get_parent().get("night") == true
 	if _think <= 0.0:
 		_think = 0.25
 		_decide(night)
@@ -527,6 +594,9 @@ func _physics_process(delta: float) -> void:
 				state = State.CHASE
 		State.BREAK:
 			_break(delta)
+		State.SEARCH:
+			speed = stats.march
+			want = _search(delta)
 		State.SPIT:
 			_attack_t += delta
 			var to: Vector3 = target.global_position - global_position
@@ -793,7 +863,7 @@ func _decide(night: bool) -> void:
 			# Someone in reach and in plain sight? Go for them instead.
 			if target and not target_dead.call() and target.global_position.distance_to(global_position) < stats.reach and has_line_of_sight():
 				state = State.CHASE
-		State.WANDER:
+		State.WANDER, State.SEARCH:
 			if notices_target(night):
 				_set_state(State.CHASE)
 			elif hunter and target and not target_dead.call() and target.global_position.distance_to(global_position) < SMELL:
@@ -804,11 +874,48 @@ func _decide(night: bool) -> void:
 				_wander_to = home
 				return
 			var d: float = target.global_position.distance_to(global_position)
-			if d > stats.lose * (1.5 if hunter else 1.0):
-				state = State.WANDER
-				if not hunter and guard_of < 0:
-					home = global_position
-				_wander_to = home
+			if notices_target(night, true) or (hunter and d < SMELL):
+				last_known = target.global_position
+				_memory = 0.0
+			else:
+				_memory += 0.25
+			if _memory > MEMORY and last_known != Vector3.INF:
+				search_at(last_known)  # lost you: look where you were
+			elif d > stats.lose * (1.5 if hunter else 1.0):
+				_give_up()
+
+
+## Done searching (or out of range): back to wandering. A wanderer settles
+## where it is, a guard goes back to its oasis, a wave mutant back to the base.
+func _give_up() -> void:
+	state = State.WANDER
+	if not hunter and guard_of < 0:
+		home = global_position
+	_wander_to = home
+
+
+## Searching: walk to the spot, then look round it until the time is up.
+## Returns the way it wants to walk.
+func _search(delta: float) -> Vector3:
+	_search_left -= delta
+	if _search_left <= 0.0:
+		_give_up()
+		return Vector3.ZERO
+	var to := _search_to - global_position
+	to.y = 0.0
+	if to.length() > 1.2:
+		return to.normalized()
+	if not _search_arrived:
+		_search_arrived = true
+		_search_left = SEARCH_SECONDS
+	# At the spot: look about, then try somewhere close by.
+	_wander_wait -= delta
+	if _wander_wait <= 0.0:
+		_wander_wait = _rng.randf_range(1.0, 2.5)
+		var a := _rng.randf() * TAU
+		var base := last_known if last_known != Vector3.INF else global_position
+		_search_to = base + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(1.5, SEARCH_RADIUS)
+	return Vector3.ZERO
 
 
 func _face(dir: Vector3, t: float) -> void:

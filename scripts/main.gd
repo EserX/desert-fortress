@@ -54,6 +54,7 @@ const Furnace = preload("res://scripts/furnace.gd")
 const Events = preload("res://scripts/events.gd")
 const Sledge = preload("res://scripts/sledge.gd")
 const Purifier = preload("res://scripts/purifier.gd")
+const Senses = preload("res://scripts/senses.gd")
 
 ## Testing aid (temporary): a green box by the spawn point that holds a full
 ## stack of every item and tops your cash up to $2000 each time you open it.
@@ -133,6 +134,7 @@ var waves: Waves
 var guns: Guns
 var traps: Traps
 var power: Power
+var senses: Senses
 var turrets: Turrets
 var shop: Shop
 var shop_ui: ShopUI
@@ -337,6 +339,16 @@ func _ready() -> void:
 	power.water = water
 	add_child(power)
 
+	senses = Senses.new()  # v2.10: light on you and noises, for the mutants
+	senses.name = "Senses"
+	senses.player = player
+	senses.building = building
+	senses.day_night = day_night
+	senses.mutants = mutants
+	senses.in_shade = func(): return in_shade
+	add_child(senses)
+	mutants.senses = senses
+
 	waves = Waves.new()
 	waves.name = "Waves"
 	waves.mutants = mutants
@@ -517,6 +529,7 @@ func _ready() -> void:
 	melee.hit_landed.connect(hud.show_hitmarker)
 	guns.hit_landed.connect(hud.show_hitmarker)
 	guns.fired.connect(mutants.alert)
+	guns.fired.connect(func(_p, _l): senses.flash())
 	hud.guns = guns
 	survival.warning.connect(hud.show_banner)
 	water.message.connect(hud.show_banner)
@@ -826,6 +839,7 @@ func dig_at(p: Vector3, filling := false, tool := "shovel") -> String:
 	if not terrain.dig(p.x, p.z):
 		inventory.remove(layer, 1)
 		return "Bedrock: you can't dig any deeper here"
+	senses.noise(p, "dig")
 	return ""
 
 

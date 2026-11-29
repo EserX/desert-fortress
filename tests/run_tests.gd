@@ -3469,6 +3469,7 @@ func _process(_delta: float) -> bool:
 			_test_problem_marks()
 			_test_spare_sprinklers()
 			_test_map_outpost_focus()
+			_test_status_outposts()
 			_test_dusk_warning()
 			_test_dusk_low_fuel()
 			_test_low_gen_marks()
@@ -3791,6 +3792,107 @@ func _test_map_outpost_focus() -> void:
 		oa.list[i].claimed = was[i]
 	ui.focus = -1
 	ui.zoom = 1.0
+
+
+## v2.9.18: the base status page lists each outpost's pieces under its own heading.
+func _test_status_outposts() -> void:
+	var BS = load("res://scripts/base_status.gd")
+	var b = main.building
+	var oa = main.oases
+	b.load_data([])
+	main.mutants.clear()
+	var day: int = main.day_night.day
+	main.day_night.restore(day, 10.0)
+	var was: Array = []
+	for o in oa.list:
+		was.append(o.claimed)
+		o.claimed = false
+	var put := func(t: String, slot: Dictionary) -> String:
+		var ev: Dictionary = b.evaluate(t, slot)
+		return b.place(t, slot, ev.y) if ev.ok else ""
+	var gk: String = put.call("generator", {"kind": "obj", "cx": -9, "cz": 9, "dir": 0, "level": 0})
+	var bf: String = put.call("electric_fence", {"kind": "edge", "cx": -12, "cz": 3, "dir": 0, "level": 0})
+	check(gk != "" and bf != "", "a generator and a fence piece at the base")
+	main.power.tick(0.25)
+	var list: Array = BS.entries(b, main.water, oa)
+	check(list.all(func(e): return e.outpost == -1 and not e.has("near")), "with no outposts everything is at the base")
+	check(BS.page_rows(list) == list, "only base pieces: no headings, the page looks as before")
+	oa.list[0].claimed = true
+	oa._apply_zones()
+	var post: Vector3 = oa.list[0].post_pos
+	var pond: Vector3 = oa.list[0].pos
+	var away := Vector2(post.x - pond.x, post.z - pond.z).normalized()
+	# Find free squares near the post, away from the pond.
+	var near_slot := func(t: String, kind: String, dist: float) -> String:
+		for turn in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0]:
+			for extra in [0.0, 2.0, 4.0]:
+				var d: Vector2 = away.rotated(float(turn)) * (dist + float(extra))
+				var slot := {"kind": kind, "cx": int(floor((post.x + d.x) / b.CELL)), "cz": int(floor((post.z + d.y) / b.CELL)), "dir": 0, "level": 0}
+				var k: String = put.call(t, slot)
+				if k != "":
+					return k
+		return ""
+	var ok: String = near_slot.call("generator", "obj", 4.0)
+	var of: String = near_slot.call("electric_fence", "edge", 8.0)
+	check(ok != "" and of != "", "a generator and a fence piece at outpost 1")
+	if ok == "" or of == "":
+		for i in was.size():
+			oa.list[i].claimed = was[i]
+		oa._apply_zones()
+		b.load_data([])
+		return
+	b.pieces[ok].fuel = 0.0
+	b.pieces[gk].fuel = 3.0
+	main.power.tick(0.25)
+	list = BS.entries(b, main.water, oa)
+	var find := func(key: String) -> Dictionary:
+		for e in list:
+			if e.key == key or e.get("keys", []).has(key):
+				return e
+		return {}
+	var oe: Dictionary = find.call(ok)
+	check(oe.outpost == 0 and oe.where == "at outpost 1", "the outpost's generator knows its outpost: %s, %s" % [oe.get("outpost"), oe.get("where")])
+	check(oe.get("near", "").ends_with("of the post") or oe.get("near", "") == "by the post", "and where it stands from the post: " + str(oe.get("near")))
+	var p: Vector3 = b.pieces[ok].node.global_position
+	check(BS.near_post(post + Vector3(0, 0, -9), post) == "9 m north of the post" and BS.near_post(post + Vector3(1, 0, 1), post) == "by the post", "near_post: %s, %s" % [BS.near_post(post + Vector3(0, 0, -9), post), BS.near_post(post + Vector3(1, 0, 1), post)])
+	check(absf(float(oe.post_dist) - Vector2(p.x - post.x, p.z - post.z).length()) < 0.01, "its distance is from the post")
+	var fb: Dictionary = find.call(bf)
+	var fo: Dictionary = find.call(of)
+	check(not fb.is_empty() and not fo.is_empty() and fb != fo and fb.state == fo.state and fb.text == fo.text, "the same stuck fence at the base and the outpost makes two lines, not one")
+	check(fb.outpost == -1 and fo.outpost == 0 and fo.has("near"), "each in its own place")
+	var parts: Array = BS.sections(list)
+	check(parts.size() == 2 and parts[0].outpost == -1 and parts[1].outpost == 0, "two parts: the base first, then outpost 1")
+	check(parts[0].entries.size() == 2 and parts[1].entries.size() == 2, "two pieces in each")
+	check(parts[1].entries[0].state == BS.STUCK, "stuck ones first at the outpost too")
+	check(parts[0].title == "BASE  (2 pieces: 1 stuck)" and parts[1].title == "OUTPOST 1  (2 pieces: 2 stuck)", "titles: %s / %s" % [parts[0].title, parts[1].title])
+	var rows: Array = BS.page_rows(list)
+	check(rows.size() == 6 and rows[0].has("heading") and rows[3].has("heading") and rows[3].heading.begins_with("OUTPOST 1"), "the rows: BASE, its 2, OUTPOST 1, its 2")
+	# Nothing at the base but at an outpost: still headed.
+	var only: Array = list.filter(func(e): return e.outpost == 0)
+	var r2: Array = BS.page_rows(only)
+	check(r2.size() == 3 and r2[0].heading.begins_with("OUTPOST 1"), "only outpost pieces: one heading")
+	check(BS.section_title(-1, []) == "BASE  (0 pieces: none stuck)", "an empty title doesn't break")
+	# The page.
+	var ui = main.base_status_ui
+	if main.map_ui.is_open():
+		main.map_ui.toggle()
+	if not ui.is_open():
+		ui.toggle()
+	ui.refresh()
+	check(ui.rows.size() == ui.list.size() + 2 and ui.rows[0].has("heading"), "the page draws the headings (%d rows for %d lines)" % [ui.rows.size(), ui.list.size()])
+	var hi: int = -1
+	for i in ui.rows.size():
+		if i > 0 and ui.rows[i].has("heading"):
+			hi = i
+	check(hi > 0 and ui.visible_rows(hi + 1) == hi and ui.visible_rows(99) == ui.rows.size() and ui.visible_rows(1) == 0, "a heading never ends the page without its lines (%d, %d)" % [ui.visible_rows(hi + 1), ui.visible_rows(1)])
+	ui._canvas.queue_redraw()
+	ui.toggle()
+	for i in was.size():
+		oa.list[i].claimed = was[i]
+	oa._apply_zones()
+	b.load_data([])
+	main.day_night.restore(day, 10.0)
+	main.power.tick(0.25)
 
 
 ## v2.9.4: the siren warns about defences that won't be ready for the night.

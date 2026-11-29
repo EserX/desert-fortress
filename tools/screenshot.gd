@@ -103,6 +103,7 @@ var shots := [
 	{"name": "93_kin_rings", "pos": Vector3(13, 0, 12), "yaw": 0.35, "pitch": -0.5, "hour": 15.0, "ring": "sprinkler", "kin": true},
 	{"name": "92_hammer_reach", "pos": Vector3(8, 0, 5), "yaw": 0.0, "pitch": 0.0, "hour": 15.0, "hammer_ring": true},
 	{"name": "94_base_status", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true},
+	{"name": "94b_status_outposts", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "status_outposts": true},
 	{"name": "95_problem_map", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "status_map": true, "zoom": 4.0, "low_gen": true},
 	{"name": "96_dusk_warning", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 18.6, "base_status": true, "dusk_warning": true},
 	{"name": "98_guide_me", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "guide_me": true},
@@ -376,6 +377,8 @@ func _process(_d: float) -> bool:
 			main.hud._update_guide(0.6)
 		if s.get("base_status", false):
 			_base_status_sample()
+			if s.get("status_outposts", false):  # v2.9.18: pieces at a claimed outpost, under its own heading
+				_status_outpost_sample()
 			if s.get("status_map", false):  # v2.9.3: the same base on the map, stuck ones marked
 				main.map_ui.zoom = s.get("zoom", 1.0)
 				main.map_ui.focus = -1
@@ -897,6 +900,39 @@ func _base_status_sample() -> void:
 		main.power.tick(0.25)
 	if not main.base_status_ui.is_open():
 		main.base_status_ui.toggle()
+
+
+## v2.9.18: outpost 1 claimed, with a dry generator, a sawmill on it and an empty turret by its post.
+func _status_outpost_sample() -> void:
+	var b = main.building
+	var oa = main.oases
+	var o: Dictionary = oa.list[0]
+	o.claimed = true
+	o.found = true
+	o.nest = "gone" if o.has_nest else "none"
+	oa._apply_zones()
+	oa._refresh(0)
+	var aw: Vector3 = (o.post_pos - o.pos).normalized()
+	var put := func(type: String, dist: float) -> String:
+		for turn in [0.0, 0.6, -0.6, 1.2, -1.2, 1.8]:
+			var c: Vector3 = o.post_pos + aw.rotated(Vector3.UP, turn) * dist
+			var sl := {"kind": "obj", "cx": int(floor(c.x / b.CELL)), "cz": int(floor(c.z / b.CELL)), "dir": 0, "level": 0}
+			var ev: Dictionary = b.evaluate(type, sl)
+			if ev.ok:
+				return b.place(type, sl, ev.y)
+		return ""
+	var g: String = put.call("generator", 4.0)
+	var saw: String = put.call("sawmill", 7.0)
+	put.call("turret", 10.0)
+	if g == "" or saw == "":
+		push_warning("screenshot: no room at the outpost")
+		return
+	b.pieces[g].fuel = 0.0
+	b.pieces[saw].input = 4
+	b.connect_cable(g, saw)
+	for i in 3:
+		main.power.tick(0.25)
+	main.base_status_ui.refresh()
 
 
 ## A landing pad with the drone coming down over it, and sandbag walls (v0.23).

@@ -29,9 +29,12 @@ const SHORT_DIRS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const COMPASS := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
 
 
-## Every entry: {"key", "name", "where", "state", "text", "spots"}, problems first, then
+## Every entry: {"key", "name", "where", "state", "text", "spots", "outpost"}, problems first, then
 ## by distance from the base. "spots" holds where each piece of the line stands
 ## (one for most, every piece for a fence line), for the map's marks (v2.9.3).
+## v2.9.18: "outpost" is the index of the claimed outpost it stands at (-1 at
+## the base); those also get "near" (where it stands from the outpost's post)
+## and "post_dist", for the page's outpost headings (sections()).
 ## Runs only while the page or the map is open (four times a
 ## second), over the machines, furnaces, generators and defences (a few hundred
 ## at most, most of them fence pieces) plus a few walks of the cables.
@@ -41,7 +44,7 @@ static func entries(building, water = null, oases = null) -> Array:
 		return out
 	var power := power_reach(building)
 	var springs: Array = oases.claimed_springs() if oases != null else []
-	var fences := {}  # state + text -> one grouped entry
+	var fences := {}  # outpost + state + text -> one grouped entry
 	for key in building.keys_of(building.MACHINES.keys() + ["furnace", "generator"] + DEFENCES):
 		var rec: Dictionary = building.pieces.get(key, {})
 		if rec.is_empty() or not is_instance_valid(rec.get("node")):
@@ -58,22 +61,36 @@ static func entries(building, water = null, oases = null) -> Array:
 				st = powered_state(rec, key, power)
 			_:
 				st = machine_state(building, water, rec, key, power, springs)
-		var dist := Vector2(rec.node.global_position.x, rec.node.global_position.z).length()
+		var pos: Vector3 = rec.node.global_position
+		var dist := Vector2(pos.x, pos.z).length()
+		var op := outpost_of(pos, oases)
+		var post_dist := 0.0
+		if op >= 0:
+			var post: Vector3 = oases.list[op].post_pos
+			post_dist = Vector2(pos.x, pos.z).distance_to(Vector2(post.x, post.z))
 		if rec.type == "electric_fence":
-			# A fence is many short pieces: one line per state, placed at the nearest piece.
-			var gid: String = st[0] + "|" + st[1]
+			# A fence is many short pieces: one line per state (and per outpost), placed at the nearest piece.
+			var gid: String = str(op) + "|" + st[0] + "|" + st[1]
 			if not fences.has(gid):
-				fences[gid] = {"key": key, "type": "electric_fence", "keys": [], "spots": [], "name": "", "where": "", "state": st[0], "text": st[1], "dist": INF}
+				fences[gid] = {"key": key, "type": "electric_fence", "keys": [], "spots": [], "name": "", "where": "", "state": st[0], "text": st[1], "dist": INF, "outpost": op}
+				if op >= 0:
+					fences[gid].post_dist = INF
 			var grp: Dictionary = fences[gid]
 			grp.keys.append(key)
-			grp.spots.append(rec.node.global_position)
+			grp.spots.append(pos)
 			if dist < grp.dist:
 				grp.dist = dist
 				grp.key = key
-				grp.where = where(rec.node.global_position, oases)
+				grp.where = where(pos, oases)
+			if op >= 0 and post_dist < grp.post_dist:
+				grp.post_dist = post_dist
+				grp.near = near_post(pos, oases.list[op].post_pos)
 			continue
-		var e := {"key": key, "type": rec.type, "name": building.PIECES[rec.type].name, "where": where(rec.node.global_position, oases),
-				"state": st[0], "text": st[1], "dist": dist, "spots": [rec.node.global_position]}
+		var e := {"key": key, "type": rec.type, "name": building.PIECES[rec.type].name, "where": where(pos, oases),
+				"state": st[0], "text": st[1], "dist": dist, "spots": [pos], "outpost": op}
+		if op >= 0:
+			e.post_dist = post_dist
+			e.near = near_post(pos, oases.list[op].post_pos)
 		if rec.type == "generator":
 			# v2.9.7: for the dusk warning: its fuel, and for a low one how many defences hang on it.
 			e.fuel = float(rec.fuel)
@@ -85,6 +102,8 @@ static func entries(building, water = null, oases = null) -> Array:
 		grp.name = "Electric fence" if n == 1 else "Electric fence (%d pieces)" % n
 		if n > 1:
 			grp.where = "nearest " + grp.where
+			if grp.has("near"):
+				grp.near = "nearest " + grp.near
 		out.append(grp)
 	out.sort_custom(func(a, b):
 		var ra := ORDER.find(a.state)
@@ -659,18 +678,90 @@ static func generator_state(building, rec: Dictionary) -> Array:
 
 ## "by the main well", "14 m north-east", or "at outpost 2".
 static func where(p: Vector3, oases = null) -> String:
-	if oases != null:
-		for i in oases.list.size():
-			var o: Dictionary = oases.list[i]
-			if o.claimed and Vector2(p.x, p.z).distance_to(Vector2(o.post_pos.x, o.post_pos.z)) <= oases.OUTPOST_R:
-				return "at outpost %d" % (i + 1)
+	var op := outpost_of(p, oases)
+	if op >= 0:
+		return "at outpost %d" % (op + 1)
 	var flat := Vector2(p.x, p.z)
 	if flat.distance_to(Water.WELL_POS) <= 6.0:
 		return "by the main well"
 	var d := flat.length()
 	if d < 3.0:
 		return "by the flag"
-	# North is -z (the map's top), east is +x.
+	return "%d m %s" % [int(round(d)), _compass(flat)]
+
+
+## North is -z (the map's top), east is +x: the compass word for a flat offset.
+static func _compass(flat: Vector2) -> String:
 	var ang := atan2(flat.x, -flat.y)
 	var sector := int(round(fposmod(ang, TAU) / (TAU / 8.0))) % 8
-	return "%d m %s" % [int(round(d)), COMPASS[sector]]
+	return COMPASS[sector]
+
+
+## v2.9.18: the index of the claimed outpost whose build zone holds p, or -1.
+## Runs once per page line (oases: 3 to 5).
+static func outpost_of(p: Vector3, oases = null) -> int:
+	if oases == null:
+		return -1
+	for i in oases.list.size():
+		var o: Dictionary = oases.list[i]
+		if o.get("claimed", false) and Vector2(p.x, p.z).distance_to(Vector2(o.post_pos.x, o.post_pos.z)) <= oases.OUTPOST_R:
+			return i
+	return -1
+
+
+## v2.9.18: where a piece at an outpost stands from its post: "by the post" or
+## "9 m north-east of the post".
+static func near_post(p: Vector3, post: Vector3) -> String:
+	var flat := Vector2(p.x - post.x, p.z - post.z)
+	var d := flat.length()
+	if d < 3.0:
+		return "by the post"
+	return "%d m %s of the post" % [int(round(d)), _compass(flat)]
+
+
+## v2.9.18: the page's lines split by place: [{"outpost": -1, "title", "entries"}]
+## for the base first, then one per outpost with pieces, in outpost order. Each
+## part keeps stuck ones first, then nearest the base (or the outpost's post).
+## Runs with entries() while the page is open, over its lines.
+static func sections(list: Array) -> Array:
+	var by_op := {}
+	for e in list:
+		var op := int(e.get("outpost", -1))
+		if not by_op.has(op):
+			by_op[op] = []
+		by_op[op].append(e)
+	var ops: Array = by_op.keys()
+	ops.sort()  # -1 (the base) first
+	var out: Array = []
+	for op in ops:
+		var part: Array = by_op[op]
+		if op >= 0:
+			part.sort_custom(func(a, b):
+				var ra := ORDER.find(a.state)
+				var rb := ORDER.find(b.state)
+				return ra < rb if ra != rb else float(a.get("post_dist", 0.0)) < float(b.get("post_dist", 0.0)))
+		out.append({"outpost": op, "title": section_title(op, part), "entries": part})
+	return out
+
+
+## v2.9.18: "BASE  (4 pieces: 1 stuck)" or "OUTPOST 2  (2 pieces: all fine)".
+static func section_title(op: int, part: Array) -> String:
+	var stuck := part.filter(func(e): return e.state == STUCK).size()
+	var head := "BASE" if op < 0 else "OUTPOST %d" % (op + 1)
+	var tail := "%d stuck" % stuck if stuck > 0 else "none stuck"
+	return "%s  (%s: %s)" % [head, _count(part.size(), "piece", "pieces"), tail]
+
+
+## v2.9.18: the page's rows in order: entries, with a {"heading": title} row in
+## front of each part once any outpost has pieces (only base pieces: no headings,
+## the page looks as before). Under an outpost heading the page shows an
+## entry's "near" (from the post) instead of its "where".
+static func page_rows(list: Array) -> Array:
+	var parts := sections(list)
+	var headed := parts.any(func(s): return s.outpost >= 0)
+	var rows: Array = []
+	for s in parts:
+		if headed:
+			rows.append({"heading": s.title, "outpost": s.outpost})
+		rows.append_array(s.entries)
+	return rows

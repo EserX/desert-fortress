@@ -12,6 +12,7 @@ const COLOURS := {
 	BaseStatus.STUCK: Color(1.0, 0.55, 0.4),
 	BaseStatus.IDLE: Color(0.85, 0.8, 0.7),
 }
+const HEADING := Color(0.55, 0.8, 1.0)  # v2.9.18: BASE / OUTPOST headings, blue like the outposts on the map
 const MARKS := {BaseStatus.RUNNING: "[x]", BaseStatus.STUCK: "[!]", BaseStatus.IDLE: "[ ]"}
 const REFRESH := 0.25   # seconds between new lines while open
 const NOTE_TIME := 6.0  # seconds the top-up line stays up
@@ -23,6 +24,8 @@ var _canvas: Control
 var _t := 0.0
 ## The lines last worked out (base_status.gd entries), for drawing and tests.
 var list: Array = []
+## v2.9.18: what the page draws: list split under BASE / OUTPOST headings (base_status.page_rows()).
+var rows: Array = []
 ## v2.9.5: the line from the last top-up (L) and how long it stays up.
 var note := ""
 var _note_t := 0.0
@@ -64,6 +67,7 @@ func refresh() -> void:
 	if main == null:
 		return
 	list = BaseStatus.entries(main.building, main.water, main.oases)
+	rows = BaseStatus.page_rows(list)
 	_canvas.queue_redraw()
 
 
@@ -154,6 +158,16 @@ func rows_that_fit() -> int:
 	return maxi(int((_canvas.size.y - 222.0 - (22.0 if note != "" else 0.0)) / ROW), 1)
 
 
+## v2.9.18: how many of the rows to draw when fit fit: all of them, or up to
+## fit without ending on a heading that has none of its lines under it.
+func visible_rows(fit: int) -> int:
+	var n := mini(rows.size(), fit)
+	if n < rows.size():
+		while n > 0 and rows[n - 1].has("heading"):
+			n -= 1
+	return n
+
+
 func _draw_page() -> void:
 	var font := ThemeDB.fallback_font
 	var x := 80.0
@@ -165,18 +179,26 @@ func _draw_page() -> void:
 	if note != "":
 		_canvas.draw_string(font, Vector2(x, y - 8.0), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1.0, 0.85, 0.4))
 		y += 22.0
-	var fit := rows_that_fit()
+	var shown := visible_rows(rows_that_fit())
 	var width := _canvas.size.x - x * 2.0
-	for i in mini(list.size(), fit):
-		var e: Dictionary = list[i]
-		var col: Color = COLOURS.get(e.state, TEXT)
-		var head := "%s %s, %s:" % [MARKS.get(e.state, "[ ]"), e.name, e.where]
-		_canvas.draw_string(font, Vector2(x, y), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
+	var drawn := 0
+	for i in shown:
+		var r: Dictionary = rows[i]
+		if r.has("heading"):
+			# v2.9.18: BASE / OUTPOST n, with how many of its pieces are stuck.
+			_canvas.draw_string(font, Vector2(x, y), r.heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, HEADING)
+			y += ROW
+			continue
+		drawn += 1
+		var col: Color = COLOURS.get(r.state, TEXT)
+		var head := "%s %s, %s:" % [MARKS.get(r.state, "[ ]"), r.name, r.get("near", r.where)]
+		var lx := x + (16.0 if r.has("near") else 0.0)
+		_canvas.draw_string(font, Vector2(lx, y), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, col)
 		var hw := font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-		_canvas.draw_string(font, Vector2(x + hw + 10.0, y), e.text, HORIZONTAL_ALIGNMENT_LEFT, maxf(width - hw - 10.0, 50.0), 17, col)
+		_canvas.draw_string(font, Vector2(lx + hw + 10.0, y), r.text, HORIZONTAL_ALIGNMENT_LEFT, maxf(width - hw - 10.0 - (lx - x), 50.0), 17, col)
 		y += ROW
-	if list.size() > fit:
-		_canvas.draw_string(font, Vector2(x, y), "...and %d more" % (list.size() - fit), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)
+	if drawn < list.size():
+		_canvas.draw_string(font, Vector2(x, y), "...and %d more" % (list.size() - drawn), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)
 	_canvas.draw_string(font, Vector2(x, _canvas.size.y - 72.0), "[!] stuck: needs you (red ! on the map, M)    [ ] idle: nothing to do    [x] working", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)
 	var guide_key := "K turns the guide off" if main and main.hud and main.hud.guide_manual and main.hud.guide_is_on() else "K guides you to the nearest problem"
 	_canvas.draw_string(font, Vector2(x, _canvas.size.y - 50.0), "L loads turrets and fuels generators near you        %s        J or Esc closes" % guide_key, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, TEXT)

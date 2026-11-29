@@ -2,6 +2,21 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.18 (2026-11-29): Outposts get their own part of the J page
+No player feedback was waiting and every roadmap item is done. "The outposts' stuck pieces listed on the J page under their own heading" had waited on the ideas list since v2.9.16, so this run took it.
+- **Checked first:** the code was clean at the start (v2.9.17 had passed all tests); the full suite was run after the change.
+- **New: BASE and OUTPOST headings on the base status page (J).** Once a claimed outpost has a machine, generator or defence, the page splits into parts: **BASE** first, then **OUTPOST 1**, **OUTPOST 2**..., each heading saying how many pieces it has and how many are stuck ("OUTPOST 1  (3 pieces: 3 stuck)"). Lines under an outpost say where the piece stands from the outpost's post ("Sawmill, 6 m north of the post") instead of just "at outpost 1", and are indented a little. With nothing at an outpost the page looks exactly as before.
+- **Decisions:**
+  - Base first, then outposts in order, rather than all stuck pieces first: the summary at the top still counts every stuck piece, and each heading counts its own, so nothing hides. Inside each part stuck ones still come first, then nearest (the base's to the flag, an outpost's to its post).
+  - Electric fences are now grouped per place too, so a dead fence at an outpost no longer joins the base's line.
+  - A heading is never left as the last line of a page that runs out of room without any of its lines under it.
+  - Entries keep "where" ("at outpost 1"), so the map marks, compass guide and dusk warning are unchanged. Logic in `base_status.gd` (`outpost_of()`, `near_post()`, `sections()`, `section_title()`, `page_rows()`); `base_status_ui.gd` draws the rows. main.gd untouched. No save changes.
+- **Tests (1 new, 18 checks):** no outposts: everything at the base and no headings; a generator and fence at outpost 1 know their outpost and where they stand from the post; near_post words; the same stuck fence at the base and the outpost makes two lines; two parts in order with their titles; stuck first at the outpost; the rows; only outpost pieces still get a heading; the page's rows; a heading never ends the page alone. All tests passed with no Godot errors.
+- New screenshot view `94b_status_outposts` (the page with a BASE and an OUTPOST 1 part), checked with `94_base_status` and `95_problem_map`.
+
+**Try:** at a claimed outpost build a generator and a sawmill, then press J at the base: they show under "OUTPOST 1".
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): the guide skipping pieces you mark "ignore" on the J page; a "dry squares" layer on the map showing where a moved sprinkler would do most good; L on the J page also topping up an outpost's turrets when you stand there (it already works by distance, but could say which outpost it served).
+
 ## v2.9.17 (2026-11-29): K guides you to the spare sprinklers
 No player feedback was waiting and every roadmap item is done. "K on the J page guiding you to the spare sprinklers" had waited on the ideas list since v2.9.15, so this run took it.
 - **Checked first:** the code was clean at the start (v2.9.16 had passed all tests); the full suite was run after the change.

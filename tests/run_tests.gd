@@ -3469,6 +3469,7 @@ func _process(_delta: float) -> bool:
 			_test_problem_marks()
 			_test_dusk_warning()
 			_test_dusk_low_fuel()
+			_test_low_gen_marks()
 			_test_turret_top_up()
 			_test_generator_top_up()
 			_test_events()
@@ -3758,6 +3759,60 @@ func _test_dusk_low_fuel() -> void:
 	main.waves.siren.emit()
 	check(main.hud._warning_time > 0.0 and main.hud.warning.text.contains("under 3 cans of fuel"), "the siren shows it: " + main.hud.warning.text)
 	main.hud._warning_time = 0.0
+	b.load_data([])
+	main.day_night.restore(day, 10.0)
+	main.power.tick(0.25)
+
+
+## v2.9.8: a generator defences hang on that is under 3 cans gets an amber map mark.
+func _test_low_gen_marks() -> void:
+	var BS = load("res://scripts/base_status.gd")
+	var b = main.building
+	b.load_data([])
+	main.mutants.clear()
+	var day: int = main.day_night.day
+	main.day_night.restore(day, 10.0)
+	var put := func(t: String, slot: Dictionary) -> String:
+		var ev: Dictionary = b.evaluate(t, slot)
+		return b.place(t, slot, ev.y) if ev.ok else ""
+	var marks := func() -> Array:
+		main.power.tick(0.25)
+		return BS.problem_marks(BS.entries(b, main.water, main.oases))
+	check(BS.problem_count_line([]) == "", "no marks: no line")
+	var gk: String = put.call("generator", {"kind": "obj", "cx": -7, "cz": 5, "dir": 0, "level": 0})
+	check(gk != "", "a generator is built")
+	if gk == "":
+		return
+	b.pieces[gk].fuel = 2.0
+	check(marks.call().is_empty(), "low but nothing hangs on it: no mark")
+	var f1: String = put.call("electric_fence", {"kind": "edge", "cx": -12, "cz": 3, "dir": 0, "level": 0})
+	check(f1 != "" and b.connect_cable(gk, f1), "a fence piece cabled to it")
+	var m: Array = marks.call()
+	var gp: Vector3 = b.pieces[gk].node.global_position
+	check(m.size() == 1 and m[0].low and m[0].first and m[0].pos.distance_to(gp) < 0.01, "one amber mark on the generator: %s" % [m])
+	check(m.size() == 1 and m[0].text.contains("low: a night burns about 3"), "its text says why")
+	check(BS.problem_count_line(m) == "1 generator runs low on fuel: J says why", "the map's line: " + BS.problem_count_line(m))
+	b.pieces[gk].fuel = 3.0
+	check(marks.call().is_empty(), "3 cans: the mark goes")
+	# A stuck turret and the low generator together.
+	b.pieces[gk].fuel = 1.0
+	var tk: String = put.call("turret", {"kind": "obj", "cx": -9, "cz": 9, "dir": 0, "level": 0})
+	m = marks.call()
+	check(tk != "" and m.size() == 2 and m.filter(func(x): return x.low).size() == 1, "an empty turret (red) and the low generator (amber): %d" % m.size())
+	check(BS.problem_count_line(m) == "1 piece needs you, 1 generator runs low: J says why", "both on the line: " + BS.problem_count_line(m))
+	b.pieces[gk].fuel = 0.0
+	m = marks.call()
+	check(m.filter(func(x): return x.low).is_empty() and m.any(func(x): return x.pos.distance_to(gp) < 0.01), "dry: the generator's mark turns red (stuck), not amber")
+	# The map picks it up when opened.
+	b.pieces[gk].fuel = 2.0
+	if tk != "":
+		b.pieces[tk].ammo = b.TURRET_AMMO
+	var ui = main.map_ui
+	if ui.is_open():
+		ui.toggle()
+	ui.toggle()
+	check(ui.problems.size() == 1 and ui.problems[0].low, "the open map shows the amber mark (%d)" % ui.problems.size())
+	ui.toggle()
 	b.load_data([])
 	main.day_night.restore(day, 10.0)
 	main.power.tick(0.25)

@@ -94,15 +94,47 @@ static func entries(building, water = null, oases = null) -> Array:
 ## v2.9.3: the map's red marks: one {"pos", "name", "text", "first"} for every
 ## piece on a stuck line (each piece of a stuck fence line), in the page's
 ## order; "first" marks the first piece of each line (the map names that one).
+## Since v2.9.8 also an amber one ("low": true) on every generator under
+## LOW_FUEL cans that a defence hangs on (the dusk warning's low generators).
+## Runs with entries() while the map is open, over the page's lines.
 static func problem_marks(list: Array) -> Array:
 	var out: Array = []
 	for e in list:
+		if is_low_generator(e):
+			out.append({"pos": e.spots[0], "name": e.name, "text": e.text, "first": true, "low": true})
+			continue
 		if e.state != STUCK:
 			continue
 		var spots: Array = e.get("spots", [])
 		for i in spots.size():
-			out.append({"pos": spots[i], "name": e.name, "text": e.text, "first": i == 0})
+			out.append({"pos": spots[i], "name": e.name, "text": e.text, "first": i == 0, "low": false})
 	return out
+
+
+## v2.9.8: a page line for a generator with some fuel but under LOW_FUEL cans
+## that a turret, floodlight or fence piece hangs on (it won't last the night).
+static func is_low_generator(e: Dictionary) -> bool:
+	var fuel := float(e.get("fuel", 0.0))
+	return e.get("type", "") == "generator" and int(e.get("defences", 0)) > 0 and fuel > 0.0 and fuel < LOW_FUEL
+
+
+## v2.9.8: the line above the map: "3 pieces need you: J says why", "1 generator
+## runs low on fuel: J says why", or both: "2 pieces need you, 1 generator runs
+## low: J says why". "" with no marks.
+static func problem_count_line(marks: Array) -> String:
+	var low := 0
+	for m in marks:
+		if m.get("low", false):
+			low += 1
+	var stuck := marks.size() - low
+	var parts: Array = []
+	if stuck > 0:
+		parts.append("%d %s need%s you" % [stuck, "piece" if stuck == 1 else "pieces", "s" if stuck == 1 else ""])
+	if low > 0:
+		parts.append(_count(low, "generator runs", "generators run") + (" low" if stuck > 0 else " low on fuel"))
+	if parts.is_empty():
+		return ""
+	return ", ".join(parts) + ": J says why"
 
 
 ## v2.9.4: the warning shown at the dusk siren when a defence won't be ready
@@ -120,8 +152,7 @@ static func dusk_warning(list: Array) -> String:
 	var dry_gen := false # a defence waits on a generator with no fuel
 	var low_gen := 0     # v2.9.7: generators under LOW_FUEL cans that defences hang on
 	for e in list:
-		if e.get("type", "") == "generator" and int(e.get("defences", 0)) > 0 \
-				and float(e.get("fuel", 0.0)) > 0.0 and float(e.get("fuel", 0.0)) < LOW_FUEL:
+		if is_low_generator(e):
 			low_gen += 1
 		if e.state != STUCK:
 			continue

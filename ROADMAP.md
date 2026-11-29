@@ -80,6 +80,7 @@ Resource gathering and processing: trees and an axe, rocks to pick up, machines 
 - [x] v2.9: **Base status page (J):** every machine, furnace and generator with where it stands and whether it is working, idle or stuck, and why (no input, no power and which part of the power is missing, full, full chest), stuck ones first
 - [x] v2.9.3: **Problems on the map:** every stuck piece from the base status page gets a red ! on the map (M) at its spot (each piece of a stuck fence), named when zoomed in, with a count at the top
 - [x] v2.9.5: **Top up turrets:** L on the base status page (J) loads every turret within 60 m from your pockets, emptiest first, all up to 40 rounds before any fills up
+- [x] v2.9.8: **Low generators on the map:** a generator that defences hang on with under 3 cans of fuel gets an amber ! on the map (M), counted in the line at the top
 - [x] v2.9.6: **Fuel generators too:** L on the base status page also pours fuel cans from your pockets into every generator within 60 m, driest first, all up to 3 cans (about a night) before any fills up
 
 ### New direction (owner, 2026-11-27): terraform the desert

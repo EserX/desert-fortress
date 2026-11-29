@@ -2,6 +2,19 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.9.8 (2026-11-29): Low generators get an amber mark on the map
+No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.7 "next" list.
+- **Checked first:** all tests passed with no Godot errors before any change.
+- **New: an amber ! on the map (M) for a generator that won't last the night.** The same generators the dusk warning names since v2.9.7 (some fuel but under 3 cans, with a turret, floodlight or fence piece hanging on it) now get an amber triangle at their spot, named when zoomed in to x4. The line at the top counts them: "1 generator runs low on fuel: J says why", or with stuck pieces too "8 pieces need you, 1 generator runs low: J says why". The map's key has a new line, "Amber !: generator low for the night".
+- **Decisions:**
+  - Amber, not red: red still means "stuck, does nothing until you act"; a low generator works now and only needs topping up before dark. Once it runs dry it becomes stuck and its mark turns red.
+  - One rule for "low generator": `base_status.is_low_generator()`, used by both `dusk_warning()` and `problem_marks()`, so the map and the siren line always agree. The count line moved to `base_status.problem_count_line()` so it can be tested. main.gd untouched. No save changes.
+- **Tests (1 new, 11 checks):** a low generator with nothing on it gets no mark; with a fence cabled to it, one amber mark on the generator whose text says why; the map's line; 3 cans clears it; an empty turret (red) and the low generator (amber) counted apart on the line; a dry generator's mark is red, not amber; opening the map shows it. All tests passed with no Godot errors.
+- Screenshot view `95_problem_map` now runs one generator low, so an amber mark shows next to the red ones (checked; the sandbox has no Vulkan, so both renderer settings fall back to OpenGL here).
+
+**Try:** let a generator that runs your fence or floodlights drop to 1 or 2 cans and open the map (M): it has an amber !. J then L fills it and the mark goes.
+**Next:** no player feedback left and the roadmap is done. Ideas for the owner to pick from (write one under Player feedback to ask for it): outposts' pipes on a zoomed map round the outpost; a map layer marking spare sprinklers; the HUD compass pointing to the nearest stuck or low defence while the siren line shows.
+
 ## v2.9.7 (2026-11-28): The dusk warning flags generators low on fuel
 No player feedback was waiting and every roadmap item is done, so this run took the third idea from the v2.9.6 "next" list.
 - **Checked first:** all tests passed with no Godot errors before any change.

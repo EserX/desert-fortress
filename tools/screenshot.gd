@@ -102,7 +102,7 @@ var shots := [
 	{"name": "93_kin_rings", "pos": Vector3(13, 0, 12), "yaw": 0.35, "pitch": -0.5, "hour": 15.0, "ring": "sprinkler", "kin": true},
 	{"name": "92_hammer_reach", "pos": Vector3(8, 0, 5), "yaw": 0.0, "pitch": 0.0, "hour": 15.0, "hammer_ring": true},
 	{"name": "94_base_status", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true},
-	{"name": "95_problem_map", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "status_map": true, "zoom": 4.0},
+	{"name": "95_problem_map", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "base_status": true, "status_map": true, "zoom": 4.0, "low_gen": true},
 	{"name": "96_dusk_warning", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 18.6, "base_status": true, "dusk_warning": true},
 	{"name": "97_top_up", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "top_up": true},
 	{"name": "08_menu", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true},
@@ -360,6 +360,12 @@ func _process(_d: float) -> bool:
 			_base_status_sample()
 			if s.get("status_map", false):  # v2.9.3: the same base on the map, stuck ones marked
 				main.map_ui.zoom = s.get("zoom", 1.0)
+				if s.get("low_gen", false):  # v2.9.8: one generator a defence hangs on runs low (amber mark)
+					var BSm = load("res://scripts/base_status.gd")
+					for gk in main.building.keys_of(["generator"]):
+						if float(main.building.pieces[gk].fuel) > 0.0 and BSm.generator_defences(main.building, gk) > 0:
+							main.building.pieces[gk].fuel = 2.0
+							break
 				if not main.map_ui.is_open():
 					main.map_ui.toggle()
 			if s.get("top_up", false):  # v2.9.5: L on the page loads the turrets (30 rounds: not enough), v2.9.6: and fuels the generators (2 cans)

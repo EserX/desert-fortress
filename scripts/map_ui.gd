@@ -18,6 +18,7 @@ const OFF := Color(0.25, 0.25, 0.28)   # a sprinkler turned off
 const DEW := Color(0.1, 0.6, 0.55)     # dew collectors
 const FRAME := Color(0.12, 0.08, 0.05)  # round the map while zoomed in
 const PROBLEM := Color(0.95, 0.12, 0.08)  # v2.9.3: a stuck piece (base status)
+const LOW := Color(1.0, 0.62, 0.08)       # v2.9.8: a generator defences hang on that won't last the night
 const BaseStatus = preload("res://scripts/base_status.gd")
 const PROBLEM_REFRESH := 0.25  # seconds between new marks while open (like the J page)
 
@@ -190,7 +191,7 @@ func _draw_map() -> void:
 	_canvas.draw_colored_polygon(PackedVector2Array([pp + f * 12, pp - f * 7 + s * 7, pp - f * 3, pp - f * 7 - s * 7]), Color(0.1, 0.3, 0.9))
 	# Legend.
 	var y := 120.0
-	for line in ["MAP", "Brown block: wreck", "Grey corner: ruin", "Green dot: still has loot", "Green square: supply crate", "Blue: oasis (purple: nest)", "Red dots: tonight's wave", "Blue arrow: you", "Brown to green: your land", "Blue lines: water pipes", "Blue dots: sprinklers", "Blue squares: purifiers", "  (grey: no water, dark: off)", "Teal ring: dew collector", "Red !: stuck, needs you (J: why)", "Mouse wheel: zoom (x%d)" % int(zoom), "", "J: base status (machines, defences)", "M or Esc closes"]:
+	for line in ["MAP", "Brown block: wreck", "Grey corner: ruin", "Green dot: still has loot", "Green square: supply crate", "Blue: oasis (purple: nest)", "Red dots: tonight's wave", "Blue arrow: you", "Brown to green: your land", "Blue lines: water pipes", "Blue dots: sprinklers", "Blue squares: purifiers", "  (grey: no water, dark: off)", "Teal ring: dew collector", "Red !: stuck, needs you (J: why)", "Amber !: generator low for the night", "Mouse wheel: zoom (x%d)" % int(zoom), "", "J: base status (machines, defences)", "M or Esc closes"]:
 		_canvas.draw_string(font, Vector2(30, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 22 if line == "MAP" else 16, Color(1, 0.95, 0.85))
 		y += 26.0
 	_draw_livable(font)
@@ -239,7 +240,8 @@ func _draw_water() -> void:
 			_canvas.draw_circle(ep, 3.0, col)
 
 
-## v2.9.3: a red triangle with "!" at every stuck piece (base status), with
+## v2.9.3: a red triangle with "!" at every stuck piece (base status), amber
+## for a generator that won't last the night (v2.9.8), with
 ## its name once zoomed in to x4 or more (a handful of marks, while open).
 ## Marks past the edge of a zoomed map are drawn on the rim, like your arrow.
 func _draw_problems(font: Font) -> void:
@@ -252,22 +254,22 @@ func _draw_problems(font: Font) -> void:
 		var off := p.distance_to(c) > r
 		if off:
 			p = c + (p - c).normalized() * (r - 8.0)
+		var col: Color = LOW if m.get("low", false) else PROBLEM
 		var tri := PackedVector2Array([p + Vector2(0, -9), p + Vector2(8, 6), p + Vector2(-8, 6)])
-		_canvas.draw_colored_polygon(tri, PROBLEM)
+		_canvas.draw_colored_polygon(tri, col)
 		_canvas.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color(1, 0.95, 0.85), 1.0)
 		_canvas.draw_string(font, p + Vector2(-2.5, 4.5), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1))
 		if zoom >= 4.0 and not off and m.first:  # one name per line, not per fence piece
-			_canvas.draw_string(font, p + Vector2(10, 4), m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, PROBLEM.darkened(0.3))
+			_canvas.draw_string(font, p + Vector2(10, 4), m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col.darkened(0.3))
 
 
-## "3 pieces need you: J says why", above the N (drawn after the zoom frame).
+## "3 pieces need you: J says why" (and low generators, v2.9.8), above the N (drawn after the zoom frame).
 func _draw_problem_count(font: Font) -> void:
 	if problems.is_empty():
 		return
 	var c := _canvas.size * 0.5
 	var r := radius_px()
-	var n := problems.size()
-	var line := "%d %s need%s you: J says why" % [n, "piece" if n == 1 else "pieces", "s" if n == 1 else ""]
+	var line := BaseStatus.problem_count_line(problems)
 	var w := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	_canvas.draw_string(font, Vector2(c.x - w * 0.5, c.y - r - 44.0), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.55, 0.4))
 

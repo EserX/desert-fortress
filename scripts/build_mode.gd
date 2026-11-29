@@ -377,8 +377,11 @@ func evaluate_prefab(id: String, cx: int, cz: int, turns: int) -> Dictionary:
 		return {"ok": false, "reason": "No foundations", "y": 0.0, "plan": plan}
 	if y - lo > PREFAB_MAX_SPREAD:
 		return {"ok": false, "reason": "The ground is too uneven for this building", "y": y, "plan": plan}
+	# Foundations, and (v2.10.6) the pillars standing on their corners: a rock
+	# or crate on a corner would leave a blueprint that can never be finished.
 	for e in plan:
-		if e.type in Building.FOUNDATIONS and not building.space_free(e.type, e.slot, y):
+		var ground_post: bool = e.slot.kind == "post" and int(e.slot.level) == 0
+		if (e.type in Building.FOUNDATIONS or ground_post) and not building.space_free(e.type, e.slot, y):
 			return {"ok": false, "reason": "Something is in the way", "y": y, "plan": plan}
 	return {"ok": true, "reason": "", "y": y, "plan": plan}
 
@@ -767,7 +770,7 @@ func try_remove() -> String:
 func keys_text() -> String:
 	if prefab_mode:
 		return "[LMB] lay blueprint  [R/Z/X] turn  [Wheel] building  [T] blueprint menu  [G] material  [E at a blueprint] build it  [RMB on it] scrap it"
-	return "[LMB] build (drag: a line)  [R] turn 90°  [Z/X] turn %s  [Wheel/1-9] piece  [T] ready-made buildings  [G] move  [RMB] undo" % ("15°" if current_type() in Building.FREE_TURN else "90°")
+	return "[LMB] build (drag: a line)  [R] turn 90°  [Z/X] turn %s  [Wheel/1-9] piece  [T] building manual  [G] move  [RMB] undo" % ("15°" if current_type() in Building.FREE_TURN else "90°")
 
 
 ## One line for the HUD.

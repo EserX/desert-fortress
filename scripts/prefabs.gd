@@ -6,11 +6,12 @@ extends RefCounted
 ## Offsets are grid squares from the square you aim at; the whole layout
 ## turns with R in 90° steps.
 
-const ORDER := ["shelter", "cabin", "long_cabin", "watchtower", "gatehouse", "compound", "bunker"]
+const ORDER := ["shelter", "cabin", "long_cabin", "platform", "watchtower", "gatehouse", "compound", "bunker"]
 const NAMES := {
 	"shelter": "Shelter (1×1)",
 	"cabin": "Cabin (2×2)",
 	"long_cabin": "Big cabin (3×3)",
+	"platform": "Raised platform (2×2)",
 	"watchtower": "Watchtower",
 	"gatehouse": "Gatehouse",
 	"compound": "Walled compound (5×5)",
@@ -32,6 +33,8 @@ static func entries(id: String) -> Array:
 			return _cabin(2, 2, [["s", 1], ["w", 0]])
 		"long_cabin":
 			return _cabin(3, 3, [["s", 0], ["s", 2], ["w", 1], ["e", 1], ["n", 1]])
+		"platform":
+			return _platform()
 		"watchtower":
 			return _tower()
 		"gatehouse":
@@ -97,6 +100,31 @@ static func _tower() -> Array:
 	out.append(_e("half_wall", "edge", 1, 0, 1, 1))
 	out.append(_e("low_wall", "edge", 0, 0, 0, 1))  # low on the hatch side, to climb past
 	out.append(_e("roof", "cell", 0, 0, 0, 2))
+	return out
+
+
+## v2.10.6: a 2 × 2 firing platform one level up: foundations, a pillar on
+## every corner (nine), a ladder up through a trapdoor in the first square,
+## floors on the rest and half walls round the edge to shoot over. Open on top.
+static func _platform() -> Array:
+	var out: Array = []
+	for z in 2:
+		for x in 2:
+			out.append(_e("foundation", "cell", x, z))
+	for z in 3:
+		for x in 3:
+			out.append(_e("pillar", "post", x, z))
+	out.append(_e("ladder", "obj", 0, 0))
+	out.append(_e("trapdoor", "cell", 0, 0, 0, 1))
+	for c in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+		out.append(_e("floor", "cell", c.x, c.y, 0, 1))
+	out.append(_e("low_wall", "edge", 0, 0, 0, 1))  # low on the hatch side, as on the watchtower
+	out.append(_e("half_wall", "edge", 1, 0, 0, 1))
+	for x in 2:
+		out.append(_e("half_wall", "edge", x, 2, 0, 1))
+	for z in 2:
+		out.append(_e("half_wall", "edge", 0, z, 1, 1))
+		out.append(_e("half_wall", "edge", 2, z, 1, 1))
 	return out
 
 

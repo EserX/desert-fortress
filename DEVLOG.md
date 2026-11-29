@@ -2,6 +2,23 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.10.6 (2026-11-29): Building manual with categories, and a raised platform
+Player feedback: "need to have some kind of building manual with building categories: traps, building (include pre-built buildings like cabins, platforms or towers)".
+- **New: the building manual (T in build mode).** All 44 pieces sorted into 8 categories down the left: Structure, Walls and doors, **Ready-made buildings**, **Traps**, Defence and light, Power and machines, Water and farming, Storage and crafting (click or press 1-8). Each card has the piece's name, one line on what it is for, and its price with what you carry in brackets ("3 scrap metal (6), 4 nails (12)"). Green: you can afford it now. Grey: it needs its blueprint first. Click a card to build it. It opens on the category of the piece in your hands; T, Esc or Tab close it.
+- **Ready-made buildings page:** every building with a line on what it is and its price in wood; click one to lay it, or "Pictures and materials" for the blueprint menu with drawings and the stone/concrete prices.
+- **New ready-made building: the raised platform (2×2).** Nine pillars, a ladder up through a trapdoor, floors and half walls round the top to shoot over (26 pieces; open on top, unlike the watchtower). It's in the manual and the blueprint menu (key 4 there).
+- **Fix found on the way:** a ready-made building could be laid where a rock or crate stood on one of its **pillar corners**, and then never be finished ("Something is in the way" on the last pillar). Only the foundation squares were checked; now the ground pillars are checked too. (The new platform hit this in the tests: test written first, then the fix.)
+- The blueprint menu now has 5 cards across, so 8 buildings and the "Single pieces" card fit on a 720p screen (with 4 across the third row went off the bottom).
+- **Decisions:**
+  - T with single pieces now opens the manual instead of jumping to ready-made mode; with a ready-made building already picked, T still opens the blueprint menu, so the old way works too. The mouse wheel and 1-9 still pick pieces as before (not while the manual is open: there 1-8 switch category).
+  - The manual is its own script (`scripts/build_manual.gd`); categories and descriptions are data in it, and a test checks that every piece is in exactly one category and every piece and building has a description, so a new piece can't be forgotten. main.gd only creates it and connects it (about 12 lines).
+  - Prices on the cards count your pockets only (building also uses chests in reach), so "green" is a promise, not a guess.
+  - No save change: the manual holds nothing, and the platform is saved like every other blueprint (by name).
+- **Tests (2 new groups, 21 checks):** categories cover every piece once, descriptions; T opens it on the right category with the piece highlighted; card text and prices with what you carry; afford/not afford; a locked turret says it needs its blueprint; number keys switch category without changing the piece; clicking picks the piece / a building / opens the blueprint menu; T closes it; it closes when build mode ends; the platform goes up in full; a crate on a pillar's corner refuses the blueprint. The blueprint menu test now opens it from ready-made mode. All tests passed with no Godot errors.
+- New screenshot views `84b_build_manual` (Traps page), `84c_build_manual_ready` (ready-made page) and `48b_platform`; `48_prefabs` now includes the platform. The full screenshot run (115 shots) finished with no freeze, and the flow test passed. ("prefab bunker/long_cabin stuck" at 83-84 is the tool's sample layout, as in v2.10.4.)
+
+**Try:** press B, then T: browse the categories, click Traps and pick one. Then 3 (Ready-made buildings) and lay a raised platform; climb the ladder and shoot over the half walls.
+**Next:** the rest of the Player feedback, one per run: oil mining as the big money maker, then drone weapon deliveries with more weapons. Then v2.11 Light and sky.
 ## v2.10.5 (2026-11-29): Objects move instead of snapping
 Player feedback: "objects animations are missing". Things you use jumped straight to their new pose; now they move.
 - **Gates, metal doors and trapdoor hatches swing** open (eased, about half a second; a metal door is a little slower) and swing shut faster, like a slam. Gates that close by themselves at night swing too.

@@ -2673,7 +2673,10 @@ func _test_blueprint_menu() -> void:
 	if bm.prefab_mode:
 		bm.toggle_prefabs()
 	bm.prefab_tier = 0
-	check(main._build_input(_action("build_menu")) and bm.prefab_mode and menu.is_open(), "T opens the blueprint menu in ready-made mode")
+	check(main._build_input(_action("build_menu")) and not bm.prefab_mode and main.build_manual.is_open() and not menu.is_open(), "v2.10.6: T with single pieces opens the building manual")
+	main.build_manual.close()
+	bm.toggle_prefabs()
+	check(main._build_input(_action("build_menu")) and bm.prefab_mode and menu.is_open(), "T in ready-made mode opens the blueprint menu")
 	check(menu.cards[bm.prefab_index].button_pressed, "the building picked is highlighted")
 	check(menu._costs[0].text.begins_with("%d pieces" % Prefabs.entries(Prefabs.ORDER[0]).size()) and menu._costs[0].text.contains("wood"), "a card shows pieces and price: " + menu._costs[0].text)
 	var active_before: bool = bm.active
@@ -2697,6 +2700,7 @@ func _test_blueprint_menu() -> void:
 	menu.open()
 	menu._unhandled_input(_action("build_menu"))
 	check(not menu.is_open() and not bm.prefab_mode, "T in the menu goes back to single pieces")
+	bm.toggle_prefabs()
 	main._build_input(_action("build_menu"))
 	bm.toggle()
 	menu._process(0.0)
@@ -2705,6 +2709,114 @@ func _test_blueprint_menu() -> void:
 	if bm.prefab_mode:
 		bm.toggle_prefabs()
 	bm.prefab_index = 0
+
+
+## v2.10.6: the building manual (build mode, T): every piece by category.
+func _test_build_manual() -> void:
+	var bm = main.build_mode
+	var man = main.build_manual
+	var inv = main.inventory
+	var B = load("res://scripts/building.gd")
+	var Prefabs = load("res://scripts/prefabs.gd")
+	var Manual = load("res://scripts/build_manual.gd")
+	# Every piece is in exactly one category, and has a line saying what it is for.
+	var seen := {}
+	var dup := false
+	for cat in Manual.CATEGORIES:
+		for t in cat[2]:
+			if seen.has(t) or not B.PIECES.has(t):
+				dup = true
+			seen[t] = true
+	var missing: Array = B.ORDER.filter(func(t): return not seen.has(t))
+	check(not dup and missing.is_empty(), "every piece is in exactly one category (missing %s)" % str(missing))
+	var no_desc: Array = (B.ORDER + Prefabs.ORDER).filter(func(t): return String(Manual.DESC.get(t, "")) == "")
+	check(no_desc.is_empty(), "every piece and building has a description (missing %s)" % str(no_desc))
+	check(Manual.category_index("traps") >= 0 and "landmine" in Manual.CATEGORIES[Manual.category_index("traps")][2], "there is a Traps category with the landmine")
+	# Opening: T in single pieces mode, on the category of the piece in hand.
+	if not bm.active:
+		bm.toggle()
+	if bm.prefab_mode:
+		bm.toggle_prefabs()
+	bm.select(B.ORDER.find("barbed_wire"))
+	check(main._build_input(_action("build_menu")) and man.is_open(), "T opens the building manual")
+	check(man.category == Manual.category_index("traps"), "it opens on the category of the piece in hand (Traps)")
+	var bw := -1
+	for i in man.cards.size():
+		if man.cards[i][0] == "barbed_wire":
+			bw = i
+	check(bw >= 0 and man.cards[bw][1].button_pressed, "the piece in hand is highlighted")
+	inv.load_data({})
+	inv.add_all({"scrap": 5, "nails": 2})
+	man.show_category(man.category)
+	var t: String = man.card_text("barbed_wire")
+	check(t.begins_with("Barbed wire\n") and t.contains("3 scrap metal (5)") and t.contains("4 nails (2)"), "a card shows name, use and price with what you carry: " + t.replace("\n", " | "))
+	check(not man.can_afford("barbed_wire"), "not enough nails: can't afford it")
+	inv.add("nails", 2)
+	check(man.can_afford("barbed_wire"), "with 4 nails you can")
+	# Locked pieces say they need a blueprint.
+	var was_unlocked: bool = main.shop.unlocked.has("turret")
+	main.shop.unlocked.erase("turret")
+	check(man.locked("turret") and man.card_text("turret").contains("blueprint"), "a turret without its blueprint says it needs one")
+	if was_unlocked:
+		main.shop.unlocked["turret"] = true
+	# Number keys switch category, and don't pick a piece underneath.
+	var before: String = bm.current_type()
+	man._unhandled_input(_action("hotbar_2"))
+	check(man.is_open() and man.category == 1 and man.cards.size() == Manual.CATEGORIES[1][2].size(), "2 shows Walls and doors (%d cards)" % man.cards.size())
+	check(bm.current_type() == before, "the number key didn't change the piece")
+	man.pick("metal_door")
+	check(not man.is_open() and bm.current_type() == "metal_door" and not bm.prefab_mode, "clicking a card picks that piece and closes the manual")
+	# Ready-made buildings.
+	man.open()
+	man.show_category(Manual.category_index(Manual.READY))
+	check(man.cards.size() == Prefabs.ORDER.size() + 1, "the ready-made page has every building and the blueprint menu button")
+	check(Manual.prefab_text("platform").begins_with("Raised platform") and Manual.prefab_text("platform").contains("wood"), "the platform card: " + Manual.prefab_text("platform").replace("\n", " | "))
+	man.pick_prefab("watchtower")
+	check(not man.is_open() and bm.prefab_mode and bm.current_prefab() == "watchtower", "a building card picks it in ready-made mode")
+	bm.toggle_prefabs()
+	man.open()
+	man.open_blueprints()
+	check(not man.is_open() and main.blueprint_menu.is_open() and bm.prefab_mode, "the pictures button opens the blueprint menu")
+	main.blueprint_menu.close()
+	bm.toggle_prefabs()
+	man.open()
+	man._unhandled_input(_action("build_menu"))
+	check(not man.is_open(), "T closes the manual")
+	man.open()
+	bm.toggle()
+	man._process(0.0)
+	check(not man.is_open(), "the manual closes when build mode ends")
+	inv.load_data({})
+	bm.select(0)
+
+
+## v2.10.6: something on a corner where a ready-made building's pillar stands
+## refuses the blueprint (it could never be finished), not only something on
+## a foundation square. Two halves: the physics world needs a step to see the
+## new body.
+var _post_blocker: StaticBody3D
+func _start_post_block() -> void:
+	var b = main.building
+	var post_c: Vector3 = b.slot_center({"kind": "post", "cx": -2, "cz": 0, "dir": 0, "level": 0})
+	_post_blocker = StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.3, 3.0, 0.3)
+	cs.shape = box
+	_post_blocker.add_child(cs)
+	main.add_child(_post_blocker)
+	_post_blocker.global_position = Vector3(post_c.x, main.terrain.surface_height(post_c.x, post_c.z) + 1.0, post_c.z)
+
+
+func _check_post_block() -> void:
+	var b = main.building
+	var bm = main.build_mode
+	b.load_data([])
+	for id in b.sites.keys():
+		b.remove_site(id)
+	var blocked: Dictionary = bm.evaluate_prefab("platform", -4, -2, 0)
+	check(not blocked.ok and blocked.reason == "Something is in the way", "a crate on a pillar's corner refuses the platform (%s)" % blocked.reason)
+	_post_blocker.free()
 
 
 ## v2.5: the walled compound and the bunker with a well.
@@ -2876,7 +2988,7 @@ func _test_building_v19() -> void:
 	check(roofs.size() == 4 and roofs.all(func(k): return b.support.get(k, 0.0) >= b.MIN_SUPPORT), "its roof stands on the walls (%d squares)" % roofs.size())
 	check(b.keys_of(["doorway"]).size() == 1 and b.keys_of(["window"]).size() == 1, "with a door and a window")
 	# Every ready-made building can be built in full.
-	var spots := {"shelter": Vector2i(-2, -10), "watchtower": Vector2i(1, 4), "gatehouse": Vector2i(-9, -4), "long_cabin": Vector2i(3, 2)}
+	var spots := {"shelter": Vector2i(-2, -10), "watchtower": Vector2i(1, 4), "gatehouse": Vector2i(-9, -4), "long_cabin": Vector2i(3, 2), "platform": Vector2i(-4, -2)}
 	for id in spots:
 		var at: Vector2i = spots[id]
 		var pev: Dictionary = bm.evaluate_prefab(id, at.x, at.y, 0)
@@ -2931,7 +3043,7 @@ func _test_building_v19() -> void:
 	bm.dir = 0
 	bm.fine_turn(1)
 	check(bm.dir == 1 and bm.turn == 0, "walls turn a quarter with X")
-	check(bm.status_text().contains("[T] ready-made"), "build mode lists its keys")
+	check(bm.status_text().contains("[T] building manual"), "build mode lists its keys")
 	bm.toggle()
 	# The horde button.
 	var w = main.waves
@@ -3553,12 +3665,15 @@ func _process(_delta: float) -> bool:
 			_test_blueprint_tiers()
 			_test_compound_bunker()
 			_test_blueprint_menu()
+			_test_build_manual()
+			_start_post_block()
 			_test_resources()
 			_test_water()
 			_test_farming()
 			_test_market()
 			_start_ladder()
 		3300:
+			_check_post_block()
 			_check_debris()
 			_check_ladder()
 			_test_nav()

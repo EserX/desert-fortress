@@ -38,7 +38,7 @@ func _ready() -> void:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(dim)
-	var col := UI.panel(_root, CARD.x * 4 + 18)
+	var col := UI.panel(_root, CARD.x * 5 + 24)  # 5 across: 8 buildings and the singles card fit in two rows at 720p
 	col.add_theme_constant_override("separation", 10)
 	UI.title(col, "Ready-made buildings", 24)
 	var row := HBoxContainer.new()
@@ -55,7 +55,7 @@ func _ready() -> void:
 		tb.add_theme_font_size_override("font_size", 15)
 		tier_buttons.append(tb)
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	col.add_child(grid)

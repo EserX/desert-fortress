@@ -76,6 +76,7 @@ var shots := [
 	{"name": "46_support", "pos": Vector3(15, 0, -1.5), "yaw": 0.0, "pitch": 0.12, "hour": 16.0, "support": true},
 	{"name": "47_pieces", "pos": Vector3(-7, 0, 25), "yaw": 0.0, "pitch": -0.08, "hour": 15.0, "pieces2": true},
 	{"name": "48_prefabs", "pos": Vector3(6, 0, 16), "yaw": 0.25, "pitch": -0.1, "hour": 16.5, "prefabs": true},
+	{"name": "48b_platform", "pos": Vector3(17, 0, 15), "yaw": 0.6, "pitch": -0.18, "hour": 15.5},  # the buildings 48_prefabs put up (no new sample: freed pieces still block for a frame)
 	{"name": "49_blueprint", "pos": Vector3(10, 0, 15), "yaw": 0.0, "pitch": -0.2, "hour": 11.0, "prefab_ghost": true},
 	{"name": "50_horde", "pos": Vector3(-1.4, 0, 8.9), "yaw": 1.5, "pitch": -0.35, "hour": 12.0, "horde": true},
 	{"name": "51_nav", "pos": Vector3(13, 22, 30), "yaw": 0.0, "pitch": -0.95, "hour": 15.0, "nav": true},
@@ -111,6 +112,8 @@ var shots := [
 	{"name": "81_behemoth", "pos": Vector3(0, 0, 9), "yaw": -PI * 0.5, "pitch": 0.1, "hour": 17.6, "event": "boss"},
 	{"name": "82_blueprint_tiers", "pos": Vector3(6, 0, 16), "yaw": 0.25, "pitch": -0.1, "hour": 16.5, "prefab_tiers": true},
 	{"name": "83_compound_bunker", "pos": Vector3(2, 0, -1), "yaw": 0.0, "pitch": -0.6, "hour": 15.5, "compound": true},
+	{"name": "84b_build_manual", "pos": Vector3(6, 0, 16), "yaw": 0.25, "pitch": -0.1, "hour": 16.5, "manual": "traps"},
+	{"name": "84c_build_manual_ready", "pos": Vector3(6, 0, 16), "yaw": 0.25, "pitch": -0.1, "hour": 16.5, "manual": "ready"},
 	{"name": "84_blueprint_menu", "pos": Vector3(6, 0, 16), "yaw": 0.25, "pitch": -0.1, "hour": 16.5, "bpmenu": true},
 	{"name": "85_chest_feed", "pos": Vector3(-8, 0, 12.5), "yaw": 0.1, "pitch": -0.3, "hour": 14.0, "machines": true, "feed": true},
 	{"name": "86_purifier", "pos": Vector3(5, 0, 2), "yaw": 0.0, "pitch": -0.3, "hour": 14.0, "purifier": true},
@@ -541,6 +544,16 @@ func _process(_d: float) -> bool:
 			bm.select(bm.Prefabs.ORDER.find("bunker"))
 			bm.prefab_tier = 2
 			main.blueprint_menu.open()
+		elif s.has("manual"):
+			var bm = main.build_mode
+			if not bm.active:
+				bm.toggle()
+			if bm.prefab_mode:
+				bm.toggle_prefabs()
+			main.inventory.add_all({"wood": 20, "nails": 12, "scrap": 6})
+			bm.select(bm.Building.ORDER.find("barbed_wire"))
+			main.build_manual.open()
+			main.build_manual.show_category(main.build_manual.category_index(s.manual))
 		elif s.get("zone", false):
 			main.build_mode.active = true
 			main.build_mode.select(10)
@@ -548,6 +561,8 @@ func _process(_d: float) -> bool:
 			main.build_mode.toggle()
 		if not s.get("bpmenu", false) and main.blueprint_menu.is_open():
 			main.blueprint_menu.close()
+		if not s.has("manual") and main.build_manual.is_open():
+			main.build_manual.close()
 		if s.get("wave_map", false):
 			main.building.load_data([])
 			main.mutants.clear()
@@ -1203,13 +1218,13 @@ func _prefabs_sample(half_only := false, tiers := false) -> void:
 	main.mutants.clear()
 	b.load_data([])
 	b.sites_load_data([])
-	var spots: Array = [["cabin", Vector2i(5, -3), 0, 9]] if half_only else [["cabin", Vector2i(-2, -3), 0, 99], ["long_cabin", Vector2i(3, -6), 1, 99], ["watchtower", Vector2i(-5, 0), 0, 99], ["shelter", Vector2i(2, 0), 0, 7], ["gatehouse", Vector2i(-4, -8), 0, 99]]
+	var spots: Array = [["cabin", Vector2i(5, -3), 0, 9]] if half_only else [["cabin", Vector2i(-2, -3), 0, 99], ["long_cabin", Vector2i(3, -6), 1, 99], ["watchtower", Vector2i(-5, 0), 0, 99], ["shelter", Vector2i(2, 0), 0, 7], ["gatehouse", Vector2i(-4, -8), 0, 99], ["platform", Vector2i(4, 2), 0, 99]]
 	for sp in spots:
 		var ev: Dictionary = bm.evaluate_prefab(sp[0], sp[1].x, sp[1].y, sp[2])
 		if not ev.ok:
 			print("prefab ", sp[0], " does not fit: ", ev.reason)
 			continue
-		var tier: int = {"cabin": 2, "long_cabin": 1, "watchtower": 0, "shelter": 3, "gatehouse": 3}[sp[0]] if tiers else 0
+		var tier: int = {"cabin": 2, "long_cabin": 1, "watchtower": 0, "shelter": 3, "gatehouse": 3, "platform": 1}[sp[0]] if tiers else 0
 		var id: int = b.add_site(sp[0], ev.plan, ev.y, tier)
 		for i in sp[3]:
 			if not b.sites.has(id):

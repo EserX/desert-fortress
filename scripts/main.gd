@@ -32,6 +32,7 @@ const Turrets = preload("res://scripts/turrets.gd")
 const Shop = preload("res://scripts/shop.gd")
 const ShopUI = preload("res://scripts/shop_ui.gd")
 const BlueprintMenu = preload("res://scripts/blueprint_menu.gd")
+const BuildManual = preload("res://scripts/build_manual.gd")
 const Market = preload("res://scripts/market.gd")
 const Drone = preload("res://scripts/drone.gd")
 const Hints = preload("res://scripts/hints.gd")
@@ -139,6 +140,7 @@ var turrets: Turrets
 var shop: Shop
 var shop_ui: ShopUI
 var blueprint_menu: BlueprintMenu
+var build_manual: BuildManual  # v2.10.6: T with single pieces
 var market: Market
 var drone: Drone
 var hints: Hints
@@ -455,6 +457,15 @@ func _ready() -> void:
 	blueprint_menu.tier_picked.connect(func(t): hud.show_pickup(["Blueprint material: " + Building.TIER_NAMES[t]]))
 	blueprint_menu.singles.connect(func(): hud.show_pickup(["Single pieces"]))
 	add_child(blueprint_menu)
+	build_manual = BuildManual.new()
+	build_manual.name = "BuildManual"
+	build_manual.build_mode = build_mode
+	build_manual.inventory = inventory
+	build_manual.shop = shop
+	build_manual.picked.connect(func(t): hud.show_pickup(["Build: " + Building.PIECES[t].name]))
+	build_manual.prefab_picked.connect(func(id): hud.show_pickup(["Blueprint: " + build_mode.Prefabs.display_name(id)]))
+	build_manual.blueprints.connect(blueprint_menu.open)
+	add_child(build_manual)
 
 	death_screen = DeathScreen.new()
 	death_screen.name = "DeathScreen"
@@ -562,7 +573,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("quick_save"):
 		Game.save_game("quick", _screenshot())
-	elif inventory_ui.is_open() or shop_ui.is_open() or blueprint_menu.is_open():
+	elif inventory_ui.is_open() or shop_ui.is_open() or blueprint_menu.is_open() or build_manual.is_open():
 		return
 	elif event.is_action_pressed("build"):
 		build_mode.toggle()
@@ -622,7 +633,7 @@ func _process(delta: float) -> void:
 		animals.tick(delta, day_night.hour)
 	if hud and not get_tree().paused:
 		var text := ""
-		var menus := inventory_ui.is_open() or shop_ui.is_open() or blueprint_menu.is_open()
+		var menus := inventory_ui.is_open() or shop_ui.is_open() or blueprint_menu.is_open() or build_manual.is_open()
 		build_mode.show_reach_of(piece_under_crosshair() if holding_hammer() and not menus else "")  # v2.8.6
 		if not menus:
 			# v2.8.3: a water pipe in hand at a pipe end (a sprinkler, purifier, the well) shows what the pipe does there.
@@ -651,7 +662,7 @@ func _process(delta: float) -> void:
 		_hold_site(delta)
 		_update_dig_marker()
 		for i in Inventory.HOTBAR:
-			if Input.is_action_just_pressed("hotbar_%d" % (i + 1)) and not inventory_ui.is_open():
+			if Input.is_action_just_pressed("hotbar_%d" % (i + 1)) and not inventory_ui.is_open() and not build_manual.is_open():
 				if build_mode.active:
 					build_mode.select(i)
 				else:
@@ -1374,10 +1385,12 @@ func _build_input(event: InputEvent) -> bool:
 		build_mode.fine_turn(-1 if event.is_action_pressed("turn_left") else 1)
 		return true
 	if event.is_action_pressed("build_menu"):
-		# T opens the blueprint menu; T in the menu goes back to single pieces.
-		if not build_mode.prefab_mode:
-			build_mode.toggle_prefabs()
-		blueprint_menu.open()
+		# T: the building manual (v2.10.6), or with ready-made buildings the
+		# blueprint menu; T in that menu goes back to single pieces.
+		if build_mode.prefab_mode:
+			blueprint_menu.open()
+		else:
+			build_manual.open()
 		return true
 	if build_mode.prefab_mode and event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if event.button_index == MOUSE_BUTTON_LEFT:

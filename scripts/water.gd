@@ -9,6 +9,7 @@ extends Node3D
 ## little greener each morning (grass, then small plants), and wilts when dry.
 
 const LowPoly = preload("res://scripts/lowpoly.gd")
+const ObjectAnim = preload("res://scripts/object_anim.gd")
 
 const WELL_POS := Vector2(3.2, -2.8)   # next to the flag, between it and the crates
 const WELL_R := 1.2
@@ -66,6 +67,10 @@ var pipes: Array = []
 var well: StaticBody3D
 var _water_surface: MeshInstance3D
 var _pump_node: Node3D
+## The well's bucket, rope and crank handle (they move when you draw water, v2.10.5).
+var bucket: MeshInstance3D
+var _rope: MeshInstance3D
+var _crank: MeshInstance3D
 var _soil: MeshInstance3D
 var _soil_mat: StandardMaterial3D
 var _grass: MultiMeshInstance3D
@@ -141,9 +146,9 @@ func _build_well() -> void:
 		var r := _box(well, Vector3(2.6, 0.06, 0.95), Vector3(0, 2.55, s * 0.4), roof)
 		r.rotation.x = s * 0.45
 	_box(well, Vector3(2.3, 0.1, 0.1), Vector3(0, 1.85, 0), wood)
-	_box(well, Vector3(0.06, 0.4, 0.06), Vector3(1.2, 1.7, 0.0), wood)  # crank handle
-	_box(well, Vector3(0.025, 0.8, 0.025), Vector3(0, 1.4, 0), LowPoly.material(Color(0.3, 0.26, 0.2)))
-	_box(well, Vector3(0.3, 0.3, 0.3), Vector3(0, 0.95, 0), wood)
+	_crank = _box(well, Vector3(0.06, 0.4, 0.06), Vector3(1.2, 1.7, 0.0), wood)  # crank handle
+	_rope = _box(well, Vector3(0.025, 0.8, 0.025), Vector3(0, 1.4, 0), LowPoly.material(Color(0.3, 0.26, 0.2)))
+	bucket = _box(well, Vector3(0.3, 0.3, 0.3), Vector3(0, 0.95, 0), wood)
 	# The hand pump (shop upgrade): a cast-iron pump on a block beside the ring.
 	_pump_node = Node3D.new()
 	_pump_node.position = Vector3(0, 0, 1.55)
@@ -285,10 +290,27 @@ func use_well() -> float:
 		return 0.0
 	var n := fill_can()
 	if n > 0.0:
+		_dip_bucket()
 		pickup.emit(["Watering can: %d / %d L" % [int(round(can)), int(CAN_MAX)]])
 	elif can < CAN_MAX:
 		message.emit("The main well is dry until morning")
 	return n
+
+
+## The bucket goes down the shaft on its rope and comes back up full, while
+## the crank turns. Only looks (the can is already filled).
+const BUCKET_UP := 0.95
+const BUCKET_DOWN := 0.3
+func _dip_bucket() -> void:
+	if bucket == null or not is_instance_valid(bucket):
+		return
+	var drop := BUCKET_UP - BUCKET_DOWN
+	var long := 1.0 + drop / 0.8   # the rope (0.8 m) grows by as much as the bucket drops
+	ObjectAnim.steps(bucket, "position:y", [[BUCKET_DOWN, 0.45, Tween.TRANS_QUAD, Tween.EASE_IN], [BUCKET_UP, 0.7, Tween.TRANS_SINE, Tween.EASE_IN_OUT]])
+	ObjectAnim.steps(_rope, "scale:y", [[long, 0.45, Tween.TRANS_QUAD, Tween.EASE_IN], [1.0, 0.7, Tween.TRANS_SINE, Tween.EASE_IN_OUT]])
+	ObjectAnim.steps(_rope, "position:y", [[1.4 - drop * 0.5, 0.45, Tween.TRANS_QUAD, Tween.EASE_IN], [1.4, 0.7, Tween.TRANS_SINE, Tween.EASE_IN_OUT]])
+	_crank.rotation.x = 0.0
+	ObjectAnim.steps(_crank, "rotation:x", [[TAU, 1.15, Tween.TRANS_LINEAR, Tween.EASE_IN_OUT]])
 
 
 ## Where the watering can pours: a point on the ground in reach, or null.

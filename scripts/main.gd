@@ -424,6 +424,7 @@ func _ready() -> void:
 	inventory_ui.inventory = inventory
 	inventory_ui.drop_requested.connect(drop_slot)
 	inventory_ui.crafted.connect(_on_crafted)
+	inventory_ui.chest_shown.connect(building.set_chest_lid)
 	building.spilled.connect(func(items, pos): loot.spawn_drop(items, Vector3(pos.x, terrain.surface_height(pos.x, pos.z), pos.z)))
 	add_child(inventory_ui)
 

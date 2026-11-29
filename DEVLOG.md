@@ -2,6 +2,24 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.10.5 (2026-11-29): Objects move instead of snapping
+Player feedback: "objects animations are missing". Things you use jumped straight to their new pose; now they move.
+- **Gates, metal doors and trapdoor hatches swing** open (eased, about half a second; a metal door is a little slower) and swing shut faster, like a slam. Gates that close by themselves at night swing too.
+- **Switch levers flip** with a small overshoot.
+- **Storage chests open their lid** while the chest screen is open, and it drops shut when you close the screen or walk off.
+- **Crate, supply crate and starter crate lids** pop up and tumble off to the side when searched (they land exactly where the lid always lay).
+- **The main well's bucket** goes down the shaft on its rope and comes back up while the crank turns, when you fill a watering can.
+- **A running generator** shakes its tank and exhaust pipe and puffs grey smoke (no smoke on Low quality).
+- **Decisions:**
+  - Animations are only looks. The game state (open, searched, on) changes at once, as before, so mutants' paths, saving and every rule work exactly as in v2.10.4. Loading a save or placing a piece snaps to the pose; only things you (or the night auto-close) do now are animated.
+  - One small helper, `scripts/object_anim.gd` (static functions on top of Godot tweens): each tween is created by the node it moves, so a piece taken down mid-swing leaves nothing behind. A second move on the same node replaces the first from where it got to. `finish_all()` ends every move (tests and the screenshot tool use it).
+  - The chest's collider stays a closed box; only its lid and latch meshes sit on a hinge. The generator's shake moves only its tank and pipe meshes, never its collider.
+  - main.gd got one line (the chest screen tells the chest to open its lid). No save change.
+- **Tests (1 new group, 22 checks):** the gate counts as open at once but starts from shut, is part-way a few frames later and ends fully open; loading snaps; the lever, chest lid, crate lid and bucket move and end in the right pose; shutting and closing the chest start their way back; removing a gate mid-swing gives no error; a loaded chest has its lid; a refill puts a lid back even mid-tumble; a running generator shakes and smokes and a stopped one sits still. The other tests run with moves snapping, so they check end poses as before. All tests passed with no Godot errors; the flow test passed.
+- New screenshot views `45e_objects_moving` (night: gate mid-swing, chest lid up, smoking generator) and `45f_well_bucket` (bucket down the shaft, crank turned). The screenshot tool now ends running moves before each picture, and can hold a move part-way for a shot.
+
+**Try:** open and shut a gate, flip a power switch, open a storage chest, search a crate, and fill a watering can at the main well. At night, look at a running generator.
+**Next:** the rest of the Player feedback, one per run: a building manual with categories, oil mining, drone weapon deliveries (and more weapons). Then v2.11 Light and sky.
 ## v2.10.4 (2026-11-29): Backpacks
 Player feedback: "need to add backpack to carry more items".
 - **New: two backpacks.** A **cloth backpack** is made at the workbench (8 cloth, 4 nails): hold it in the hotbar and press **F** to put it on, for **10 more slots** (40) and **15 kg more** before you can't sprint (65 kg). The **frame backpack** (workbench tier 2: 6 cloth, 4 scrap, 2 rope; or 160 cash in the shop's Supplies) gives **20 more slots** (50) and **30 kg more** (80 kg). The inventory screen shows the extra slots as flatter rows under your pockets, and the weight line says which backpack you wear.

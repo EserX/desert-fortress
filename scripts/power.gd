@@ -37,6 +37,9 @@ func _process(delta: float) -> void:
 		var mrec: Dictionary = building.pieces[key]
 		if mrec.get("working", false) and mrec.has("rotor"):
 			mrec.rotor.rotate_object_local(Vector3.UP, delta * 14.0)
+	# A few generators at most, every frame: only the running ones move.
+	for key in building.keys_of(["generator"]):
+		_rattle(building.pieces[key])
 	for key in building.keys_of(["fire_pit"]):
 		var rec: Dictionary = building.pieces[key]
 		if rec.flame.visible:
@@ -130,7 +133,65 @@ func _auto_close(dt: float) -> void:
 		if night and rec.open_t >= building.AUTO_CLOSE:
 			if player and player.global_position.distance_to(rec.node.global_position) < 2.5:
 				continue
-			building.set_gate(key, false)
+			building.set_gate(key, false, true)
+
+
+## A running generator shakes its tank and exhaust a little and puffs grey
+## smoke from the pipe (v2.10.5; no smoke on Low quality). Only looks.
+func _rattle(rec: Dictionary) -> void:
+	var on: bool = rec.get("running", false)
+	if not rec.has("rattle"):
+		if not on:
+			return
+		var parts: Array = []
+		for c in rec.node.get_children():
+			if c is MeshInstance3D and c.get_meta("mat", "") == "rust":
+				parts.append([c, c.position])   # the fuel tank
+			elif c is MeshInstance3D and c.get_meta("mat", "") == "metal" and c.position.y > 0.7:
+				parts.append([c, c.position])   # the exhaust pipe
+		rec.rattle = parts
+		var smoke := CPUParticles3D.new()
+		smoke.name = "Smoke"
+		smoke.position = Vector3(0.4, 1.08, 0.2)
+		smoke.amount = 10
+		smoke.lifetime = 1.6
+		smoke.direction = Vector3.UP
+		smoke.spread = 18.0
+		smoke.gravity = Vector3(0.25, 0.5, 0)
+		smoke.initial_velocity_min = 0.4
+		smoke.initial_velocity_max = 0.8
+		smoke.scale_amount_min = 0.12
+		smoke.scale_amount_max = 0.22
+		var curve := Curve.new()
+		curve.add_point(Vector2(0, 0.5))
+		curve.add_point(Vector2(1, 1.6))
+		smoke.scale_amount_curve = curve
+		var puff := SphereMesh.new()
+		puff.radius = 0.5
+		puff.height = 1.0
+		puff.radial_segments = 6
+		puff.rings = 3
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.35, 0.34, 0.33, 0.45)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		puff.material = mat
+		smoke.mesh = puff
+		smoke.emitting = false
+		rec.node.add_child(smoke)
+		rec.smoke = smoke
+	var smoke: CPUParticles3D = rec.smoke
+	var want_smoke: bool = on and Settings.quality > 0
+	if smoke.emitting != want_smoke:
+		smoke.emitting = want_smoke
+	var seed_x: float = rec.node.position.x
+	for p in rec.rattle:
+		var mi: MeshInstance3D = p[0]
+		var base: Vector3 = p[1]
+		if on:
+			mi.position = base + Vector3(sin(_flicker * 71.0 + seed_x) * 0.006, absf(sin(_flicker * 47.0 + seed_x)) * 0.01, cos(_flicker * 63.0) * 0.004)
+		elif mi.position != base:
+			mi.position = base
 
 
 ## E on a generator: pour in a fuel can from the inventory. Returns true if one went in.

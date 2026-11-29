@@ -13,6 +13,8 @@ const Building = preload("res://scripts/building.gd")
 signal drop_requested(slot: int)
 ## A recipe was made. left: what did not fit in your pockets.
 signal crafted(id: String, left: Dictionary)
+## A chest screen opened or closed (its piece key), so the chest lid can move.
+signal chest_shown(key: String, open: bool)
 
 const COLUMNS := 10
 const SLOT_SIZE := Vector2(84, 72)
@@ -241,6 +243,8 @@ func _open(ck: String, storage: Inventory, bk: String) -> void:
 	if chest and chest.changed.is_connected(refresh):
 		chest.changed.disconnect(refresh)
 	held = -1
+	if chest_key != "" and chest_key != ck:
+		chest_shown.emit(chest_key, false)
 	chest_key = ck
 	chest = storage
 	bench_key = bk
@@ -254,6 +258,8 @@ func _open(ck: String, storage: Inventory, bk: String) -> void:
 		_help_base = "Click a stack, then a slot to move it.   Right-click drops it.   Slots 1–9 are your hotbar.   Tab%s closes." % (" or E" if bench_key != "" else "")
 	_root.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if chest_key != "":
+		chest_shown.emit(chest_key, true)
 	refresh()
 	fit_to_window()
 
@@ -263,6 +269,8 @@ func close() -> void:
 	if chest and chest.changed.is_connected(refresh):
 		chest.changed.disconnect(refresh)
 	chest = null
+	if chest_key != "":
+		chest_shown.emit(chest_key, false)
 	chest_key = ""
 	bench_key = ""
 	_root.visible = false

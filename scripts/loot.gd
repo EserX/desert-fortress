@@ -5,6 +5,7 @@ extends Node
 
 const Items = preload("res://scripts/items.gd")
 const LowPoly = preload("res://scripts/lowpoly.gd")
+const ObjectAnim = preload("res://scripts/object_anim.gd")
 
 var world_seed := 0
 ## id -> {"kind": String, "opened": bool, "lid": Node3D or null, "lid_rest": Transform3D}
@@ -64,18 +65,34 @@ func open(id: String) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%d:%s:%d" % [world_seed, id, int(refills.get(id, 0))]) if refills.has(id) else hash("%d:%s" % [world_seed, id])
 	var got := Items.roll(containers[id].kind, rng)
-	_mark_opened(id)
+	_mark_opened(id, true)
 	return got
 
 
-func _mark_opened(id: String) -> void:
+## Where a knocked-off lid ends up, from its place on the crate.
+const LID_OFF := Vector3(0.55, -0.35, 0.2)
+const LID_OFF_ROT := Vector3(0.3, 0.6, 1.2)
+
+
+## With animate (searching it now) the lid is pushed up and tumbles off to
+## the side (v2.10.5); otherwise (loading) it is simply lying there.
+func _mark_opened(id: String, animate := false) -> void:
 	var c: Dictionary = containers[id]
 	c.opened = true
 	var lid: Node3D = c.lid
 	if lid:
 		# Lid knocked off and lying next to the crate.
-		lid.position += Vector3(0.55, -0.35, 0.2)
-		lid.rotation = Vector3(0.3, 0.6, 1.2)
+		var rest: Vector3 = c.lid_rest.origin
+		var end := rest + LID_OFF
+		if animate:
+			var top := rest + Vector3(LID_OFF.x * 0.45, 0.25, LID_OFF.z * 0.45)
+			ObjectAnim.steps(lid, "position", [[top, 0.16, Tween.TRANS_QUAD, Tween.EASE_OUT], [end, 0.24, Tween.TRANS_QUAD, Tween.EASE_IN]])
+			ObjectAnim.swing(lid, "rotation", LID_OFF_ROT, 0.4, Tween.TRANS_QUAD, Tween.EASE_IN)
+		else:
+			ObjectAnim.stop(lid, "position")
+			ObjectAnim.stop(lid, "rotation")
+			lid.position = end
+			lid.rotation = LID_OFF_ROT
 
 
 # --- Morning refill and supply crates -------------------------------------------
@@ -97,6 +114,8 @@ func refill(day: int, count: int) -> int:
 		c.opened = false
 		refills[id] = int(refills.get(id, 0)) + 1
 		if c.lid:
+			ObjectAnim.stop(c.lid, "position")
+			ObjectAnim.stop(c.lid, "rotation")
 			c.lid.transform = c.lid_rest
 	return n
 
@@ -305,6 +324,8 @@ func load_data(data: Dictionary) -> void:
 		var c: Dictionary = containers[id]
 		c.opened = false
 		if c.lid:
+			ObjectAnim.stop(c.lid, "position")
+			ObjectAnim.stop(c.lid, "rotation")
 			c.lid.transform = c.lid_rest
 	refills = {}
 	var saved_refills: Dictionary = data.get("refills", {})

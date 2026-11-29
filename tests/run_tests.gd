@@ -36,6 +36,9 @@ func _initialize() -> void:
 	OS.add_logger(catcher)
 	print("== Desert Fortress tests ==")
 	game = root.get_node("Game")
+	# Object animations snap at once, so checks straight after an action see the
+	# end pose (_start_object_anim turns them back on to test them).
+	load("res://scripts/object_anim.gd").instant = true
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 
@@ -3614,6 +3617,9 @@ func _process(_delta: float) -> bool:
 			_start_shelter()
 		4280:
 			_check_shelter()
+			_start_object_anim()
+		4286:
+			_check_object_anim()
 		4290:
 			_test_quiet_quit()
 			for e in catcher.errors:
@@ -7742,3 +7748,110 @@ func _test_senses() -> void:
 	ms.clear()
 	main.in_shade = was_shade
 	player.position = Vector3(8, py, -8)
+
+
+## v2.10.5 object animations: gates, hatches, levers, chest lids, crate lids
+## and the well bucket move over a few frames instead of snapping; the game
+## state changes at once; loading snaps; finish_all ends every move.
+var anim := {}
+
+func _start_object_anim() -> void:
+	var ObjectAnim = load("res://scripts/object_anim.gd")
+	ObjectAnim.instant = false
+	var b = main.building
+	b.load_data([])
+	var d := {"kind": "edge", "cx": -12, "cz": 10, "dir": 0, "level": 0}
+	anim.gate = b.place("doorway", d, b.evaluate("doorway", d).y)
+	check(absf(b.pieces[anim.gate].hinge.rotation.y) < 0.001, "a new gate stands shut")
+	b.toggle_gate(anim.gate)
+	check(b.pieces[anim.gate].open and absf(b.pieces[anim.gate].hinge.rotation.y) < 0.01, "E: the gate counts as open at once, but starts its swing from shut")
+	var sw := {"kind": "obj", "cx": -14, "cz": 10, "dir": 0, "level": 0}
+	anim.switch = b.place("switch", sw, b.evaluate("switch", sw).y)
+	anim.lever0 = b.pieces[anim.switch].lever.rotation.x
+	b.toggle_switch(anim.switch)
+	var cs := {"kind": "obj", "cx": -16, "cz": 10, "dir": 0, "level": 0}
+	anim.chest = b.place("chest", cs, b.evaluate("chest", cs).y)
+	var lid: Node3D = b.pieces[anim.chest].get("lid")
+	check(lid != null and lid.get_child_count() == 2, "the chest's lid and latch sit on a hinge")
+	# Stand by it, or the screen closes again (walked off).
+	var cpos: Vector3 = b.pieces[anim.chest].node.global_position
+	main.player.position = cpos + Vector3(0, 0.05, 1.5)
+	main.interact("chest:" + anim.chest)
+	check(main.inventory_ui.chest_key == anim.chest, "E opens the chest screen")
+	# A crate lid, and the well bucket.
+	var loot = main.loot
+	var crate: Dictionary = main.props.containers.filter(func(c): return c.kind == "crate" and c.lid != null)[0]
+	anim.crate = crate.id
+	loot.containers[crate.id].opened = false
+	loot.containers[crate.id].lid.transform = loot.containers[crate.id].lid_rest
+	loot.open(crate.id)
+	check(loot.is_opened(crate.id), "a searched crate counts as searched at once")
+	main.water.bucket.position.y = main.water.BUCKET_UP
+	main.water._dip_bucket()
+	# Loading snaps: a gate saved open is open with no swing.
+	var d2 := {"kind": "edge", "cx": -12, "cz": 14, "dir": 0, "level": 0}
+	anim.loaded = b.place("doorway", d2, b.evaluate("doorway", d2).y, true)
+	check(absf(b.pieces[anim.loaded].hinge.rotation.y + PI * 0.5) < 0.001, "a gate placed or loaded open is open at once (no swing)")
+
+
+func _check_object_anim() -> void:
+	var ObjectAnim = load("res://scripts/object_anim.gd")
+	var b = main.building
+	var loot = main.loot
+	var hinge: Node3D = b.pieces[anim.gate].hinge
+	var gy: float = hinge.rotation.y
+	check(gy < -0.05 and gy > -PI * 0.5 + 0.02, "a few frames on, the gate is part-way open (%.2f)" % gy)
+	check(ObjectAnim.moving(hinge, "rotation:y"), "and still moving")
+	var lever: Node3D = b.pieces[anim.switch].lever
+	var lid: Node3D = b.pieces[anim.chest].lid
+	check(lid.rotation.x > 0.1, "the chest lid is lifting (%.2f)" % lid.rotation.x)
+	var c: Dictionary = loot.containers[anim.crate]
+	var rest: Vector3 = c.lid_rest.origin
+	check(c.lid.position != rest and c.lid.position.distance_to(rest + loot.LID_OFF) > 0.05, "the crate lid is on its way off")
+	var by: float = main.water.bucket.position.y
+	check(by < main.water.BUCKET_UP - 0.01 and by > main.water.BUCKET_DOWN, "the well bucket is going down (%.2f)" % by)
+	ObjectAnim.finish_all()
+	check(absf(hinge.rotation.y + PI * 0.5) < 0.001 and not ObjectAnim.moving(hinge, "rotation:y"), "the gate ends fully open (%.2f)" % hinge.rotation.y)
+	check(is_equal_approx(lever.rotation.x, -anim.lever0) and b.pieces[anim.switch].open, "the lever ends flipped")
+	check(is_equal_approx(lid.rotation.x, 1.75), "the chest lid ends up (%.2f)" % lid.rotation.x)
+	check(c.lid.position.is_equal_approx(rest + loot.LID_OFF) and c.lid.rotation.is_equal_approx(loot.LID_OFF_ROT), "the crate lid ends lying where it always did")
+	check(is_equal_approx(main.water.bucket.position.y, main.water.BUCKET_UP), "the bucket comes back up")
+	# Shutting swings back; closing the chest screen lowers the lid.
+	b.toggle_gate(anim.gate)
+	main.inventory_ui.close()
+	check(not b.pieces[anim.gate].open and ObjectAnim.moving(hinge, "rotation:y") and ObjectAnim.moving(lid, "rotation:x"), "shutting the gate and closing the chest start their moves back")
+	# Taking a piece down mid-swing leaves no error behind (the tween dies with it).
+	b.remove(anim.gate)
+	ObjectAnim.finish_all()
+	check(is_equal_approx(lid.rotation.x, 0.0), "the chest lid ends shut")
+	# Save and load: a saved chest still opens and shuts its lid; nothing saved changed.
+	var data = JSON.parse_string(JSON.stringify(b.save_data()))
+	b.load_data(data)
+	var ck: String = b.keys_of(["chest"])[0]
+	check(b.pieces[ck].has("lid") and is_equal_approx(b.pieces[ck].lid.rotation.x, 0.0), "a loaded chest has its lid, shut")
+	# A refilled crate gets its lid back even mid-tumble.
+	c.opened = false
+	c.lid.transform = c.lid_rest
+	loot.open(anim.crate)
+	loot.refill(99, 999999)
+	ObjectAnim.finish_all()
+	check(not c.opened and c.lid.transform.is_equal_approx(c.lid_rest), "a refill puts the lid back on, even mid-tumble")
+	# A running generator rattles and smokes; a stopped one sits still.
+	var gs := {"kind": "obj", "cx": -18, "cz": 10, "dir": 0, "level": 0}
+	var gk: String = b.place("generator", gs, b.evaluate("generator", gs).y)
+	var g: Dictionary = b.pieces[gk]
+	g.running = true
+	main.power._flicker = 0.3
+	main.power._rattle(g)
+	var moved := false
+	for p in g.rattle:
+		moved = moved or p[0].position != p[1]
+	check(g.rattle.size() == 2 and moved and g.smoke.emitting == (root.get_node("Settings").quality > 0), "a running generator shakes its tank and pipe and smokes")
+	g.running = false
+	main.power._rattle(g)
+	var still := true
+	for p in g.rattle:
+		still = still and p[0].position == p[1]
+	check(still and not g.smoke.emitting, "a stopped one sits still")
+	b.load_data([])
+	ObjectAnim.instant = true

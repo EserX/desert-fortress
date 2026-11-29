@@ -11,6 +11,7 @@ const LowPoly = preload("res://scripts/lowpoly.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const Prefabs = preload("res://scripts/prefabs.gd")
 const Furnace = preload("res://scripts/furnace.gd")
+const ObjectAnim = preload("res://scripts/object_anim.gd")
 
 const CELL := 2.0
 const WALL_H := 2.4
@@ -997,6 +998,7 @@ func place(type: String, slot: Dictionary, y: float, gate_open := false, tier :=
 	elif type == "chest":
 		rec.storage = Inventory.new(chest_slots)
 		body.set_meta("interact_id", "chest:" + key)
+		_add_chest_lid(rec)
 	elif type == "workbench":
 		body.set_meta("interact_id", "bench:" + key)
 	elif type == "generator":
@@ -1361,6 +1363,37 @@ func _add_gate(rec: Dictionary, open: bool) -> void:
 	set_gate(slot_key(rec.slot), open)
 
 
+## Puts the chest's lid and latch (boxes 1 and 4 of its parts) on a hinge at
+## the back edge, so the lid can lift while the chest is open (v2.10.5).
+## Only the meshes move: the chest's collider stays a closed box.
+func _add_chest_lid(rec: Dictionary) -> void:
+	var hinge := Node3D.new()
+	hinge.name = "LidHinge"
+	hinge.position = Vector3(0, 0.6, 0.345)
+	var meshes: Array = []
+	for c in rec.node.get_children():
+		if c is MeshInstance3D and c.has_meta("mat"):
+			meshes.append(c)
+	rec.node.add_child(hinge)
+	for i in [1, 4]:
+		if i < meshes.size():
+			var mi: MeshInstance3D = meshes[i]
+			var at: Vector3 = mi.position
+			rec.node.remove_child(mi)
+			hinge.add_child(mi)
+			mi.position = at - hinge.position
+	rec.lid = hinge
+
+
+## Lifts or lowers a chest's lid (the chest screen opening or closing).
+func set_chest_lid(key: String, open: bool) -> void:
+	var rec: Dictionary = pieces.get(key, {})
+	if rec.is_empty() or not rec.has("lid") or not is_instance_valid(rec.lid):
+		return
+	ObjectAnim.swing(rec.lid, "rotation:x", 1.75 if open else 0.0, 0.4 if open else 0.3,
+			Tween.TRANS_BACK if open else Tween.TRANS_QUAD, Tween.EASE_OUT if open else Tween.EASE_IN)
+
+
 ## The trapdoor's hatch: a lid over the opening, hinged at its north edge.
 func _add_hatch(rec: Dictionary, open: bool) -> void:
 	var hinge := Node3D.new()
@@ -1385,7 +1418,10 @@ func _add_hatch(rec: Dictionary, open: bool) -> void:
 	set_gate(slot_key(rec.slot), open)
 
 
-func set_gate(key: String, open: bool) -> void:
+## Opens or shuts a gate, door or hatch. It counts as open or shut at once;
+## with animate the leaf swings there (v2.10.5), otherwise it snaps (placing,
+## loading).
+func set_gate(key: String, open: bool, animate := false) -> void:
 	var rec: Dictionary = pieces.get(key, {})
 	if rec.is_empty() or not rec.has("hinge"):
 		return
@@ -1393,16 +1429,22 @@ func set_gate(key: String, open: bool) -> void:
 		revision += 1
 	rec.open = open
 	rec.open_t = 0.0
-	if rec.type == "trapdoor":
-		rec.hinge.rotation.x = PI * 0.5 if open else 0.0
+	var prop := "rotation:x" if rec.type == "trapdoor" else "rotation:y"
+	var to: float = (PI * 0.5 if open else 0.0) if rec.type == "trapdoor" else (-PI * 0.5 if open else 0.0)
+	if animate:
+		# Opening eases out; shutting speeds up and stops with a small bang.
+		var heavy: bool = rec.type == "metal_door"
+		ObjectAnim.swing(rec.hinge, prop, to, (0.6 if heavy else 0.45) if open else (0.5 if heavy else 0.35),
+				Tween.TRANS_CUBIC if open else Tween.TRANS_QUAD, Tween.EASE_OUT if open else Tween.EASE_IN)
 	else:
-		rec.hinge.rotation.y = -PI * 0.5 if open else 0.0
+		ObjectAnim.stop(rec.hinge, prop)
+		rec.hinge.set_indexed(prop, to)
 
 
 ## E on a gate: open it if closed, close it if open (not while it is locked).
 func toggle_gate(key: String) -> void:
 	if pieces.has(key) and not pieces[key].get("locked", false):
-		set_gate(key, not pieces[key].open)
+		set_gate(key, not pieces[key].open, true)
 
 
 ## R on a metal door: lock or unlock it (only when shut). A locked door takes
@@ -1422,12 +1464,17 @@ func toggle_switch(key: String) -> void:
 	if rec.is_empty() or rec.type != "switch":
 		return
 	rec.open = not rec.open
-	_set_lever(rec)
+	_set_lever(rec, true)
 
 
-func _set_lever(rec: Dictionary) -> void:
+func _set_lever(rec: Dictionary, animate := false) -> void:
 	if rec.has("lever"):
-		rec.lever.rotation.x = -0.6 if rec.open else 0.6
+		var to := -0.6 if rec.open else 0.6
+		if animate:
+			ObjectAnim.swing(rec.lever, "rotation:x", to, 0.18, Tween.TRANS_BACK, Tween.EASE_OUT)
+		else:
+			ObjectAnim.stop(rec.lever, "rotation:x")
+			rec.lever.rotation.x = to
 
 
 # --- Cables ---------------------------------------------------------------------

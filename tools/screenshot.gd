@@ -20,6 +20,8 @@ var _beat_mutex := Mutex.new()
 var _watchdog: Thread
 var _watch_on := true
 var _pre_bag := {}  # pockets before a "backpack" shot, put back after it
+const ObjectAnim = preload("res://scripts/object_anim.gd")
+var _frozen: Array = []  # moves held part-way for one shot (_freeze), ended at the next
 var shots := [
 	{"name": "01_spawn", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": -0.05, "hour": 10.0},
 	{"name": "02_dunes", "pos": Vector3(40, 0, 60), "yaw": 2.4, "pitch": -0.02, "hour": 13.0},
@@ -68,6 +70,8 @@ var shots := [
 	{"name": "44_detector", "pos": Vector3(0, 0, 9), "yaw": 0.4, "pitch": -0.3, "hour": 10.0, "detector": true},
 	{"name": "45c_starter_crates", "pos": Vector3(2.9, 0, 3.6), "yaw": 0.0, "pitch": -0.2, "hour": 10.0},
 	{"name": "45d_starter_searched", "pos": Vector3(2.9, 0, 3.6), "yaw": 0.0, "pitch": -0.2, "hour": 10.0, "starter_open": true},
+	{"name": "45e_objects_moving", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": -0.2, "hour": 20.4, "objects_moving": true},
+	{"name": "45f_well_bucket", "pos": Vector3(6.0, 0, -5.8), "yaw": 2.36, "pitch": -0.22, "hour": 10.0, "bucket": true},
 	{"name": "45_well", "pos": Vector3(-11, 0, -1.6), "yaw": 0.0, "pitch": -0.3, "hour": 10.0, "well": true},
 	{"name": "46_support", "pos": Vector3(15, 0, -1.5), "yaw": 0.0, "pitch": 0.12, "hour": 16.0, "support": true},
 	{"name": "47_pieces", "pos": Vector3(-7, 0, 25), "yaw": 0.0, "pitch": -0.08, "hour": 15.0, "pieces2": true},
@@ -174,6 +178,10 @@ func _process(_d: float) -> bool:
 	var s: Dictionary = shots[idx]
 	var p: Node3D = main.player
 	if frame % 20 == 0:
+		for tw in _frozen:
+			if tw.is_valid():
+				tw.custom_step(1000.0)
+		_frozen.clear()
 		main.day_night.time_scale = 0.0
 		main.day_night.hour = s.hour
 		main.day_night._apply()
@@ -236,6 +244,14 @@ func _process(_d: float) -> bool:
 			main.inventory_ui.open_bench(main.building.slot_key({"kind": "obj", "cx": -1, "cz": 8, "dir": 0, "level": 0}))
 		elif main.inventory_ui.bench_key != "":
 			main.inventory_ui.close()
+		if s.get("objects_moving", false):
+			_objects_moving_sample(p)
+		if s.get("bucket", false):
+			ObjectAnim.finish_all()
+			main.inventory.selected = 8  # empty hands
+			main.water._dip_bucket()
+			for n in [[main.water.bucket, "position:y"], [main.water._rope, "scale:y"], [main.water._rope, "position:y"], [main.water._crank, "rotation:x"]]:
+				_freeze(n[0], n[1], 0.38)
 		if s.get("starter_open", false) and not main.loot.is_opened(main.props.STARTER_ID):
 			main.interact(main.props.STARTER_ID)  # v2.10.1: lid off, the kit in your pockets
 		if s.get("melee", false):
@@ -550,6 +566,10 @@ func _process(_d: float) -> bool:
 				main.pause_menu.show_page(s.page)
 		else:
 			main.pause_menu.resume()
+	elif frame % 20 == 8:
+		# v2.10.5: moves started by a shot's setup end before the picture
+		# (shots that show a pose part-way have frozen theirs, see _freeze).
+		ObjectAnim.finish_all()
 	elif frame % 20 == 15:
 		DirAccess.make_dir_recursive_absolute("res://screenshots")
 		if not FileAccess.file_exists("res://screenshots/.gdignore"):
@@ -611,6 +631,53 @@ func _look_at_target(p: Node3D, kind: String) -> void:
 	var d := t - from
 	p.rotation.y = atan2(-d.x, -d.z)
 	p.head.rotation.x = -0.15
+
+
+## v2.10.5: a gate caught mid-swing, a chest with its lid up, a lever being
+## thrown and a running generator rattling and smoking, at night.
+func _objects_moving_sample(p: Node3D) -> void:
+	var b = main.building
+	b.load_data([])
+	main.mutants.clear()
+	var d := {"kind": "edge", "cx": 1, "cz": 5, "dir": 0, "level": 0}
+	var gate: String = b.place("doorway", d, b.evaluate("doorway", d).y)
+	for e in [{"kind": "edge", "cx": 0, "cz": 5, "dir": 0, "level": 0}, {"kind": "edge", "cx": 2, "cz": 5, "dir": 0, "level": 0}]:
+		b.place("wall", e, b.evaluate("wall", e).y)
+	var objs := {}
+	for o in [["chest", 0, 3, 0], ["switch", 1, 3, 0], ["generator", 2, 3, 0], ["fire_pit", 1, 2, 0]]:
+		var slot := {"kind": "obj", "cx": o[1], "cz": o[2], "dir": o[3], "level": 0}
+		objs[o[0]] = b.place(o[0], slot, b.evaluate(o[0], slot).y)
+	b.pieces[objs.generator].fuel = 6.0
+	b.connect_cable(objs.generator, objs.switch)
+	b.pieces[objs.fire_pit].burn = 200.0
+	main.day_night.restore(1, 20.4)
+	main.power.tick(0.25)
+	main.inventory.selected = 8  # empty hands, so the hammer hides nothing
+	b.set_chest_lid(objs.chest, true)
+	b.toggle_gate(gate)
+	_freeze(b.pieces[gate].hinge, "rotation:y", 0.08)
+	b.toggle_switch(objs.switch)
+	_freeze(b.pieces[objs.switch].lever, "rotation:x", 0.07)
+	# Stand south of it all and look north at the gate and the objects behind.
+	var mid: Vector3 = (b.pieces[gate].node.global_position + b.pieces[objs.generator].node.global_position + b.pieces[objs.chest].node.global_position) / 3.0
+	var from := mid + Vector3(-3.0, 0, -6.0)
+	from.y = main.terrain.surface_height(from.x, from.z)
+	p.position = from
+	var dv := mid - from
+	p.rotation.y = atan2(-dv.x, -dv.z)
+	p.head.rotation.x = -0.12
+
+
+## Holds a just-started move at `t` seconds in, so the picture shows it part-way.
+func _freeze(node: Node3D, prop: String, t: float) -> void:
+	var m := "anim_" + prop.replace(":", "_")
+	if node == null or not node.has_meta(m):
+		return
+	var tw: Tween = node.get_meta(m)
+	tw.pause()
+	tw.custom_step(t)
+	ObjectAnim._live.erase(tw)  # finish_all leaves it where it is
+	_frozen.append(tw)
 
 
 ## A small hut using every piece near the base, and build mode on.

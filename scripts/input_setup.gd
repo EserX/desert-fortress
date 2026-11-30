@@ -15,7 +15,8 @@ const ACTIONS := {
 	"quick_save": [KEY_F5],
 	"quick_load": [KEY_F9],
 	"interact": [KEY_E],
-	"inventory": [KEY_TAB, KEY_I],
+	"inventory": [KEY_TAB],  # v2.23: opens the weapons & tools page
+	"resources": [KEY_I],    # v2.23: opens the resources page
 	"drop": [KEY_Q],
 	"use_item": [KEY_F],
 	"map": [KEY_M],

@@ -2,7 +2,7 @@
 
 A 3D low-poly survival and fortress-defence game for Linux, made with Godot 4.5. Scavenge the desert by day, build and arm a fortress around the flag, and survive a bigger mutant wave every night. Each night pays cash you spend at the shop terminal on supplies, weapons, drone deliveries and base upgrades. Now also: turning the desert green from a main well at the centre, farming it and selling the harvest at the market, and hunting the animals the green land draws in (by night the water draws the mutants); claiming hidden oases as outposts, and green milestones that end with the rain coming back (then free play). A peaceful mode leaves out the mutants altogether.
 
-**Current version: v2.22.5.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
+**Current version: v2.23.0.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
 
 ## Play (Linux Mint)
 
@@ -32,6 +32,8 @@ If `git pull` complains about untracked `.uid` files, they are safe to delete.
 
 ## How to play
 
+**Inventory.** **Tab** opens your inventory on the **Weapons & tools** page, **I** on the **Resources** page; the tabs along the top switch between Weapons & tools (with ammo), Supplies (food, drink, medicine, seeds, backpacks), Resources (building and crafting materials) and All. The top row is the **hotbar** (keys 1–9): only weapons, tools and supplies go there (and a stone, to throw); resources always go in your pockets below it, so picking up wood never pushes your gun off the hotbar. Every item has a drawn icon with a coloured stripe for its kind (red weapons, blue tools, orange ammo, green supplies, sand resources). **Sort pockets** merges stacks and sorts them by kind. Old saves with resources on the hotbar move them into the pockets when they load.
+
 **Your first day.** You start by the flag with a hammer and a rusty pipe. First search the three brown **starter crates** stacked beside the flag (between it and the main well) with **E**: a one-time kit of 6 wood, 8 nails, 2 cloth, 2 water bottles and 2 cans of food (they never refill). Walk out to the car wrecks and ruins, and search gloveboxes, trunks and crates with **E** for wood, scrap, nails, cloth, food and water. Press **M** for the map. Come back before dark.
 
 **Survival.** Health, food and water are in the bottom left. The midday sun (11:00–16:00) makes you thirsty faster unless you stand in shade. Eat and drink with **F** from the hotbar. When you die you wake up at the flag with your items.
@@ -48,7 +50,7 @@ If `git pull` complains about untracked `.uid` files, they are safe to delete.
 
 **Oil (the big money maker).** Black **oil seeps** lie in the sand, each with an old survey stake and an orange rag beside it: one in your base zone, and one next to every oasis (inside the outpost zone once you claim it). The map shows them as a black drop (the base one from the start, an oasis one once you've found that oasis). Buy an **oil pumpjack** by drone ($600), build it on a seep (build mode, Power and machines; off a seep it tells you how far and which way the nearest one is), and cable it to a generator. While it has power it nods away and pumps a can of **crude oil** every 40 s; E takes the cans, or set a chest next to it. A seep never runs dry, but the generator burns fuel the whole time it pumps. Sell the crude oil at the market: it pays the best of the everyday goods (about $30 a can), but the price falls the more you sell in one day, so a second pump at an outpost is better than a full chest dumped at once.
 
-**The furnace and steel tools.** Build a **furnace** in build mode (10 stone, 4 clay). Hold **wood** (40 s of fire each) or **logs** (2 minutes) and press **E** to fuel it, then hold what you want to smelt and press **E** to load it (30 at a time, one kind at a time): **2 scrap make a metal plate** (10 s), **3 sand make a glass** (8 s) and **2 clay make 2 bricks** (6 s). It only burns fuel while it is smelting, glows while it works and warms you like a fire pit. **E** always takes out what is ready. With what it makes:
+**The furnace and steel tools.** Build a **furnace** in build mode (10 stone, 4 clay). Press **E** at it and it takes what it needs from your pockets: **logs** (2 minutes of fire each) or **wood** (40 s) when it is cold, then what you carry to smelt (30 at a time, one kind at a time: more of what it is already smelting, otherwise scrap, then sand, then clay): **2 scrap make a metal plate** (10 s), **3 sand make a glass** (8 s) and **2 clay make 2 bricks** (6 s). It only burns fuel while it is smelting, glows while it works and warms you like a fire pit. **E** always takes out what is ready. With what it makes:
 - **Brick wall** (build mode: 12 bricks, 2 clay): 1200 hit points straight away, holds up floors like a wall, mended with bricks. The **brick wall with a glass window** (9 bricks, 1 glass pane, 2 clay; 1000 hit points) lets you see out but nothing gets through.
 - **Glass pane** (workbench: 2 glass, 1 wood) for the window wall.
 - **Steel shovel** (workbench: 3 metal plates, 2 wood): a shovel that digs twice as fast for less stamina.
@@ -56,7 +58,7 @@ If `git pull` complains about untracked `.uid` files, they are safe to delete.
 
 **How mutants attack.** Wave mutants look for the cheapest way into the base: an open gate first, otherwise the weakest wall on the shortest way in, and the whole wave goes for the same spot. Deep trenches (2 m or more) and traps make them go round. Brutes ignore all that and walk straight through. In build mode, an upstairs piece's preview turns yellow, then orange, as its support gets weaker. While placing a piece that works at a distance, a dashed **circle** on the sand shows its reach: amber for a turret (22 m), blue for a sprinkler (5 m), teal for a dew collector (8 m) and pale blue for a weather station's showers (40 m). The ones already built nearby show their circles too, fainter (sprinklers and dew collectors show each other's, as both water), so you can see gaps and overlaps. Point the hammer at one already built to see its circle again. For a sprinkler or dew collector, the build line also counts the 4 m squares it would water and how many of them are new (not already watered by another), and the hammer on a built one says how many of its squares only it waters (if none, it is spare and could go elsewhere). The **map (M)** puts a yellow ring round the spare ones and counts them under the map; it only rings as many as you could move all at once without drying a square (of two sprinklers on the same spot, one is rung). Press **K** on the map and the line under the compass guides you to them one by one ("Move next: Sprinkler (spare...), 12 m NW, ahead", with the floating **!**); pick each up with G in build mode and it moves on, until "No spare sprinklers left". K on the map again turns it off. K on the J page does the same when there is nothing to fix, and the 18:30 siren's guide takes over from it.
 
-**The horde button.** The yellow post with the red button by the spawn point calls a horde of mutants right away, day or night. It pays the kill bounty.
+**The horde button** (Developer mode only). The yellow post with the red button by the spawn point calls a horde of mutants right away, day or night. Press it again while they are out to send more (up to 120 at once); the extra ones come in faster groups. It pays the kill bounty.
 
 **More pieces.** Half walls (1.2 m) and low walls (0.7 m) to shoot over, a gun slit wall with a slot at eye height, **pillars** that stand on the corners of the grid and hold up floors in the open, a **floor with a trapdoor** (E opens the hatch; put a ladder under it), **triangle foundations and roofs** for rounder towers, and a **metal door** (8 scrap, 4 nails, 1400 hit points).
 
@@ -146,7 +148,7 @@ Dropped bags (**Q**) are tossed a step ahead, fall and roll, and blasts throw th
 - **Base upgrades:** a bigger build zone, bigger chests, workbench tiers (shotgun at tier 2, rifle and medkits at tier 3), and a radio that tells you at dusk which mutants are coming.
 - **Market:** sell crops, flowers, fruit, cotton, fibre, rope, cloth and logs from your pockets (Sell 1 or Sell all), and buy fresh food. Prices change every morning (the page says what is wanted today; green is a good price, red a poor one) and drop with each one you sell, so spread big harvests over a few days: a glut halves overnight. Saffron is worth the most, then dragon fruit; rope is worth more than the fibre it's made from. Crude oil from a pumpjack pays well and keeps its price longer than crops.
 
-**Difficulty.** New game asks for Easy, Normal, Hard or **Peaceful** (wave size, mutant toughness, pay, and how fast you get hungry). Peaceful is terraform only: no mutants roam the desert, no night waves come (each quiet night still pays at dawn), the horde button does nothing, and oases have no guards (nests still keep the land dead until you burn them). Jackals still bite, softly. First-time tips explain each thing as you meet it; turn them on or off in Settings.
+**Difficulty.** New game asks for Easy, Normal, Hard, **Peaceful** or **Developer** (wave size, mutant toughness, pay, and how fast you get hungry). Peaceful is terraform only: no mutants roam the desert, no night waves come (each quiet night still pays at dawn), the horde button does nothing, and oases have no guards (nests still keep the land dead until you burn them). Jackals still bite, softly. **Developer** is for practice: you start with the frame backpack, every weapon and tool, ammo, food and medicine and a pile of building materials, with no weight limit to speak of and $2000; green **test crates** by the spawn point hold a stack of every item (and top your cash back up), and the **horde button** is there. The test crates and the horde button are only in Developer games. First-time tips explain each thing as you meet it; turn them on or off in Settings.
 
 ## Controls
 
@@ -164,7 +166,8 @@ Dropped bags (**Q**) are tossed a step ahead, fall and roll, and blasts throw th
 | Z / X | Build mode: turn the piece back / on (objects in 15° steps) |
 | T | Build mode: the building manual (every piece by category, and ready-made buildings); with a ready-made building picked, the blueprint menu |
 | E | Search, open, use (gates, chests, workbench, generator, fire pit, turret, switch, well, shop), harvest a ripe plant |
-| Tab / I | Inventory |
+| Tab | Inventory: weapons & tools page (Tab again closes) |
+| I | Inventory: resources page |
 | 1–9, mouse wheel | Hotbar slot (build mode: piece); on the workbench or chest screen the wheel scrolls the recipes or chest slots when the window is too small to show them all |
 | F | Eat, drink, use a bandage or medkit, put on a backpack |
 | Q | Drop the selected stack |

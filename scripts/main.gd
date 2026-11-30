@@ -59,12 +59,12 @@ const Events = preload("res://scripts/events.gd")
 const Sledge = preload("res://scripts/sledge.gd")
 const Purifier = preload("res://scripts/purifier.gd")
 const Senses = preload("res://scripts/senses.gd")
+const DevMode = preload("res://scripts/dev_mode.gd")
 
 ## Testing aid (temporary): a green box by the spawn point that holds a full
 ## stack of every item and tops your cash up to $2000 each time you open it.
 ## Set to false to remove it from the game.
-const TEST_BOX := true
-const TEST_CASH := 2000
+const TEST_CASH := 2000  # developer mode: the test crates top your cash up to this
 
 ## How hard a mutant's blow shoves you (m/s, v2.0). A Brute also lifts you off your feet.
 const PLAYER_SHOVE := {"walker": 1.5, "runner": 1.0, "brute": 7.5, "behemoth": 11.0}
@@ -239,17 +239,7 @@ func _ready() -> void:
 	shop.rotation.y = PI + 0.5  # screen towards the spawn point
 	add_child(shop)
 
-	if TEST_BOX:
-		_make_test_box()
-		terrain.add_no_dig(test_box.position, 1.3)
 	terrain.add_no_dig(shop.position, 1.3)
-	if not menu_mode:
-		horde_stand = HordeStand.new()
-		horde_stand.name = "HordeStand"
-		horde_stand.position = Vector3(-3.6, terrain.surface_height(-3.6, 8.6), 8.6)
-		horde_stand.rotation.y = 1.46  # button and sign face the spawn point
-		add_child(horde_stand)
-		terrain.add_no_dig(horde_stand.position, 1.0)
 
 	drone = Drone.new()
 	drone.name = "Drone"
@@ -377,8 +367,8 @@ func _ready() -> void:
 	waves.peaceful = Game.is_peaceful()
 	add_child(waves)
 	power.waves = waves
-	if horde_stand:
-		horde_stand.wave_active = func() -> bool: return waves.active
+	if Game.is_developer():
+		add_dev_tools()  # v2.23: the test crates and the horde button
 	day_night.dusk_started.connect(waves.on_dusk)
 	day_night.night_started.connect(func(_d): waves.start_wave())
 	day_night.day_started.connect(waves.on_dawn)
@@ -393,6 +383,11 @@ func _ready() -> void:
 		player.load_mult = Camp.load_factor(inventory.weight(), inventory.max_weight()))
 	inventory.add("hammer", 1)  # everyone starts with a hammer
 	inventory.add("pipe", 1)    # and a rusty pipe
+	if Game.is_developer() and not menu_mode:
+		inventory.extra_weight = DevMode.EXTRA_WEIGHT
+		if Game.fresh_game:
+			DevMode.start_kit(inventory)  # every weapon and tool, and resources
+			shop.add_cash(maxi(TEST_CASH - shop.cash, 0))
 	water.player = player
 	water.inventory = inventory
 	farming.player = player
@@ -1345,7 +1340,7 @@ func _prompt_for(id: String) -> String:
 		return building.prompt(id) + camp.cook_prompt(building.pieces.get(id.trim_prefix("fire:"), {}))
 	if id.begins_with("furnace:"):
 		var frec: Dictionary = building.pieces.get(id.trim_prefix("furnace:"), {})
-		return "" if frec.get("type", "") != "furnace" else Furnace.prompt(frec, inventory.selected_stack().get("item", ""), building)
+		return "" if frec.get("type", "") != "furnace" else Furnace.prompt(frec, Furnace.pick(frec, inventory, inventory.selected_stack().get("item", "")), building)
 	if id.begins_with("machine:"):
 		var mk := id.trim_prefix("machine:")
 		var mrec: Dictionary = building.pieces.get(mk, {})
@@ -1366,11 +1361,14 @@ func _prompt_for(id: String) -> String:
 func horde_prompt() -> String:
 	if waves.peaceful:
 		return "Horde button   (peaceful mode: no mutants come)"
-	if waves.active:
-		return "Horde button   (a wave is already out: %d left)" % waves.remaining()
 	var n := maxi(waves.wave, 1)
 	var rng := RandomNumberGenerator.new()
-	return "[E] Press the red button: call the horde now (about %d mutants, like night %d)" % [Waves.wave_mix(n, rng, waves.size_mult).size(), n]
+	var more := Waves.wave_mix(n, rng, waves.size_mult).size()
+	if waves.active:
+		if waves.remaining() >= Waves.HORDE_CAP:
+			return "Horde button   (%d mutants out: that's the most at once)" % waves.remaining()
+		return "[E] Press again: send about %d more mutants (%d still out)" % [more, waves.remaining()]
+	return "[E] Press the red button: call the horde now (about %d mutants, like night %d)" % [more, n]
 
 
 ## E at the horde stand: a wave comes for you straight away.
@@ -1379,9 +1377,12 @@ func press_horde_button() -> bool:
 	if waves.peaceful:
 		hud.show_banner("Peaceful mode: no mutants come.")
 		return false
+	var was_out := waves.active
 	if not waves.call_horde(horde_stand.global_position):
-		hud.show_banner("A wave is already out. Finish it first.")
+		hud.show_banner("%d mutants are out: that's the most at once." % waves.remaining())
 		return false
+	if was_out:
+		hud.show_banner("More are coming: %d mutants out now." % waves.remaining())
 	return true
 
 
@@ -1523,7 +1524,7 @@ func interact(id: String) -> void:
 	if id.begins_with("furnace:"):
 		var frec: Dictionary = building.pieces.get(id.trim_prefix("furnace:"), {})
 		if not frec.is_empty():
-			var lines: Array = Furnace.use(frec, inventory, inventory.selected_stack().get("item", ""))
+			var lines: Array = Furnace.use(frec, inventory, Furnace.pick(frec, inventory, inventory.selected_stack().get("item", "")))
 			if lines.size() == 1 and String(lines[0]).begins_with("!"):
 				hud.show_banner(String(lines[0]).substr(1))
 			else:
@@ -2161,54 +2162,31 @@ var _attack_warned_at := -100000
 ## v2.1: mutants whose claws open bleeding wounds (a brute's fist and acid don't).
 const BLEED_KINDS := ["walker", "runner"]
 
-## Items each test box holds (a chest's 40 slots); newer items spill into a second box.
-const TEST_SLOTS := 40
-
-## Every item the test boxes hand out, in order (blueprints are bought, not given).
+## Every item the test crates hand out (dev_mode.gd).
 static func test_items() -> Array:
-	return Items.ITEMS.keys().filter(func(i): return not i.begins_with("bp_"))
+	return DevMode.test_items()
 
 
-## The temporary test boxes: green crates with a white cross on the lid. The
-## first holds the first 40 items; each further box (beside it) the next 40.
-func _make_test_box() -> void:
-	var boxes := ceili(test_items().size() / float(TEST_SLOTS))
-	for i in boxes:
-		var box := StaticBody3D.new()
-		box.name = "TestBox" if i == 0 else "TestBox%d" % (i + 1)
-		box.set_meta("interact_id", "testbox" if i == 0 else "testbox:%d" % i)
-		var x := 3.0 + 1.3 * i
-		box.position = Vector3(x, terrain.surface_height(x, 7.0), 7.0)
-		add_child(box)
-		if i == 0:
-			test_box = box
-		else:
-			terrain.add_no_dig(box.position, 1.3)
-		for b in [[Vector3(1.0, 0.7, 0.7), Vector3(0, 0.35, 0), Color(0.2, 0.55, 0.25) if i == 0 else Color(0.3, 0.6, 0.2)],
-				[Vector3(0.7, 0.02, 0.15), Vector3(0, 0.71, 0), Color(0.95, 0.95, 0.9)],
-				[Vector3(0.15, 0.02, 0.5), Vector3(0, 0.71, 0), Color(0.95, 0.95, 0.9)]]:
-			var mi := MeshInstance3D.new()
-			var m := BoxMesh.new()
-			m.size = b[0]
-			mi.mesh = m
-			mi.position = b[1]
-			mi.material_override = LowPoly.material(b[2])
-			box.add_child(mi)
-		var col := CollisionShape3D.new()
-		var shape := BoxShape3D.new()
-		shape.size = Vector3(1.0, 0.72, 0.7)
-		col.shape = shape
-		col.position.y = 0.36
-		box.add_child(col)
-	test_storage = Inventory.new(TEST_SLOTS)
+## v2.23 developer mode: builds the test crates and the horde button stand by
+## the spawn point (only a developer game has them; the tests call it too).
+## Does nothing the second time, or on the title screen's world.
+func add_dev_tools() -> void:
+	if horde_stand != null or menu_mode:
+		return
+	test_box = DevMode.make_crates(self, terrain)[0]
+	test_storage = Inventory.new(DevMode.TEST_SLOTS)
+	horde_stand = HordeStand.new()
+	horde_stand.name = "HordeStand"
+	horde_stand.position = Vector3(-3.6, terrain.surface_height(-3.6, 8.6), 8.6)
+	horde_stand.rotation.y = 1.46  # button and sign face the spawn point
+	add_child(horde_stand)
+	terrain.add_no_dig(horde_stand.position, 1.0)
+	horde_stand.wave_active = func() -> bool: return waves.active
 
 
-## Refills test box `page` with a full stack of each of its items and opens it like a chest.
+## Refills test crate `page` with a full stack of each of its items and opens it like a chest.
 func open_test_box(page := 0) -> void:
-	test_storage.load_data({})
-	var all := test_items()
-	for k in range(page * TEST_SLOTS, mini((page + 1) * TEST_SLOTS, all.size())):
-		test_storage.add(all[k], int(Items.ITEMS[all[k]].stack))
+	DevMode.fill(test_storage, page)
 	if shop.cash < TEST_CASH:
 		shop.add_cash(TEST_CASH - shop.cash)
 	inventory_ui.open_chest("", test_storage)

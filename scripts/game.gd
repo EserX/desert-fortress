@@ -23,6 +23,9 @@ const DIFFICULTIES := {
 		"info": "Bigger waves, tougher mutants that hit harder, less pay, hungrier days."},
 	"peaceful": {"name": "Peaceful", "waves": 0.0, "health": 1.0, "damage": 0.5, "cash": 1.0, "needs": 0.7, "peaceful": true,
 		"info": "Terraform only: no mutants, no night waves, no nests breeding guards. Quiet nights still pay."},
+	# v2.23: for practice and trying things out (dev_mode.gd).
+	"developer": {"name": "Developer", "waves": 1.0, "health": 1.0, "damage": 1.0, "cash": 1.0, "needs": 1.0, "developer": true,
+		"info": "Practice: every weapon and tool, lots of resources, no weight limit, test crates and the horde button."},
 }
 
 var world_seed := DEFAULT_SEED
@@ -65,6 +68,11 @@ func diff(key: String) -> float:
 ## True in the peaceful terraform-only mode (v1.19): no mutants at all.
 func is_peaceful() -> bool:
 	return bool(DIFFICULTIES.get(difficulty, DIFFICULTIES.normal).get("peaceful", false))
+
+
+## True in developer mode (v2.23): the start kit, test crates and horde button.
+func is_developer() -> bool:
+	return bool(DIFFICULTIES.get(difficulty, DIFFICULTIES.normal).get("developer", false))
 
 
 func new_game(level := "normal") -> void:

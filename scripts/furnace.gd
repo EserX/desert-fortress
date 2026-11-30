@@ -100,6 +100,33 @@ static func work(rec: Dictionary, dt: float) -> bool:
 	return true
 
 
+## v2.23: what E loads when you hold `held`. Resources no longer go on the
+## hotbar, so with nothing to smelt or burn in your hands the furnace takes
+## it from your pockets: fuel first when it is cold with work to do (logs
+## before wood), else more of what it is smelting, else the first of scrap,
+## sand or clay you have enough of, else logs to top up a half-empty fire.
+## Returns "" when there is nothing to load.
+static func pick(rec: Dictionary, inventory, held: String) -> String:
+	if FUEL.has(held) or SMELT.has(held):
+		return held
+	var fuel := "log" if inventory.count_of("log") > 0 else ("wood" if inventory.count_of("wood") > 0 else "")
+	var ore := ""
+	if int(rec.load) > 0 and int(rec.load) < LOAD_MAX and inventory.count_of(rec.smelt) > 0:
+		ore = rec.smelt
+	elif int(rec.load) == 0:
+		for item in SMELT:
+			if inventory.count_of(item) >= int(SMELT[item].need):
+				ore = item
+				break
+	if fuel != "" and float(rec.heat) <= 0.0 and (int(rec.load) > 0 or ore != ""):
+		return fuel
+	if ore != "":
+		return ore
+	if fuel == "log" and float(rec.heat) < HEAT_MAX * 0.5:
+		return fuel
+	return ""
+
+
 ## E at a furnace holding `held`: takes out what is ready, then loads what you
 ## hold (fuel, or something to smelt). Returns pickup lines (or one line
 ## starting with "!" for a banner when nothing happened).
@@ -142,7 +169,7 @@ static func use(rec: Dictionary, inventory, held: String) -> Array:
 			elif lines.is_empty():
 				lines.append("!The furnace is full")
 	elif lines.is_empty():
-		lines.append("!Hold scrap, sand or clay to smelt, or wood or logs to burn, and press E")
+		lines.append("!Bring scrap, sand or clay to smelt, or wood or logs to burn, and press E")
 	return lines
 
 
@@ -181,7 +208,7 @@ static func prompt(rec: Dictionary, held: String, building = null) -> String:
 	if not rec.made.is_empty():
 		acts.append("take what's ready")
 	if acts.is_empty():
-		return text + "\nHold scrap, sand or clay to smelt, wood or logs to burn: 2 scrap make a metal plate, 3 sand a glass, 2 clay 2 bricks"
+		return text + "\nBring scrap, sand or clay to smelt, wood or logs to burn: 2 scrap make a metal plate, 3 sand a glass, 2 clay 2 bricks"
 	var act: String = ", ".join(acts)
 	return text + "\n[E] " + act.left(1).to_upper() + act.substr(1)
 

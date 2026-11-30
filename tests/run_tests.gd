@@ -83,6 +83,7 @@ func _test_loot() -> void:
 	check(loot.is_opened(crate.id), "opened containers are saved")
 	check(inv.slots == before, "inventory is saved")
 	_test_inventory()
+	_test_inventory_pages()
 	# Same seed and id always roll the same loot.
 	var Items = load("res://scripts/items.gd")
 	var r1 := RandomNumberGenerator.new()
@@ -90,6 +91,126 @@ func _test_loot() -> void:
 	var r2 := RandomNumberGenerator.new()
 	r2.seed = 9
 	check(Items.roll("trunk", r1) == Items.roll("trunk", r2), "loot rolls are repeatable")
+
+
+## v2.23: item categories, resources kept off the hotbar, the inventory
+## pages and icons, developer mode and the furnace loading from your pockets.
+func _test_inventory_pages() -> void:
+	var Inventory = load("res://scripts/inventory.gd")
+	var Items = load("res://scripts/items.gd")
+	var Survival = load("res://scripts/survival.gd")
+	var ItemIcon = load("res://scripts/item_icon.gd")
+	var Furnace = load("res://scripts/furnace.gd")
+	var DevMode = load("res://scripts/dev_mode.gd")
+	check(Items.category("rifle") == "weapon" and Items.category("shovel") == "tool" and Items.category("shells") == "ammo"
+		and Items.category("seed_melon") == "supply" and Items.category("wood") == "resource", "items have categories")
+	var edible := true
+	for id in Survival.CONSUMABLES:
+		edible = edible and Items.hotbar_ok(id)
+	check(edible, "everything you can eat or drink may go on the hotbar")
+	check(not Items.hotbar_ok("wood") and not Items.hotbar_ok("ammo_9mm") and not Items.hotbar_ok("kit_sawmill") and Items.hotbar_ok("stone") and Items.hotbar_ok("molotov"),
+		"resources and ammo stay off the hotbar, a stone may go on it to throw")
+	var cats := {}
+	var shapes := {}
+	for id in Items.ITEMS:
+		cats[Items.category(id)] = true
+		shapes[ItemIcon.shape_of(id)] = true
+	check(cats.size() == 5 and not shapes.has("box"), "every item has a category and its own kind of picture (%d shapes)" % shapes.size())
+	# The pockets' hotbar.
+	var inv = Inventory.new()
+	inv.pockets = true
+	inv.add("wood", 5)
+	inv.add("hammer", 1)
+	check(inv.slots[Inventory.HOTBAR].get("item", "") == "wood" and inv.slots[0].get("item", "") == "hammer", "picked-up wood goes past the hotbar, a hammer onto it")
+	check(not inv.move(Inventory.HOTBAR, 1) and inv.slots[1].is_empty(), "wood can't be moved onto the hotbar")
+	check(not inv.move(0, Inventory.HOTBAR) and inv.slots[0].item == "hammer", "nor swapped onto it with a hammer")
+	inv.add("stone", 3)
+	check(inv.move(inv.slots.find(inv.slots.filter(func(x): return not x.is_empty() and x.item == "stone")[0]), 2) and inv.slots[2].item == "stone", "a stone can be put on the hotbar")
+	var chest = Inventory.new(10)
+	chest.add("wood", 4)
+	check(chest.slots[0].item == "wood", "chests have no hotbar")
+	check(not chest.move_to(0, inv, 3) and chest.count_of("wood") == 4, "wood from a chest can't land on your hotbar")
+	check(chest.move_to(0, inv, 12) and inv.count_of("wood") == 9, "but in your pockets it can")
+	# A full hotbar of resources from an old save is moved into the pockets.
+	var old := {"slots": [{"item": "wood", "count": 5}, {"item": "pistol", "count": 1}, {"item": "scrap", "count": 3}], "selected": 1}
+	inv.load_data(old)
+	check(inv.slots[1].item == "pistol" and inv.slots[0].is_empty() and inv.slots[2].is_empty() and inv.count_of("wood") == 5 and inv.count_of("scrap") == 3,
+		"loading an old save moves resources off the hotbar and keeps them")
+	var crowded := {"slots": []}
+	for i in Inventory.SIZE:
+		crowded.slots.append({"item": "wood" if i < 2 else ("water" if i == 29 else "nails"), "count": 1})
+	inv.load_data(crowded)
+	check(inv.slots[0].item == "water" and inv.slots[29].item == "wood" and inv.slots[1].item == "wood", "with no room left it swaps with a supply, or leaves it")
+	# Sorting.
+	inv.load_data({"slots": [{}, {}, {}, {}, {}, {}, {}, {}, {}, {"item": "wood", "count": 3}, {"item": "pistol", "count": 1}, {}, {"item": "wood", "count": 4}, {"item": "water", "count": 2}]})
+	inv.sort_pockets()
+	check(inv.slots[9].item == "pistol" and inv.slots[10].item == "water" and inv.slots[11].item == "wood" and inv.slots[11].count == 7 and inv.slots[12].is_empty(),
+		"Sort merges stacks and puts weapons, then supplies, then resources")
+	# The screen's pages.
+	var ui = main.inventory_ui
+	var real = main.inventory
+	real.load_data({})
+	real.add_all({"pistol": 1, "ammo_9mm": 20, "wood": 10, "canned_food": 2})
+	real.move(real.slots.find(real.slots.filter(func(x): return not x.is_empty() and x.item == "pistol")[0]), Inventory.HOTBAR + 3)
+	real.move(real.slots.find(real.slots.filter(func(x): return not x.is_empty() and x.item == "canned_food")[0]), Inventory.HOTBAR + 5)
+	ui.open("resources")
+	var shows := func(id: String) -> bool:
+		for bi in ui._buttons.size():
+			if bi >= Inventory.HOTBAR and ui._buttons[bi].visible and ui._view[bi] >= 0 and real.slots[ui._view[bi]].get("item", "") == id:
+				return true
+		return false
+	check(ui.page == "resources" and shows.call("wood") and not shows.call("ammo_9mm") and not shows.call("pistol"), "the resources page shows only resources")
+	ui.show_page("gear")
+	check(shows.call("ammo_9mm") and shows.call("pistol") and not shows.call("wood") and not shows.call("canned_food"), "weapons & tools shows the guns and ammo")
+	check(ui._buttons[Inventory.HOTBAR].visible and real.slots[ui._view[Inventory.HOTBAR]].get("item", "") in ["pistol", "ammo_9mm"], "the page's stacks come first in the grid")
+	ui.show_page("supplies")
+	check(shows.call("canned_food") and not shows.call("wood"), "supplies shows the food")
+	check(ui._icon(ui._buttons[0]).stack == real.slots[0] and ui._icon(ui._buttons[0]).key == "1", "the hotbar row has icons and keys")
+	var wood_slot: int = real.slots.find(real.slots.filter(func(x): return not x.is_empty() and x.item == "wood")[0])
+	ui.show_page("all")
+	ui.click(wood_slot)
+	ui.click(4)
+	check(real.slots[4].is_empty() and ui._msg.visible and ui._msg.text.contains("hotbar"), "putting wood on the hotbar is refused with a note: " + ui._msg.text)
+	ui.close()
+	ui.open()
+	check(not ui._msg.visible, "the note is gone when the screen opens again")
+	ui.close()
+	var ev := InputEventAction.new()
+	ev.action = "resources"
+	ev.pressed = true
+	ui._unhandled_input(ev)
+	check(ui.is_open() and ui.page == "resources", "I opens the resources page")
+	ev.action = "inventory"
+	ui._unhandled_input(ev)
+	check(ui.is_open() and ui.page == "gear", "Tab switches to weapons & tools")
+	ui._unhandled_input(ev)
+	check(not ui.is_open(), "and Tab again closes it")
+	check(ItemIcon.fit_text(ui._weight.get_theme_default_font(), "Double-barrel shotgun", 60.0, 10).ends_with("…"), "long names are cut short on the slot")
+	real.load_data({})
+	# Developer mode.
+	check(game.DIFFICULTIES.has("developer") and not game.is_developer(), "a developer difficulty (this game is normal)")
+	var dev = Inventory.new()
+	dev.pockets = true
+	var left: Dictionary = DevMode.start_kit(dev)
+	var all_gear := true
+	for id in Items.WEAPONS + Items.TOOLS:
+		all_gear = all_gear and dev.count_of(id) > 0
+	check(left.is_empty() and all_gear and dev.count_of("wood") >= 40 and dev.count_of("ammo_762") > 0, "the developer start kit has every weapon and tool, ammo and resources")
+	check(dev.bag == 2 and not dev.overloaded() and dev.max_weight() > 500.0, "with the frame backpack and no weight limit to speak of")
+	var hot_ok := true
+	for i in Inventory.HOTBAR:
+		hot_ok = hot_ok and (dev.slots[i].is_empty() or Items.hotbar_ok(dev.slots[i].item))
+	check(hot_ok, "and only gear on its hotbar")
+	# The furnace loads from your pockets.
+	var rec := {}
+	Furnace.init_rec(rec)
+	var pk = Inventory.new()
+	pk.add_all({"scrap": 6, "log": 2})
+	check(Furnace.pick(rec, pk, "") == "log", "a cold furnace with ore in your pockets takes a log first")
+	rec.heat = 100.0
+	check(Furnace.pick(rec, pk, "") == "scrap", "then the scrap")
+	check(Furnace.pick(rec, pk, "sand") == "sand", "what you hold still goes first")
+	check(Furnace.pick(rec, Inventory.new(), "") == "", "with nothing to load it picks nothing")
 
 
 ## Stacking, weight limit, moving, dropping and picking up bags, old saves.
@@ -122,7 +243,7 @@ func _test_inventory() -> void:
 	# Drop a stack and pick the bag back up.
 	real.load_data({})
 	real.add("cloth", 4)
-	main.drop_slot(0)
+	main.drop_slot(Inventory.HOTBAR)  # v2.23: resources go past the hotbar
 	check(real.count_of("cloth") == 0 and main.loot.drops.size() == 1, "dropping a stack leaves a bag")
 	var bag_id: String = main.loot.drops.keys()[0]
 	var data: Dictionary = JSON.parse_string(JSON.stringify(main.collect_save_data()))
@@ -560,11 +681,11 @@ func _test_base() -> void:
 	check(ui.is_open() and ui.chest == b.storage_of(ck), "E opens the chest screen")
 	inv.load_data({})
 	inv.add("wood", 10)
-	ui.click(0)
+	ui.click(inv.HOTBAR)  # v2.23: wood goes past the hotbar
 	ui.click(3, true)
 	check(ui.chest.slots[3].get("item", "") == "wood" and inv.count_of("wood") == 0, "move a stack into the chest")
 	inv.add("nails", 5)
-	inv.transfer(0, ui.chest)
+	inv.transfer(inv.HOTBAR, ui.chest)
 	check(ui.chest.count_of("nails") == 5 and ui.chest.count_of("wood") == 10, "right-click moves a whole stack across")
 	ui.chest.transfer(3, inv)
 	check(inv.count_of("wood") == 10 and ui.chest.count_of("wood") == 0, "and back to the pockets")
@@ -1644,7 +1765,7 @@ func _test_difficulty_and_hints() -> void:
 	s.hints_seen = []
 	s.save_settings()
 	# The temporary test box.
-	if main.TEST_BOX:
+	if main.test_box:
 		main.shop.cash = 0
 		main.interact("testbox")
 		check(main.inventory_ui.is_open() and main.test_storage.count_of("rifle") == 1 and main.test_storage.count_of("wood") == 20, "the test box holds a stack of every item")
@@ -3061,7 +3182,13 @@ func _test_building_v19() -> void:
 	check(main.horde_stand != null and main.horde_prompt().begins_with("[E] Press the red button"), "the horde stand by the spawn point: " + main.horde_prompt())
 	var cash0: int = main.shop.cash
 	check(main.press_horde_button() and w.active and w.called and w.to_spawn > 0, "pressing it calls a horde by day (%d mutants)" % w.to_spawn)
-	check(not main.press_horde_button(), "it can't be pressed again while the horde is out")
+	var out0: int = w.remaining()
+	check(main.press_horde_button() and w.remaining() > out0 and w.stats.size == w.remaining(), "pressing it again while the horde is out sends more (%d -> %d)" % [out0, w.remaining()])
+	check(main.horde_prompt().begins_with("[E] Press again"), "and the prompt says so: " + main.horde_prompt())
+	check(w.boosted and w.called, "the extra mutants come in faster groups")
+	w.to_spawn = w.HORDE_CAP
+	check(not main.press_horde_button() and main.horde_prompt().contains("the most at once"), "but no more than %d at once" % w.HORDE_CAP)
+	w.to_spawn = w.queue.size()
 	w._spawn_group()
 	var stand: Vector3 = main.horde_stand.global_position
 	var near: Array = main.mutants.alive().filter(func(m): return m.hunter and Vector2(m.position.x - stand.x, m.position.z - stand.z).length() < w.CALL_RADIUS + 8.0)
@@ -3450,6 +3577,10 @@ func _check_physics() -> void:
 
 func _process(_delta: float) -> bool:
 	frame += 1
+	if frame == 1:
+		# v2.23: the test crates and the horde button are developer mode's;
+		# the tests run a normal game with them added.
+		main.add_dev_tools()
 	var player = main.player
 	var terrain = main.terrain
 	if frame > 2010 and frame < 2250 and not main.mutants.spits().is_empty():
@@ -3575,7 +3706,11 @@ func _process(_delta: float) -> bool:
 		710:
 			check(title.world.menu_mode and title.world.player == null, "title screen shows the world without a player")
 			check(title._col.get_child_count() >= 5, "title menu has its buttons")
+			title.show_page("new")
+			var names: Array = title._col.get_children().filter(func(c): return c is Button).map(func(c): return c.text)
+			check(names.has("Developer") and names.has("Peaceful"), "New game offers the developer mode: " + str(names))
 			title.queue_free()
+			check(title.world.test_box == null and title.world.horde_stand == null, "the title's world has no test crates or horde button")
 		720:
 			_start_ramp_walk()
 		811:
@@ -8022,7 +8157,7 @@ func _test_crafting_chain() -> void:
 	var fk: String = bd.place("furnace", fs, ev.y)
 	var f: Dictionary = bd.pieces[fk]
 	check(f.node.get_meta("interact_id") == "furnace:" + fk and f.heat == 0.0 and f.load == 0, "a new furnace is cold and empty")
-	check(main._prompt_for("furnace:" + fk).contains("Hold scrap, sand or clay"), "its prompt says what to hold: " + main._prompt_for("furnace:" + fk).replace("\n", " / "))
+	check(main._prompt_for("furnace:" + fk).contains("Bring scrap, sand or clay"), "its prompt says what to hold: " + main._prompt_for("furnace:" + fk).replace("\n", " / "))
 	inv.add_all({"clay": 40, "wood": 20, "sand": 9, "scrap": 4})
 	var lines: Array = Furnace.use(f, inv, "clay")
 	check(f.smelt == "clay" and f.load == Furnace.LOAD_MAX and inv.count_of("clay") == 40 - Furnace.LOAD_MAX, "E with clay in hand loads the hopper, up to %d (%s)" % [Furnace.LOAD_MAX, str(lines)])

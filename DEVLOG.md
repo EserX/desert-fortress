@@ -2,6 +2,27 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.16.1 (2026-11-30): Materials, step 1: pieces that look like what they are made of
+Roadmap M11, v2.16, first step (the Player feedback list only holds the screenshot-freeze note; it didn't show up this run). The item is big, so it is split: this run does the building pieces; **v2.16.2** does colour variation for rocks, plants and trees and the water shader. Standing brief: UI/UX and visual polish.
+- **Wood** pieces are now boards: 20 cm planks with dark seams, butt joints staggered from row to row, grain, the odd knot, and nail heads near each joint. Floors and foundations have boards running along their long side, posts have upright grain.
+- **Scrap metal** is a patchwork: 1 x 0.8 m panels that don't quite match (some warmer, some bluer), seams, rows of rivets along every seam (lit on top, shadowed below), and rust streaks running down. The rusty parts (cross beams, hinges) are mostly rust.
+- **Stone** is laid in blocks (50 x 30 cm, running bond) with mortar, each block its own shade with worn edges. The brick wall's courses are now real bricks with mortar.
+- **Concrete** shows its 1 x 1.2 m formwork lines, tie holes, mottling and dark water stains running down from the top.
+- **Edge trim:** every box a piece is made of has a darker band round each face, so beams, posts and panels read as separate parts.
+- **Not every wall the same colour:** each piece takes one of four shades (a little darker, lighter or warmer), picked from its spot on the grid, so it is the same every time you load.
+- **Damage shows more clearly:** besides the crack lines, a cracked piece (below 2/3) gets darker with grime and scorch patches and a few chipped spots showing raw material; badly cracked (below 1/3) much more so. Repairing cleans it up.
+- **Settings:** on **Low** the pieces wear the old plain colours (no shader). Switching to or from Low swaps them at once. The quality buttons' text says so.
+- **Before and after** (`14_tiers`, new `14b_materials` and `14c_damage`, `47_pieces`, `48_prefabs`): flat brown, grey and beige boxes became boards, riveted panels, blocks and poured concrete; the four tiers of wall are now told apart by their look, not only their colour; a damaged wall now looks battered from a distance, not only up close by its thin crack lines.
+- **Decisions:**
+  - All of it is one shader in a new `scripts/piece_look.gd`, drawn in each box's own space, measured from its corner, so planks and panels fit the box edges (a 2 m wall is two panels wide, 12 boards high) and don't slide when a gate swings. No new meshes: the pieces are the same boxes as before, so nothing about building, collisions or saving changed.
+  - Materials are cached by (material, shade, damage stage, box or not) and shared, so a whole base uses a few dozen. A piece only gets new materials when its damage stage changes, its tier changes, or the quality crosses Low.
+  - The pattern maths runs in sRGB on both renderers and is converted at the end (like the v2.14 ground), so the contrast should be the same on Forward+. I could only render with Compatibility here, so please glance at a wall on Forward+ tonight.
+  - `building._tier_mat` became `tier_key()` (which material key a wooden part uses at a tier) plus the lookup, so the shader and the plain materials pick from the same place.
+  - Collapse debris keeps the plain colours (the chunks are small and tumble).
+- **Tests (1 new group, 11 checks):** each material key has its pattern (glass stays plain); wood parts swap to the tier's material; pieces spread over the four shades and keep theirs; a wall in each tier wears wood, metal, stone and concrete; more walls share the cached materials; damage wears a wall (0.5, then 1.0), repairing cleans it, upgrading swaps the pattern; Low puts the plain material back and the patterns come back with the quality. All tests passed with no Godot errors.
+
+**Try:** build a short wall and upgrade it piece by piece with the hammer (wood, scrap metal, stone, concrete), and look at it in the low evening sun. Let a wave knock your walls about and look at them in the morning before repairing. Switch Settings > Graphics to Low and back to compare.
+**Next:** v2.16.2: colour variation for rocks, plants and trees, and a water shader for the well, ponds and sprinkler spray.
 ## v2.15 (2026-11-30): Mutant attacks
 Roadmap M11, v2.15 (the Player feedback list only holds the screenshot-freeze note; it didn't show up this run either). Standing brief: UI/UX and animation polish, so every attack now has a pose you can read in time to react.
 - **Wind-ups you can see.** Every swing now plays in three beats: the **wind-up** (arms raised high and pulled back, a lean back, eyes flaring from orange to bright red), the **blow** (arms slam down and the body lunges forward about 30 cm) and the **recovery**. Walkers wind up for 0.55 s (was 0.45) and Runners for 0.35 s (was 0.25), long enough to see; Brutes (0.8 s) and the Behemoth (0.95 s) were already slow. Clawing at walls uses the same poses.

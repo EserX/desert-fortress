@@ -2,7 +2,7 @@
 
 A 3D low-poly survival and fortress-defence game for Linux, made with Godot 4.5. Scavenge the desert by day, build and arm a fortress around the flag, and survive a bigger mutant wave every night. Each night pays cash you spend at the shop terminal on supplies, weapons, drone deliveries and base upgrades. Now also: turning the desert green from a main well at the centre, farming it and selling the harvest at the market, and hunting the animals the green land draws in (by night the water draws the mutants); claiming hidden oases as outposts, and green milestones that end with the rain coming back (then free play). A peaceful mode leaves out the mutants altogether.
 
-**Current version: v2.15.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
+**Current version: v2.16.1.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
 
 ## Play (Linux Mint)
 
@@ -178,7 +178,7 @@ Dropped bags (**Q**) are tossed a step ahead, fall and roll, and blasts throw th
 
 ## Settings and performance
 
-Settings (title screen or pause menu): mouse sensitivity, field of view, volume, fullscreen, first-time hints, the floating guide **!** and the guide beeps (each on or off), and **graphics quality**. **Low** turns off sun shadows, glow and haze, renders at 75% resolution, shortens the view distance and draws plain sand; use it if the game stutters. **Medium** keeps shorter shadows and adds glow round fires, lamps, muzzle flashes and mutant eyes, low haze in the dune hollows (thickest at dawn), soft shading in corners (SSAO, Forward+ only) and the detailed ground: wind ripples and patches in the sand, damp sand round the well and the oasis ponds, watered ground that fades softly into the sand and shines when wet. **High** is the default (shadows to 160 m, 2× anti-aliasing, full-detail SSAO). A line under the buttons says what the picked level does.
+Settings (title screen or pause menu): mouse sensitivity, field of view, volume, fullscreen, first-time hints, the floating guide **!** and the guide beeps (each on or off), and **graphics quality**. **Low** turns off sun shadows, glow and haze, renders at 75% resolution, shortens the view distance and draws plain sand and plain-coloured building pieces; use it if the game stutters. **Medium** keeps shorter shadows and adds glow round fires, lamps, muzzle flashes and mutant eyes, low haze in the dune hollows (thickest at dawn), soft shading in corners (SSAO, Forward+ only) and the detailed ground: wind ripples and patches in the sand, damp sand round the well and the oasis ponds, watered ground that fades softly into the sand and shines when wet, and building pieces that look like their material: wooden boards with nail heads, patched scrap-metal panels with rivets and rust, stone blocks and bricks with mortar, concrete with formwork lines, each piece a slightly different shade, getting grimy, scorched and chipped as it is damaged. **High** is the default (shadows to 160 m, 2× anti-aliasing, full-detail SSAO). A line under the buttons says what the picked level does.
 
 Saves and settings live in `~/.local/share/godot/app_userdata/Desert Fortress/`.
 

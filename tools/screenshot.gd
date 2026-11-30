@@ -41,6 +41,8 @@ var shots := [
 	{"name": "12_map", "pos": Vector3(20, 0, 40), "yaw": 0.9, "pitch": 0.0, "hour": 9.0, "map": true},
 	{"name": "13_build", "pos": Vector3(13, 0, 20), "yaw": 0.55, "pitch": -0.2, "hour": 15.5, "build": true},
 	{"name": "14_tiers", "pos": Vector3(7, 0, 16.5), "yaw": 0.0, "pitch": -0.1, "hour": 10.0, "tiers": true},
+	{"name": "14b_materials", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.22, "hour": 16.3, "materials": 0},  # v2.16
+	{"name": "14c_damage", "pos": Vector3(6.0, 0, 21.0), "yaw": 0.0, "pitch": -0.1, "hour": 11.0, "materials": 1},
 	{"name": "15_base", "pos": Vector3(1, 0, 10), "yaw": PI + 0.15, "pitch": -0.12, "hour": 16.0, "base": true, "zone": true},
 	{"name": "16_bench", "pos": Vector3(-1, 0, 19.6), "yaw": 0.0, "pitch": -0.3, "hour": 16.0, "base": true, "bench": true},
 	{"name": "17_melee", "pos": Vector3(-2.6, 0, 6.0), "yaw": 0.2, "pitch": -0.08, "hour": 9.5, "melee": true},
@@ -257,6 +259,8 @@ func _process(_d: float) -> bool:
 			main.inventory.load_data({})
 			main.inventory.add_all({"hammer": 1, "scrap": 9})
 			main.inventory.selected = 0
+		if s.has("materials"):
+			_materials_sample(int(s.materials))
 		if s.get("base", false):
 			_base_sample()
 		if s.get("bench", false):
@@ -754,6 +758,32 @@ func _build_sample() -> void:
 
 
 ## A chest, a workbench and spike barricades near the zone edge (v0.11).
+## v2.16: what each material looks like. 0: walls and foundations in the four
+## tiers plus a brick wall, undamaged; 1: wood and stone walls whole, cracked
+## and badly cracked, side by side.
+func _materials_sample(which: int) -> void:
+	var b = main.building
+	b.load_data([])
+	main.inventory.load_data({})
+	main.inventory.add_all({"hammer": 1})
+	main.inventory.selected = 0
+	if which == 0:
+		for i in 4:
+			var f := {"kind": "cell", "cx": 1 + i, "cz": 6, "dir": 0, "level": 0}
+			b.place("foundation", f, b.evaluate("foundation", f).y, false, i)
+		for i in 4:
+			var w := {"kind": "edge", "cx": 1 + i, "cz": 6, "dir": 0, "level": 0}
+			b.place("wall", w, b.evaluate("wall", w).y, false, i)
+		var bw := {"kind": "edge", "cx": 5, "cz": 6, "dir": 0, "level": 0}
+		b.place("brick_wall", bw, b.evaluate("brick_wall", bw).y)
+		return
+	for i in 6:
+		var w := {"kind": "edge", "cx": i, "cz": 7, "dir": 0, "level": 0}
+		var tier := 0 if i < 3 else 2
+		var k: String = b.place("wall", w, b.evaluate("wall", w).y, false, tier)
+		b.damage(k, b.max_hp(b.pieces[k]) * [0.0, 0.5, 0.8][i % 3])
+
+
 func _base_sample() -> void:
 	var b = main.building
 	if b.pieces.has(b.slot_key({"kind": "obj", "cx": -1, "cz": 8, "dir": 0, "level": 0})):

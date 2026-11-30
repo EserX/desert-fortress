@@ -3757,6 +3757,7 @@ func _process(_delta: float) -> bool:
 			_check_coyote()
 			_test_crowd_maths()
 			_test_ground_look()
+			_test_piece_look()
 			_start_pack()
 		5070:
 			_check_pack()
@@ -9026,3 +9027,59 @@ func _track_attacks() -> void:
 		"slam":
 			if atk.b.stagger_t > 0.3:
 				atk.stunned = true
+
+
+## v2.16: pieces wear patterned materials for their tier, in a colour variant,
+## worn by their damage stage, and plain ones on Low.
+func _test_piece_look() -> void:
+	var PL = load("res://scripts/piece_look.gd")
+	var b = main.building
+	var st = root.get_node("Settings")
+	var q: int = st.quality
+	st.quality = 2
+	st.changed.emit()
+	check(PL.kind_of("plank")[0] == PL.Kind.WOOD and PL.kind_of("rust")[0] == PL.Kind.METAL and PL.kind_of("stone_dark")[0] == PL.Kind.STONE
+		and PL.kind_of("concrete")[0] == PL.Kind.CONCRETE and PL.kind_of("brick")[0] == PL.Kind.BRICK and PL.kind_of("glass")[0] == PL.Kind.PLAIN,
+		"each material key has its pattern (glass stays plain)")
+	check(b.tier_key(0, "wood") == "wood" and b.tier_key(1, "wood") == "metal" and b.tier_key(2, "wood_dark") == "stone_dark" and b.tier_key(3, "plank") == "concrete" and b.tier_key(3, "glass") == "glass",
+		"parts designed in wood swap to the tier's material")
+	var vs := {}
+	for i in 40:
+		vs[PL.variant_for("edge:%d:3:0:0" % i)] = true
+	check(vs.size() == PL.VARIANTS and PL.variant_for("edge:1:3:0:0") == PL.variant_for("edge:1:3:0:0"), "pieces spread over %d colour variants, the same each time" % vs.size())
+	var keys: Array = []
+	var kinds: Array = []
+	for i in 4:
+		var slot := {"kind": "edge", "cx": 40 + i, "cz": 40, "dir": 0, "level": 0}
+		var k: String = b.place("wall", slot, b.evaluate("wall", slot).y, false, i)
+		keys.append(k)
+		var mi: MeshInstance3D = b._meshes(b.pieces[k].node)[0]
+		var m = mi.material_override
+		kinds.append(int(m.get_shader_parameter("kind")) if m is ShaderMaterial else -1)
+	check(kinds == [PL.Kind.WOOD, PL.Kind.METAL, PL.Kind.STONE, PL.Kind.CONCRETE], "a wall in each tier wears wood, scrap metal, stone and concrete (%s)" % str(kinds))
+	var made: int = b._look.cache_size()
+	for i in 4:
+		var slot := {"kind": "edge", "cx": 40 + i, "cz": 41, "dir": 0, "level": 0}
+		keys.append(b.place("wall", slot, b.evaluate("wall", slot).y, false, i))
+	check(b._look.cache_size() <= made + 4 * 3 * PL.VARIANTS, "more walls share the materials (%d made for 8 walls)" % b._look.cache_size())
+	var k0: String = keys[0]
+	var mi0: MeshInstance3D = b._meshes(b.pieces[k0].node)[0]
+	check(float(mi0.material_override.get_shader_parameter("wear")) == 0.0, "a whole wall shows no wear")
+	b.damage(k0, b.max_hp(b.pieces[k0]) * 0.5)
+	var w1 := float(mi0.material_override.get_shader_parameter("wear"))
+	b.damage(k0, b.max_hp(b.pieces[k0]) * 0.3)
+	var w2 := float(mi0.material_override.get_shader_parameter("wear"))
+	check(w1 == 0.5 and w2 == 1.0, "damage wears it: cracked %.1f, badly cracked %.1f" % [w1, w2])
+	b.repair(k0)
+	check(float(mi0.material_override.get_shader_parameter("wear")) == 0.0, "repairing it cleans it up")
+	b.upgrade(k0)
+	check(int(mi0.material_override.get_shader_parameter("kind")) == PL.Kind.METAL, "upgrading it to scrap metal swaps the pattern")
+	st.quality = 0
+	st.changed.emit()
+	check(mi0.material_override is StandardMaterial3D and mi0.material_override == b._mats.metal, "on Low it wears the plain material")
+	st.quality = q
+	st.changed.emit()
+	check(mi0.material_override is ShaderMaterial == (q > 0), "and patterns come back with the quality")
+	for k in keys:
+		b.remove(k, false)
+

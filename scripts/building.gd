@@ -12,6 +12,7 @@ const Inventory = preload("res://scripts/inventory.gd")
 const Prefabs = preload("res://scripts/prefabs.gd")
 const Furnace = preload("res://scripts/furnace.gd")
 const ObjectAnim = preload("res://scripts/object_anim.gd")
+const PieceLook = preload("res://scripts/piece_look.gd")
 
 const CELL := 2.0
 const WALL_H := 2.4
@@ -196,6 +197,9 @@ var revision := 0
 var cables: Array = []
 var _cable_root: Node3D
 var _mats := {}
+## v2.16: patterned materials (planks, panels, blocks...) for the pieces, off on Low quality.
+var _look := PieceLook.new()
+var _look_on := true
 ## Blueprints of ready-made buildings still going up: id -> {"prefab", "y"
 ## (top of its foundations), "todo": [{"type", "slot"}] in build order, "node"}.
 var sites := {}
@@ -250,17 +254,37 @@ func _ready() -> void:
 	_mats.glass.roughness = 0.05
 	_mats.ember = LowPoly.glow(Color(1.0, 0.42, 0.1), 2.2)  # v2.11: glowing (blooms on Medium+)
 	_mats.flame = LowPoly.glow(Color(1.0, 0.5, 0.12), 2.3)
+	var settings := get_node_or_null("/root/Settings")
+	if settings:
+		_look_on = int(settings.quality) > 0
+		if not settings.changed.is_connected(_on_settings_changed):
+			settings.changed.connect(_on_settings_changed)
+
+
+## v2.16: switching to or from Low swaps every piece between plain and patterned materials.
+func _on_settings_changed() -> void:
+	var on := int(get_node("/root/Settings").quality) > 0
+	if on == _look_on:
+		return
+	_look_on = on
+	for key in pieces:  # only when the quality setting crosses Low (a few hundred pieces); nothing added or removed
+		_paint(pieces[key])
 
 
 ## The material a mesh part uses at a tier (parts are designed in wood).
 func _tier_mat(tier: int, key: String) -> Material:
+	return _mats[tier_key(tier, key)]
+
+
+## The material key a part designed in wood uses at a tier.
+static func tier_key(tier: int, key: String) -> String:
 	if tier == 1:
-		return _mats[{"wood": "metal", "plank": "metal", "wood_dark": "rust"}.get(key, key)]
+		return {"wood": "metal", "plank": "metal", "wood_dark": "rust"}.get(key, key)
 	if tier == 2:
-		return _mats[{"wood": "stone_block", "plank": "stone_block", "metal": "stone_block", "wood_dark": "stone_dark", "rust": "stone_dark"}.get(key, key)]
+		return {"wood": "stone_block", "plank": "stone_block", "metal": "stone_block", "wood_dark": "stone_dark", "rust": "stone_dark"}.get(key, key)
 	if tier == 3:
-		return _mats[{"wood": "concrete", "plank": "concrete", "metal": "concrete", "wood_dark": "concrete_dark", "rust": "concrete_dark"}.get(key, key)]
-	return _mats[key]
+		return {"wood": "concrete", "plank": "concrete", "metal": "concrete", "wood_dark": "concrete_dark", "rust": "concrete_dark"}.get(key, key)
+	return key
 
 
 # --- Slots ----------------------------------------------------------------------
@@ -2315,9 +2339,22 @@ func can_undo(rec: Dictionary) -> bool:
 
 
 func _apply_tier(rec: Dictionary) -> void:
-	for mi in _meshes(rec.node):
-		mi.material_override = _tier_mat(rec.tier, mi.get_meta("mat"))
+	_paint(rec)
 	_update_cracks(rec)
+
+
+## Puts each part's material on: plain on Low, otherwise patterned for its
+## material, in the piece's colour variant and worn by its damage stage (v2.16).
+func _paint(rec: Dictionary) -> void:
+	var stage := crack_stage(rec) if _look_on else 0
+	var variant := PieceLook.variant_for(slot_key(rec.slot))
+	for mi in _meshes(rec.node):
+		var key := tier_key(rec.tier, mi.get_meta("mat"))
+		var mat: Material = _mats[key]
+		if _look_on:
+			mat = _look.material_for(key, mat, variant, stage, mi.mesh is BoxMesh)
+		mi.material_override = mat
+	rec.look_stage = stage
 
 
 func _meshes(node: Node) -> Array:
@@ -2371,6 +2408,8 @@ func _update_cracks(rec: Dictionary) -> void:
 	var shown: int = [0, 3, 6][crack_stage(rec)]
 	for i in rec.cracks.get_child_count():
 		rec.cracks.get_child(i).visible = i < shown
+	if _look_on and int(rec.get("look_stage", -1)) != crack_stage(rec):
+		_paint(rec)  # v2.16: the wear on its materials follows the damage stage
 
 
 ## One piece as plain data (for saves, and for carrying it to a new spot).

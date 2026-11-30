@@ -38,6 +38,9 @@ var shots := [
 	{"name": "07_ruin", "target": "ruin", "hour": 16.0},
 	{"name": "09_crate", "target": "crate", "hour": 10.5},
 	{"name": "10_inventory", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": true},
+	{"name": "10c_inv_gear", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": "gear", "devkit": true},  # v2.23 pages
+	{"name": "10d_inv_resources", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": "resources", "devkit": true},
+	{"name": "10e_hotbar_icons", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "devkit": true},
 	{"name": "10b_backpack", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": true, "backpack": 2},
 	{"name": "11_death", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 13.0, "death": true},
 	{"name": "12_map", "pos": Vector3(20, 0, 40), "yaw": 0.9, "pitch": 0.0, "hour": 9.0, "map": true},
@@ -211,6 +214,8 @@ func _process(_d: float) -> bool:
 		var spin := 0
 		while spin >= 0:  # on purpose: never ends
 			spin = (spin + 1) % 1000
+	if frame == 1:
+		main.add_dev_tools()  # v2.23: the test crates and horde button (developer mode's)
 	if frame < 20:
 		return false
 	if idx >= shots.size():
@@ -259,18 +264,24 @@ func _process(_d: float) -> bool:
 				p.rotation.y = atan2(-md.x, -md.z)
 				p.head.rotation.x = atan2(md.y, Vector2(md.x, md.z).length()) * 0.45
 		# v2.10.4: wear a backpack for this shot only (pockets put back after).
-		if s.has("backpack"):
+		if s.get("devkit", false):
+			if _pre_bag.is_empty():
+				_pre_bag = main.inventory.save_data()
+			main.inventory.load_data({})
+			load("res://scripts/dev_mode.gd").start_kit(main.inventory)
+		elif s.has("backpack"):
 			if _pre_bag.is_empty():
 				_pre_bag = main.inventory.save_data()
 			main.inventory.set_bag(int(s.backpack))
 			main.inventory.add_all({"water": 20, "canned_food": 10, "stone": 8, "sand": 6, "log": 3, "rope": 4, "ammo_9mm": 90, "cloth": 12, "dates": 20})
 		elif not _pre_bag.is_empty():
 			main.inventory.load_data(_pre_bag)
+			main.inventory.extra_weight = 0.0
 			_pre_bag = {}
 		if s.get("inventory", false):
 			if main.inventory.weight() == 0.0:
 				main.inventory.add_all({"scrap": 12, "wood": 25, "nails": 37, "cloth": 3, "water": 2, "canned_food": 4})
-			main.inventory_ui.open()
+			main.inventory_ui.open(s.inventory if s.inventory is String else "all")
 		elif main.inventory_ui.is_open():
 			main.inventory_ui.close()
 		if s.get("death", false):

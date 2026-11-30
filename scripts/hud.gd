@@ -2,6 +2,7 @@ extends CanvasLayer
 ## On-screen info: crosshair, compass, distance to base, stamina, controls help.
 
 const Items = preload("res://scripts/items.gd")
+const ItemIcon = preload("res://scripts/item_icon.gd")
 const BaseStatus = preload("res://scripts/base_status.gd")
 const GuideMarker = preload("res://scripts/guide_marker.gd")
 const GuideBeep = preload("res://scripts/guide_beep.gd")
@@ -46,7 +47,7 @@ var _need_bars: Array[ProgressBar] = []
 var heat_label: Label
 var build_label: Label
 var hotbar: HBoxContainer
-var _hotbar_labels: Array[Label] = []
+var _hotbar_icons: Array = []
 var _hotbar_panels: Array[Panel] = []
 var _slot_style: StyleBoxFlat
 var _slot_selected_style: StyleBoxFlat
@@ -187,7 +188,7 @@ func _ready() -> void:
 	stamina_bar.add_theme_stylebox_override("fill", fill)
 	root.add_child(stamina_bar)
 
-	help = _label("WASD move  Shift sprint  Space jump  Ctrl crouch  E use  LMB attack  RMB aim  R reload  Tab bag  Q drop  F eat  M map  J status  B build  F5 save  Esc menu", 16)
+	help = _label("WASD move  Shift sprint  Space jump  Ctrl crouch  E use  LMB attack  RMB aim  R reload  Tab gear  I resources  Q drop  F eat  M map  J status  B build  F5 save  Esc menu", 16)
 	help.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	help.position = Vector2(20, -36)
 	root.add_child(help)
@@ -493,15 +494,10 @@ func _build_hotbar(root: Control) -> void:
 		p.custom_minimum_size = Vector2(68, 56)
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hotbar.add_child(p)
-		var l := _label("", 12)
-		l.set_anchors_preset(Control.PRESET_FULL_RECT)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.add_theme_constant_override("outline_size", 3)
-		p.add_child(l)
+		var icon := ItemIcon.new()  # v2.23: a drawn picture, the key and the count
+		p.add_child(icon)
 		_hotbar_panels.append(p)
-		_hotbar_labels.append(l)
+		_hotbar_icons.append(icon)
 	if inventory:
 		inventory.changed.connect(refresh_hotbar)
 	refresh_hotbar()
@@ -570,7 +566,8 @@ func refresh_hotbar() -> void:
 		return
 	for i in 9:
 		var s: Dictionary = inventory.slots[i]
-		_hotbar_labels[i].text = "%d" % (i + 1) if s.is_empty() else "%d %s\nx%d" % [i + 1, Items.display_name(s.item), s.count]
+		_hotbar_icons[i].key = str(i + 1)
+		_hotbar_icons[i].stack = s
 		_hotbar_panels[i].add_theme_stylebox_override("panel", _slot_selected_style if i == inventory.selected else _slot_style)
 
 

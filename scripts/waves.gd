@@ -10,6 +10,10 @@ const SPAWN_RADIUS := 205.0
 const CALL_RADIUS := 60.0
 const GROUP_GAP := 9.0      # seconds between groups
 const MAX_SIZE := 30
+## v2.23: most mutants a wave may have out (alive or still to come) when the
+## horde button adds more to it.
+const HORDE_CAP := 120
+const BOOST_GAP := 2.0  # shortest gap between groups when the horde button added more
 ## Cash for each mutant of the wave you kill.
 const BOUNTY := {"walker": 10, "runner": 12, "spitter": 15, "brute": 40, "behemoth": 300}
 ## v2.3: every this many nights a Behemoth walks at the back of the wave.
@@ -34,6 +38,10 @@ var spawn_timer := 0.0
 ## The wave was called with the horde button (not a night wave): it comes
 ## from CALL_RADIUS round call_at and pays only the bounty.
 var called := false
+## v2.23: true once the horde button added more to the wave out: the groups
+## then come faster the more are waiting (not saved; a loaded wave goes on
+## at the normal pace).
+var boosted := false
 var call_at := Vector3.ZERO
 var stats := {}             # this wave: kills, damage, lost, deaths
 ## v1.16: extra mutants tonight drawn by the water drawn today and the green
@@ -157,9 +165,25 @@ func start_wave() -> void:
 ## The horde button: a wave as big as the last night's (at least night 1's)
 ## comes for `at` straight away, day or night. It doesn't count as a night.
 ## Returns false if a wave is already out.
+## v2.23: pressed again while a wave is out (developer mode's horde button),
+## it adds another batch to that wave, up to HORDE_CAP mutants out at once.
+## Returns false in peaceful mode or at the cap.
 func call_horde(at: Vector3) -> bool:
-	if active or peaceful:
+	if peaceful:
 		return false
+	if active:
+		if remaining() >= HORDE_CAP:
+			return false
+		_rng.seed = hash("horde+:%d:%d:%d" % [world_seed, wave, Time.get_ticks_msec()])
+		var more := wave_mix(maxi(wave, 1), _rng, size_mult)
+		more = more.slice(0, HORDE_CAP - remaining())
+		queue.append_array(more)
+		to_spawn += more.size()
+		stats.size = int(stats.get("size", 0)) + more.size()
+		spawn_timer = minf(spawn_timer, 1.0)
+		boosted = true
+		_siren.play()
+		return true
 	active = true
 	called = true
 	call_at = Vector3(at.x, 0, at.z)
@@ -190,7 +214,7 @@ func _process(delta: float) -> void:
 	if to_spawn > 0:
 		spawn_timer -= delta
 		if spawn_timer <= 0.0:
-			spawn_timer = GROUP_GAP
+			spawn_timer = GROUP_GAP if not boosted else maxf(BOOST_GAP, GROUP_GAP * 12.0 / maxf(to_spawn, 1.0))
 			_spawn_group()
 	elif hunters().is_empty():
 		end_wave(true)
@@ -223,6 +247,7 @@ func end_wave(cleared: bool) -> void:
 	if not active:
 		return
 	active = false
+	boosted = false
 	to_spawn = 0
 	queue = []
 	if not cleared:

@@ -144,6 +144,50 @@ const RECIPES := {
 	"medkit": {"count": 1, "cost": {"bandage": 2, "cloth": 2, "water": 1}, "info": "heals 70, use with F", "tier": 3},
 }
 
+## v2.23 inventory categories. Weapons and tools go on the hotbar (1-9) and
+## the "Weapons & tools" page (with the ammo they shoot); supplies (food,
+## drink, medicine, seeds, backpacks) go on the hotbar and the "Supplies"
+## page; everything else is a resource: building and crafting material that
+## stays in your pockets, off the hotbar (a stone may go on it to throw).
+const WEAPONS := ["pipe", "machete", "pistol", "shotgun", "rifle", "smg", "assault_rifle", "double_barrel", "molotov", "pipe_bomb"]
+const TOOLS := ["hammer", "shovel", "steel_shovel", "pickaxe", "axe", "sledgehammer", "metal_detector", "watering_can", "cable", "water_pipe"]
+const AMMO := ["ammo_9mm", "shells", "ammo_762"]
+const SUPPLIES := ["canned_food", "water", "bandage", "medkit", "backpack", "frame_backpack", "cooked_meat", "flatbread", "stew",
+	"rotten_food", "millet", "melon", "dates", "dragon_fruit", "olives", "prickly_pear"]
+## Resources you may still put on the hotbar by hand (a stone is thrown).
+const HOTBAR_EXTRA := ["stone"]
+## The inventory pages, in tab order: page -> [title, categories shown].
+const PAGES := {
+	"gear": ["Weapons & tools", ["weapon", "tool", "ammo"]],
+	"supplies": ["Supplies", ["supply"]],
+	"resources": ["Resources", ["resource"]],
+	"all": ["All", ["weapon", "tool", "ammo", "supply", "resource"]],
+}
+
+
+## "weapon", "tool", "ammo", "supply" or "resource".
+static func category(id: String) -> String:
+	if id in WEAPONS:
+		return "weapon"
+	if id in TOOLS:
+		return "tool"
+	if id in AMMO:
+		return "ammo"
+	if id in SUPPLIES or id.begins_with("seed_"):
+		return "supply"
+	return "resource"
+
+
+## True if the item may sit on the hotbar (1-9): weapons, tools, supplies and a stone.
+static func hotbar_ok(id: String) -> bool:
+	return category(id) in ["weapon", "tool", "supply"] or id in HOTBAR_EXTRA
+
+
+## True if the item is shown on inventory page `page` (see PAGES).
+static func on_page(id: String, page: String) -> bool:
+	return category(id) in PAGES.get(page, PAGES.all)[1]
+
+
 const CONTAINER_NAMES := {"glovebox": "glovebox", "trunk": "trunk", "crate": "crate", "supply": "supply crate", "starter": "starter crates"}
 
 

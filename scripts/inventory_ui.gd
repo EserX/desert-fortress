@@ -1,7 +1,10 @@
 extends CanvasLayer
-## Inventory screen (Tab): a grid of slots. Click a stack, then click another
+## Inventory screen: a grid of slots. Click a stack, then click another
 ## slot to move, merge or swap it. Right-click drops the whole stack.
-## The top row's first 9 slots are the hotbar.
+## v2.23: the hotbar (1-9) is its own row on top, and pages pick what the
+## pocket grid shows: Tab opens "Weapons & tools", I opens "Resources" (and
+## the tab buttons switch). Resources can't be put on the hotbar. Every slot
+## shows a drawn icon (item_icon.gd).
 ## Opened at a storage chest it also shows the chest's slots (right click moves
 ## a stack across); opened at a workbench it shows the crafting recipes.
 
@@ -9,6 +12,7 @@ const UI = preload("res://scripts/menu_ui.gd")
 const Items = preload("res://scripts/items.gd")
 const Inventory = preload("res://scripts/inventory.gd")
 const Building = preload("res://scripts/building.gd")
+const ItemIcon = preload("res://scripts/item_icon.gd")
 
 signal drop_requested(slot: int)
 ## A recipe was made. left: what did not fit in your pockets.
@@ -18,6 +22,10 @@ signal chest_shown(key: String, open: bool)
 
 const COLUMNS := 10
 const SLOT_SIZE := Vector2(84, 72)
+const POCKET_HEIGHT := 58.0
+## Tab order of the pages (Items.PAGES), and the key that opens each.
+const PAGE_ORDER := ["gear", "supplies", "resources", "all"]
+const PAGE_KEYS := {"gear": "Tab", "resources": "I"}
 const RECIPE_COLUMNS := 4
 ## Room kept free above and below the panel, plus the panel's own margins and
 ## border, when the chest or recipe list is fitted to the window height.
@@ -33,7 +41,14 @@ var chest: Inventory
 var chest_key := ""
 var bench_key := ""  # set when opened at a workbench
 var _root: Control
+## Slot buttons: the 9 hotbar slots, then the pocket grid. _view[i] is the
+## inventory slot button i shows (-1: hidden), set by the page.
 var _buttons: Array[Button] = []
+var _view: Array[int] = []
+## The page shown (see PAGE_ORDER).
+var page := "all"
+var _tab_buttons := {}
+var _msg: Label
 var _chest_buttons: Array[Button] = []
 const MAX_CHEST := 40      # biggest chest after storage upgrades
 ## Workbench tier (base upgrades): recipes above it are shown but locked.
@@ -66,19 +81,52 @@ func _ready() -> void:
 	var col := UI.panel(_root, COLUMNS * (SLOT_SIZE.x + 6))
 	_col = col
 	UI.title(col, "Inventory", 28)
+	# Page tabs.
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	col.add_child(tabs)
+	for pg in PAGE_ORDER:
+		var tb := Button.new()
+		tb.toggle_mode = true
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.text = Items.PAGES[pg][0] + (" [%s]" % PAGE_KEYS[pg] if PAGE_KEYS.has(pg) else "")
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.add_theme_font_size_override("font_size", 15)
+		tb.pressed.connect(show_page.bind(pg))
+		tabs.add_child(tb)
+		_tab_buttons[pg] = tb
+	# The hotbar row, with the Sort button at its end.
+	var hot := HBoxContainer.new()
+	hot.add_theme_constant_override("separation", 6)
+	col.add_child(hot)
+	for i in Inventory.HOTBAR:
+		_buttons.append(_slot_button(hot, _on_slot_input.bind(i)))
+	var sort := Button.new()
+	sort.text = "Sort\npockets"
+	sort.focus_mode = Control.FOCUS_NONE
+	sort.custom_minimum_size = SLOT_SIZE
+	sort.tooltip_text = "Merges stacks and sorts your pockets by kind (the hotbar stays as it is)"
+	sort.pressed.connect(func():
+		held = -1
+		inventory.sort_pockets())
+	hot.add_child(sort)
 	var grid := GridContainer.new()
 	grid.columns = COLUMNS
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	col.add_child(grid)
-	# Backpack slots (v2.10.4) come after the 30 pockets, flatter so the
-	# screen still fits at 720p; they are hidden until a backpack is worn.
-	for i in Inventory.MAX_SIZE:
+	# The pocket slots, backpack slots (v2.10.4) included; flatter than the
+	# hotbar so the screen still fits at 720p. Each button shows the slot the
+	# page puts there (_view).
+	for i in range(Inventory.HOTBAR, Inventory.MAX_SIZE):
 		var pb := _slot_button(grid, _on_slot_input.bind(i))
-		if i >= Inventory.SIZE:
-			pb.custom_minimum_size.y = 50
+		pb.custom_minimum_size.y = POCKET_HEIGHT
 		_buttons.append(pb)
+	_view.resize(_buttons.size())
 	_weight = UI.note(col, "")
+	_msg = UI.note(col, "")
+	_msg.add_theme_color_override("font_color", Color(1.0, 0.7, 0.45))
+	_msg.visible = false
 
 	_chest_box = VBoxContainer.new()
 	col.add_child(_chest_box)
@@ -209,23 +257,35 @@ func list_fits() -> bool:
 	return sc.custom_minimum_size.y >= (sc.get_child(0) as Control).get_combined_minimum_size().y - 0.5
 
 
-func _slot_button(grid: GridContainer, handler: Callable) -> Button:
+## A slot button with an item icon on it (the icon draws the stack).
+func _slot_button(parent: Control, handler: Callable) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = SLOT_SIZE
-	b.clip_text = true
-	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	b.add_theme_font_size_override("font_size", 13)
+	b.focus_mode = Control.FOCUS_NONE
 	b.gui_input.connect(handler)
-	grid.add_child(b)
+	b.add_child(ItemIcon.new())
+	parent.add_child(b)
 	return b
+
+
+static func _icon(b: Button) -> ItemIcon:
+	return b.get_child(0) as ItemIcon
+
+
+## Switches the page (gear, supplies, resources or all).
+func show_page(pg: String) -> void:
+	page = pg if Items.PAGES.has(pg) else "all"
+	held = -1
+	refresh()
 
 
 func is_open() -> bool:
 	return _root.visible
 
 
-## Plain inventory (Tab).
-func open() -> void:
+## Plain inventory (Tab: weapons and tools; I: resources).
+func open(pg := "all") -> void:
+	page = pg if Items.PAGES.has(pg) else "all"
 	_open("", null, "")
 
 
@@ -255,11 +315,12 @@ func _open(ck: String, storage: Inventory, bk: String) -> void:
 	if chest:
 		_help_base = "Click a stack, then a slot to move it.   Right-click moves a stack between chest and pockets.   Tab or E closes."
 	else:
-		_help_base = "Click a stack, then a slot to move it.   Right-click drops it.   Slots 1–9 are your hotbar.   Tab%s closes." % (" or E" if bench_key != "" else "")
+		_help_base = "Click a stack, then a slot to move it.   Right-click drops it.   The top row is your hotbar (1–9): weapons, tools and supplies.   Tab%s closes." % (" or E" if bench_key != "" else "")
 	_root.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if chest_key != "":
 		chest_shown.emit(chest_key, true)
+	_msg.visible = false
 	refresh()
 	fit_to_window()
 
@@ -281,17 +342,26 @@ func close() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().paused:
 		return
-	if event.is_action_pressed("inventory"):
-		close() if is_open() else open()
+	var want := "gear" if event.is_action_pressed("inventory") else ("resources" if event.is_action_pressed("resources") else "")
+	if want != "":
+		# The key of the page shown closes it; another page's key switches.
+		if not is_open():
+			open(want)
+		elif page == want:
+			close()
+		else:
+			show_page(want)
 		get_viewport().set_input_as_handled()
 	elif is_open() and (event.is_action_pressed("pause") or (event.is_action_pressed("interact") and (chest or bench_key != ""))):
 		close()
 		get_viewport().set_input_as_handled()
 
 
-func _on_slot_input(event: InputEvent, i: int) -> void:
-	if not (event is InputEventMouseButton and event.pressed):
+## Mouse on slot button `bi` (the slot it shows is _view[bi]).
+func _on_slot_input(event: InputEvent, bi: int) -> void:
+	if not (event is InputEventMouseButton and event.pressed) or _view[bi] < 0:
 		return
+	var i := _view[bi]
 	if event.button_index == MOUSE_BUTTON_LEFT:
 		click(i)
 	elif event.button_index == MOUSE_BUTTON_RIGHT and not inventory.slots[i].is_empty():
@@ -326,9 +396,17 @@ func click(i: int, in_chest := false) -> void:
 			held_in_chest = in_chest
 	else:
 		var from: Inventory = chest if held_in_chest else inventory
-		from.move_to(held, here, i)
+		var item: String = from.slots[held].get("item", "")
+		if not from.move_to(held, here, i) and held != i and item != "":
+			flash("Only weapons, tools and supplies go on the hotbar (1-9): %s stays in your pockets" % Items.display_name(item).to_lower())
 		held = -1
 	refresh()
+
+
+## A short note under the slots (cleared when the screen opens again).
+func flash(text: String) -> void:
+	_msg.text = text
+	_msg.visible = true
 
 
 ## Makes one of a recipe at the workbench.
@@ -344,14 +422,19 @@ func craft(id: String) -> void:
 func refresh() -> void:
 	if inventory == null or _buttons.is_empty():
 		return
-	for i in _buttons.size():
-		var b := _buttons[i]
-		b.visible = i < inventory.slots.size()
+	_update_view()
+	for pg in _tab_buttons:
+		_tab_buttons[pg].set_pressed_no_signal(pg == page)
+	for bi in _buttons.size():
+		var b := _buttons[bi]
+		var i := _view[bi]
+		b.visible = i >= 0
 		if not b.visible:
 			continue
 		var s: Dictionary = inventory.slots[i]
-		var key := "%d " % (i + 1) if i < Inventory.HOTBAR else ""
-		b.text = key if s.is_empty() else "%s%s\nx%d" % [key, Items.display_name(s.item), s.count]
+		_icon(b).key = str(i + 1) if i < Inventory.HOTBAR else ""
+		_icon(b).stack = s
+		b.tooltip_text = "" if s.is_empty() else "%s (%s)" % [Items.display_name(s.item), Items.category(s.item)]
 		var tint := Color(1, 1, 1)
 		if i == held and not held_in_chest:
 			tint = Color(1.4, 1.2, 0.6)
@@ -367,7 +450,8 @@ func refresh() -> void:
 			if i >= chest.slots.size():
 				continue
 			var s: Dictionary = chest.slots[i]
-			_chest_buttons[i].text = "" if s.is_empty() else "%s\nx%d" % [Items.display_name(s.item), s.count]
+			_icon(_chest_buttons[i]).stack = s
+			_chest_buttons[i].tooltip_text = "" if s.is_empty() else Items.display_name(s.item)
 			_chest_buttons[i].modulate = Color(1.4, 1.2, 0.6) if (i == held and held_in_chest) else Color(0.9, 1.0, 0.9)
 	if bench_key != "":
 		for id in _recipe_buttons:
@@ -384,4 +468,38 @@ func refresh() -> void:
 				b.text = "Make %s\n%s" % [made, ", ".join(parts)]
 				b.disabled = not Items.can_craft(id, inventory)
 	var bag := "   (%s: +%d slots)" % [Inventory.BAG_NAMES[inventory.bag], Inventory.BAG_SLOTS[inventory.bag]] if inventory.bag > 0 else ""
-	_weight.text = "Weight %.1f / %.0f kg%s%s" % [w, inventory.max_weight(), bag, "   TOO HEAVY: no sprinting" if inventory.overloaded() else ""]
+	var free := 0
+	for i in range(Inventory.HOTBAR, inventory.slots.size()):
+		if inventory.slots[i].is_empty():
+			free += 1
+	_weight.text = "Weight %.1f / %.0f kg%s%s   Free pocket slots: %d" % [w, inventory.max_weight(), bag, "   TOO HEAVY: no sprinting" if inventory.overloaded() else "", free]
+
+
+## Which slot each button shows. The hotbar row always shows slots 1-9; the
+## pocket grid shows the page's stacks first (in slot order), then the empty
+## slots, so there is always room to drop one. Up to 50 slots, per refresh.
+func _update_view() -> void:
+	for bi in Inventory.HOTBAR:
+		_view[bi] = bi if bi < inventory.slots.size() else -1
+	var shown: Array[int] = []
+	var empty: Array[int] = []
+	for i in range(Inventory.HOTBAR, inventory.slots.size()):
+		var s: Dictionary = inventory.slots[i]
+		if s.is_empty():
+			empty.append(i)
+		elif page == "all" or Items.on_page(s.item, page):
+			shown.append(i)
+	if page == "all":
+		shown.append_array(empty)
+		shown.sort()
+	else:
+		shown.append_array(empty)
+	for bi in range(Inventory.HOTBAR, _buttons.size()):
+		var k := bi - Inventory.HOTBAR
+		_view[bi] = shown[k] if k < shown.size() else -1
+
+
+## The slot button showing inventory slot i, or null (for tests and tools).
+func button_for(i: int) -> Button:
+	var bi := _view.find(i)
+	return _buttons[bi] if bi >= 0 else null

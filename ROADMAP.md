@@ -71,6 +71,9 @@ Building is to be a big part of the game, with the fine-tuned feel of survival-b
 - [x] v2.5: **More ready-made buildings:** a walled compound (5×5 ring of walls, gate, gun slits, open yard) and a bunker with a well (3×3, gun slits, metal door, roof, the well over a shaft you dig in its middle)
 - [x] v2.6: **Blueprint menu:** T in build mode opens a menu of ready-made buildings, each a card with a drawing in the material picked and its full price; click or 1-7 to pick, material row (or G), T again for single pieces
 
+### Owner request (2026-11-30): inventory and developer mode
+- [x] v2.23: **Clearer inventory and a developer mode.** Items sorted into weapons, tools, ammo, supplies and resources; resources never go on the hotbar (1-9) except a stone to throw; Tab opens the Weapons & tools page and I the Resources page, with tabs for Supplies and All; drawn icons on every slot and the HUD hotbar; Sort pockets. A **Developer** difficulty at New game: every weapon and tool, ammo and resources, no weight limit; the test crates and the horde button only exist there, and the horde button can be pressed again during a wave to send more
+
 ### Owner requests (2026-11-27, later)
 Resource gathering and processing: trees and an axe, rocks to pick up, machines bought for cash and delivered by drone (a rock crusher for cement), and traps made from gathered resources.
 - [x] v1.11: **Gathering and processing:** groves of palms and acacias felled with an axe for logs (they grow back), loose stones to pick up, a sawmill, rock crusher and nail press bought by drone and run on generator power, splitting logs by hand at the workbench, log stakes trap

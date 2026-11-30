@@ -3759,6 +3759,7 @@ func _process(_delta: float) -> bool:
 			_test_ground_look()
 			_test_piece_look()
 			_test_nature_look()
+			_test_water_look()
 			_start_pack()
 		5070:
 			_check_pack()
@@ -9143,3 +9144,101 @@ func _test_nature_look() -> void:
 	check(float(rock_m.get_shader_parameter("detail")) == 1.0, "and they come back with the quality")
 	st.quality = q
 	st.changed.emit()
+
+
+## v2.16.3: the main well, dug wells and the oasis ponds wear the water shader,
+## sprinklers throw round drops with a mist and splashes; ripples, mist and
+## splashes are off on Low.
+func _test_water_look() -> void:
+	var WL = load("res://scripts/water_look.gd")
+	var st = root.get_node("Settings")
+	var q: int = st.quality
+	st.quality = 2
+	st.changed.emit()
+	var wm = main.water._water_surface.material_override
+	check(wm is ShaderMaterial and float(wm.get_shader_parameter("detail")) == 1.0 and float(wm.get_shader_parameter("use_origin")) == 1.0
+		and float(wm.get_shader_parameter("foam")) == 0.0, "the main well's water ripples (round its own middle, no foam)")
+	var ponds := 0
+	var right := 0
+	for i in main.oases.list.size():  # 3 to 5 oases
+		var root_n: Node = main.oases._nodes[i].root
+		var pond := root_n.get_node_or_null("Pond") as MeshInstance3D
+		if pond == null:
+			continue
+		ponds += 1
+		var pm = pond.material_override
+		var c: Vector3 = main.oases.list[i].pos
+		if pm is ShaderMaterial and float(pm.get_shader_parameter("foam")) == 1.0 and (pm.get_shader_parameter("centre") as Vector2).distance_to(Vector2(c.x, c.z)) < 0.01 \
+				and is_equal_approx(float(pm.get_shader_parameter("radius")), main.oases.POND_R):
+			right += 1
+	check(ponds >= 3 and right == ponds, "every oasis pond wears the water shader, centred on its spring with foam at the bank (%d of %d)" % [right, ponds])
+	# Bug found by the v2.16.3 run: grass and bushes from the green round a spring grew on the pond's water.
+	var W = load("res://scripts/water.gd")
+	var pc: Vector2 = main.building.ponds[0][0]
+	var added: Array = []
+	for dx in range(-3, 4):  # green squares over the whole first pond
+		for dz in range(-3, 4):
+			var cc: Vector2i = W.cell_of(pc.x + dx * W.CELL, pc.y + dz * W.CELL)
+			if not main.water.cells.has(cc):
+				added.append(cc)
+				main.water.cells[cc] = {"wet": 1.0, "total": W.SOIL_NEED, "green": 1.0, "dry": 0}
+	main.water.redraw()
+	var wet_tufts := 0
+	var tufts := 0
+	for list in [main.water.last_grass, main.water.last_plants]:  # (the headless renderer keeps no MultiMesh data)
+		for it in list:  # every greening tuft and bush, once
+			var at: Vector3 = it[0]
+			tufts += 1
+			for pd in main.building.ponds:
+				if Vector2(at.x, at.z).distance_to(pd[0]) < float(pd[1]) - 0.1:
+					wet_tufts += 1
+	check(tufts > 0 and wet_tufts == 0, "no grass or bushes grow on the ponds' water (%d of %d)" % [wet_tufts, tufts])
+	for cc in added:
+		main.water.cells.erase(cc)
+	main.water.redraw()
+	var b = main.building
+	var wslot: Dictionary = b.slot_for("well", Vector3(-60, 0, 70), 0)
+	var wk: String = b.place("well", wslot, b.evaluate("well", wslot).y)
+	var wwater = null
+	for mi in b._meshes(b.pieces[wk].node):
+		if mi.get_meta("mat") == "water":
+			wwater = mi.material_override
+	check(wwater is ShaderMaterial and float(wwater.get_shader_parameter("square")) == 1.0, "a dug well's water ripples too (a square shaft)")
+	var w2slot: Dictionary = b.slot_for("well", Vector3(-66, 0, 70), 0)
+	var wk2: String = b.place("well", w2slot, b.evaluate("well", w2slot).y)
+	var wwater2 = null
+	for mi in b._meshes(b.pieces[wk2].node):
+		if mi.get_meta("mat") == "water":
+			wwater2 = mi.material_override
+	check(wwater2 == wwater, "dug wells share one water material")
+	var sslot: Dictionary = b.slot_for("sprinkler", Vector3(-60, 0, 78), 0)
+	var sk: String = b.place("sprinkler", sslot, b.evaluate("sprinkler", sslot).y)
+	var spray = b.pieces[sk].spray
+	var mist = spray.get_node_or_null("Mist")
+	var splash = spray.get_node_or_null("Splash")
+	check(spray is CPUParticles3D and spray.mesh is QuadMesh and spray.color_ramp != null and mist is CPUParticles3D and splash is CPUParticles3D,
+		"a sprinkler throws round drops that fade, with a mist and splashes on the ground")
+	check(not spray.emitting and not mist.emitting and not splash.emitting, "it is quiet until it waters")
+	WL.set_spraying(spray, true)
+	check(spray.emitting and mist.emitting and splash.emitting, "watering: drops, mist and splashes")
+	WL.set_spraying(spray, true, false)
+	check(spray.emitting and not mist.emitting and not mist.visible and not splash.emitting, "on Low only the drops")
+	WL.set_spraying(spray, false)
+	check(not spray.emitting and not mist.emitting and not splash.emitting, "turned off, all of it stops")
+	WL.set_spraying(null, true)  # a freed sprinkler must not crash
+	st.quality = 0
+	st.changed.emit()
+	var pond0 = (main.oases._nodes[0].root.get_node("Pond") as MeshInstance3D).material_override
+	var well_plain = null
+	for mi in b._meshes(b.pieces[wk].node):
+		if mi.get_meta("mat") == "water":
+			well_plain = mi.material_override
+	check(float(wm.get_shader_parameter("detail")) == 0.0 and float(pond0.get_shader_parameter("detail")) == 0.0 and not (well_plain is ShaderMaterial),
+		"Low turns the ripples off (dug wells go back to the plain colour)")
+	st.quality = 2
+	st.changed.emit()
+	check(float(wm.get_shader_parameter("detail")) == 1.0 and float(pond0.get_shader_parameter("detail")) == 1.0, "and they come back with the quality")
+	st.quality = q
+	st.changed.emit()
+	for k in [wk, wk2, sk]:
+		b.remove(k, false)

@@ -2,6 +2,27 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.16.3 (2026-11-30): Materials, step 3: water (and v2.16 is done)
+Roadmap M11, v2.16, last step (the Player feedback list only holds the screenshot-freeze note; it didn't show up this run). Standing brief: UI/UX and visual polish.
+- **Water that moves.** The main well, dug wells and the oasis ponds now have a water shader: small ripples drift across the surface with the wind and the sun and sky glint off them as they move, the water is deep and dark in the middle and lighter, greener in the shallows, and it gets a paler sheen when you look across it. It keeps a faint glow of its own so it still reads as water at night.
+- **Ponds:** soft light lines (caustics) wobble in the shallows, and a broken ring of pale foam and wet shine laps in and out at the bank, which also hides the pond's straight-edged outline.
+- **Wells:** darker and calmer (it is down a shaft), with gentler ripples and less shine. The main well's water still sinks as the store empties; a dug well's is a square shaft.
+- **Sprinkler spray:** the little flat squares are now round drops that fade as they fall, plus a faint mist drifting off the nozzle and small splashes on the ground in a ring round the sprinkler where the drops come down.
+- **Settings:** on **Low** the water is the old flat glossy colour (dug wells go back to the plain material) and a sprinkler throws only the drops (no mist or splashes). The quality buttons' text and the README manual say so.
+- **Bug fixed on the way:** grass and little bushes from the green round a spring grew right on the oasis ponds' water (seen in the new close-up screenshot). Tufts and bushes that would land on a pond are now left out. The random numbers are still drawn for them, so every other tuft stays exactly where it was. Test written first (58 of 765 tufts were on the water), then fixed.
+- **Before and after** (new `45h_main_well_water`, `45i_dug_well_water`, `64b_pond_close`; `64_oasis`, `88_sprinkler_spring`): the pond went from one flat blue 14-sided disc to rippling water with glints, lighter shallows and foam at the bank (and no grass on it); the main well from a flat teal disc to dark rippling water; the spray from grey specks to drops, mist and splashes.
+- **Decisions:**
+  - One shader in a new `scripts/water_look.gd` (like `piece_look.gd` and `nature_look.gd`), with the spray built there too. No new meshes: the pond is the same ground-hugging disc, the wells the same disc and box. main.gd is untouched.
+  - The ripples bend the surface normal from a noise height field worked out in the shader (no normal-map texture, no tangents needed), so it works on the hand-made pond mesh and on both renderers.
+  - Water colours are worked in sRGB and converted at the end, as in the other looks. Compatibility lights dark colours strongly in the desert sun, so the well water is much darker than you might expect (first try came out sky-blue). I could only render with Compatibility here, so please glance at a pond on Forward+ tonight.
+  - The spray's round drops use a small radial gradient texture made in code (no image files). water.gd turns a sprinkler's spray on and off through `WaterLook.set_spraying`, which also handles the mist and splashes and the Low setting.
+  - Water materials are cached per owner (main well, dug wells share one, one per pond); the oases forget theirs when the world is rebuilt.
+  - water.gd keeps the last redraw's tufts and bushes (`last_grass`, `last_plants`): the headless test renderer keeps no MultiMesh data to read back.
+- **Measured:** `tools/ground_bench.gd`, 1024 watered squares: 146 ms a redraw with soft edges before and after the pond check (150 before, 146 after; noise), so leaving tufts off the ponds costs nothing you can measure.
+- **Tests (1 new group, 12 checks):** the main well's water ripples; every oasis pond wears the shader, centred on its spring with foam; a dug well's water ripples (square) and dug wells share one material; a sprinkler throws round fading drops with a mist and splashes, quiet until it waters, all on when watering, only drops on Low, all off when turned off, and a freed sprinkler doesn't crash; Low turns ripples off and they come back; no grass or bushes on the ponds' water. All tests passed with no Godot errors.
+
+**Try:** walk up to an oasis pond in the late afternoon and look across the water, then look down into the main well. Build a sprinkler by an outpost's spring (or pipe one from the well) and watch it on a sunny morning. Switch Settings > Graphics to Low and back.
+**Next:** v2.17: stuck mutants and paths (a stuck timer, getting them out, smoother corners, stairs and ramps into the base).
 ## v2.16.2 (2026-11-30): Materials, step 2: rocks, cacti, shrubs, stones and trees
 Roadmap M11, v2.16, second step (the Player feedback list only holds the screenshot-freeze note; it didn't show up this run). The rest of the item is split once more: this run does the desert's natural props; **v2.16.3** does the water shader (well, ponds, sprinkler spray), and then v2.16 is ticked. Standing brief: UI/UX and visual polish.
 - **No two rocks alike.** Every rock, cactus, shrub and loose stone now gets its own small shift of shade and warmth, taken from where it stands. Shrubs come in four looks (dry gold-brown, still a little green, grey and sun-bleached, reddish twigs) and loose stones in five rock colours instead of all one.

@@ -11,6 +11,7 @@ extends Node3D
 const LowPoly = preload("res://scripts/lowpoly.gd")
 const ObjectAnim = preload("res://scripts/object_anim.gd")
 const GroundLook = preload("res://scripts/ground_look.gd")
+const WaterLook = preload("res://scripts/water_look.gd")
 
 const WELL_POS := Vector2(3.2, -2.8)   # next to the flag, between it and the crates
 const WELL_R := 1.2
@@ -67,6 +68,7 @@ var cells := {}
 var pipes: Array = []
 var well: StaticBody3D
 var _water_surface: MeshInstance3D
+var water_look := WaterLook.new()  # v2.16.3: rippling water in the main well
 var _pump_node: Node3D
 ## The well's bucket, rope and crank handle (they move when you draw water, v2.10.5).
 var bucket: MeshInstance3D
@@ -78,6 +80,8 @@ var _soil_mat: ShaderMaterial
 var _soil_edge: MeshInstance3D
 var _soil_edge_mat: ShaderMaterial
 var _grass: MultiMeshInstance3D
+var last_grass: Array = []  # what the last redraw put down: [pos, turn, scale, colour] each (the tests read it)
+var last_plants: Array = []
 var _plants: MultiMeshInstance3D
 var _pipe_root: Node3D
 var _pipe_mat: StandardMaterial3D
@@ -149,7 +153,9 @@ func _build_well() -> void:
 	disc.height = 0.04
 	disc.radial_segments = 10
 	_water_surface.mesh = disc
-	_water_surface.material_override = LowPoly.material(Color(0.16, 0.34, 0.42), 0.08)
+	water_look.set_quality(int(Settings.quality))
+	_water_surface.material_override = water_look.well(0.85)
+	_water_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_water_surface.position.y = 0.6
 	well.add_child(_water_surface)
 	# Two posts, a little roof and a crank with a rope and bucket.
@@ -832,6 +838,7 @@ func tick(delta: float, daytime: bool) -> void:
 	prune_pipes()
 	var fed := fed_sprinklers() if pump else {}
 	var spring := spring_sprinklers()
+	var extras := int(Settings.quality) > 0  # v2.16.3: mist and splashes off on Low
 	# Once a second: every sprinkler (a handful) times the 4 to 9 squares round it.
 	for key in building.keys_of(["sprinkler"]):
 		var rec: Dictionary = building.pieces[key]
@@ -849,7 +856,7 @@ func tick(delta: float, daytime: bool) -> void:
 					store -= n
 				sprayed = sprayed or n > 0.0
 		if rec.has("spray"):
-			rec.spray.emitting = sprayed
+			WaterLook.set_spraying(rec.spray, sprayed, extras)
 	_set_level()
 
 
@@ -924,6 +931,7 @@ func redraw() -> void:
 	var soft := GroundLook.detail_for(Settings.quality) > 0.0
 	var grass: Array = []
 	var plants: Array = []
+	var ponds: Array = building.ponds if building != null else []
 	# Each square's colour (alpha = wetness 0..1) once; corners blend them from the
 	# squares round them (v2.14), and corners shared by squares are worked out once.
 	var looks := {}
@@ -995,22 +1003,34 @@ func redraw() -> void:
 					to.tri(pos[k00], pos[k01], pos[k10], cols[k00], cols[k01], cols[k10], wets[k00], wets[k01], wets[k10], shade)
 					to.tri(pos[k10], pos[k01], pos[k11], cols[k10], cols[k01], cols[k11], wets[k10], wets[k01], wets[k11], shade2)
 		var g: float = e.green
+		# v2.16.3: nothing grows on an oasis pond's water (the green round a spring
+		# covers it). The random numbers are still drawn, so the rest stay put.
+		var wet_ponds := _ponds_near(c, ponds)
 		for k in int(round(g * MAX_GRASS)):
 			var px := x0 + rng.randf_range(0.2, CELL - 0.2)
 			var pz := z0 + rng.randf_range(0.2, CELL - 0.2)
 			var s := rng.randf_range(0.7, 1.3) * (0.6 + 0.4 * g)
+			var gc := Color(0.32, 0.5, 0.18).lerp(Color(0.5, 0.55, 0.22), rng.randf())
+			if not wet_ponds.is_empty() and in_pond(px, pz, wet_ponds):
+				continue
 			grass.append([Vector3(px, terrain.surface_height(px, pz), pz), rng.randf() * TAU, s,
-				Color(0.32, 0.5, 0.18).lerp(Color(0.5, 0.55, 0.22), rng.randf())])
+				gc])
 		var np := int(floor(maxf(g - 0.4, 0.0) / 0.6 * MAX_PLANTS + 0.001))
 		for k in np:
 			var px := x0 + rng.randf_range(0.5, CELL - 0.5)
 			var pz := z0 + rng.randf_range(0.5, CELL - 0.5)
-			plants.append([Vector3(px, terrain.surface_height(px, pz), pz), rng.randf() * TAU, rng.randf_range(0.7, 1.2),
-				Color(0.26, 0.42, 0.16).lerp(Color(0.4, 0.5, 0.2), rng.randf())])
+			var turn := rng.randf() * TAU
+			var sc := rng.randf_range(0.7, 1.2)
+			var pcol := Color(0.26, 0.42, 0.16).lerp(Color(0.4, 0.5, 0.2), rng.randf())
+			if not wet_ponds.is_empty() and in_pond(px, pz, wet_ponds, 0.4):
+				continue
+			plants.append([Vector3(px, terrain.surface_height(px, pz), pz), turn, sc, pcol])
 	_soil.mesh = solid.commit()
 	_soil_edge.mesh = edge.commit()
 	_fill(_grass.multimesh, grass)
 	_fill(_plants.multimesh, plants)
+	last_grass = grass
+	last_plants = plants
 
 
 ## v2.14: triangles of the watered ground gathered straight into arrays (faster
@@ -1123,6 +1143,7 @@ func _apply_quality() -> void:
 	var d := GroundLook.detail_for(Settings.quality)
 	_soil_mat.set_shader_parameter("detail", d)
 	_soil_edge_mat.set_shader_parameter("detail", d)
+	water_look.set_quality(int(Settings.quality))
 	_mark_dirty(0.0)
 
 
@@ -1133,6 +1154,24 @@ static func _cell_color(e: Dictionary) -> Color:
 	var col := sand.lerp(soil, clampf(e.total / SOIL_NEED, 0.0, 1.0))
 	col = col.lerp(Color(0.38, 0.52, 0.2), clampf(e.green, 0.0, 1.0) * 0.9)
 	return col.darkened(clampf(e.wet / WET_MAX, 0.0, 1.0) * 0.3)
+
+
+## The ponds ([Vector2 centre, radius], building.ponds) that reach into square `c`.
+static func _ponds_near(c: Vector2i, ponds: Array) -> Array:
+	var out: Array = []
+	var mid := cell_center(c)
+	for pd in ponds:  # 3 to 5 ponds, per watered square while redrawing
+		if pd is Array and pd.size() >= 2 and mid.distance_to(pd[0]) < float(pd[1]) + CELL:
+			out.append(pd)
+	return out
+
+
+## True if (x, z) is on one of `ponds`' water (`margin` m in from the bank still counts).
+static func in_pond(x: float, z: float, ponds: Array, margin := 0.0) -> bool:
+	for pd in ponds:
+		if Vector2(x, z).distance_to(pd[0]) < float(pd[1]) + margin:
+			return true
+	return false
 
 
 static func _fill(mm: MultiMesh, items: Array) -> void:

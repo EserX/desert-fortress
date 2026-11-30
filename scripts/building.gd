@@ -13,6 +13,7 @@ const Prefabs = preload("res://scripts/prefabs.gd")
 const Furnace = preload("res://scripts/furnace.gd")
 const ObjectAnim = preload("res://scripts/object_anim.gd")
 const PieceLook = preload("res://scripts/piece_look.gd")
+const WaterLook = preload("res://scripts/water_look.gd")
 
 const CELL := 2.0
 const WALL_H := 2.4
@@ -199,6 +200,8 @@ var _cable_root: Node3D
 var _mats := {}
 ## v2.16: patterned materials (planks, panels, blocks...) for the pieces, off on Low quality.
 var _look := PieceLook.new()
+var _water_look := WaterLook.new()  # v2.16.3: rippling water in dug wells
+var _well_water: ShaderMaterial
 var _look_on := true
 ## Blueprints of ready-made buildings still going up: id -> {"prefab", "y"
 ## (top of its foundations), "todo": [{"type", "slot"}] in build order, "node"}.
@@ -1127,28 +1130,11 @@ func place(type: String, slot: Dictionary, y: float, gate_open := false, tier :=
 	return key
 
 
-## The fan of droplets a sprinkler throws while it waters.
+## The fan of droplets a sprinkler throws while it waters (v2.16.3: round drops
+## that fade, a mist and splashes on the ground; water.gd turns it on and off).
 func _add_spray(rec: Dictionary) -> void:
-	var p := CPUParticles3D.new()
+	var p := WaterLook.make_spray()
 	p.position = Vector3(0, 0.68, 0)
-	p.amount = 40
-	p.lifetime = 0.9
-	p.emitting = false
-	p.direction = Vector3(0, 1, 0)
-	p.spread = 80.0
-	p.initial_velocity_min = 3.0
-	p.initial_velocity_max = 4.5
-	p.gravity = Vector3(0, -9.8, 0)
-	p.scale_amount_min = 0.5
-	p.scale_amount_max = 1.0
-	var m := BoxMesh.new()
-	m.size = Vector3(0.05, 0.05, 0.05)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.7, 0.85, 1.0, 0.7)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.material = mat
-	p.mesh = m
 	rec.node.add_child(p)
 	rec.spray = p
 
@@ -2352,7 +2338,12 @@ func _paint(rec: Dictionary) -> void:
 		var key := tier_key(rec.tier, mi.get_meta("mat"))
 		var mat: Material = _mats[key]
 		if _look_on:
-			mat = _look.material_for(key, mat, variant, stage, mi.mesh is BoxMesh)
+			if key == "water" and rec.type == "well":
+				if _well_water == null:
+					_well_water = _water_look.well(0.55, true)
+				mat = _well_water
+			else:
+				mat = _look.material_for(key, mat, variant, stage, mi.mesh is BoxMesh)
 		mi.material_override = mat
 	rec.look_stage = stage
 

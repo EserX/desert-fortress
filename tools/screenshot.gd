@@ -84,7 +84,9 @@ var shots := [
 	{"name": "45d_starter_searched", "pos": Vector3(2.9, 0, 3.6), "yaw": 0.0, "pitch": -0.2, "hour": 10.0, "starter_open": true},
 	{"name": "45e_objects_moving", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": -0.2, "hour": 20.4, "objects_moving": true},
 	{"name": "45f_well_bucket", "pos": Vector3(6.0, 0, -5.8), "yaw": 2.36, "pitch": -0.22, "hour": 10.0, "bucket": true},
+	{"name": "45h_main_well_water", "pos": Vector3(3.2, 0, -0.7), "yaw": 0.0, "pitch": -0.85, "hour": 11.0},
 	{"name": "45_well", "pos": Vector3(-11, 0, -1.6), "yaw": 0.0, "pitch": -0.3, "hour": 10.0, "well": true},
+	{"name": "45i_dug_well_water", "pos": Vector3(-11, 0, -3.3), "yaw": 0.0, "pitch": -1.05, "hour": 12.0, "well": true},
 	{"name": "46_support", "pos": Vector3(15, 0, -1.5), "yaw": 0.0, "pitch": 0.12, "hour": 16.0, "support": true},
 	{"name": "47_pieces", "pos": Vector3(-7, 0, 25), "yaw": 0.0, "pitch": -0.08, "hour": 15.0, "pieces2": true},
 	{"name": "48_prefabs", "pos": Vector3(6, 0, 16), "yaw": 0.25, "pitch": -0.1, "hour": 16.5, "prefabs": true},
@@ -110,6 +112,7 @@ var shots := [
 	{"name": "62_livable_map", "pos": Vector3(20, 0, 40), "yaw": 0.9, "pitch": 0.0, "hour": 10.0, "map": true, "farm": true, "livable": true},
 	{"name": "63_livable", "pos": Vector3(24, 0, 29.5), "yaw": 0.0, "pitch": -0.42, "hour": 12.5, "farm": true, "livable": true},
 	{"name": "64_oasis", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": -0.25, "hour": 9.5, "oasis": "wild"},
+	{"name": "64b_pond_close", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": -0.5, "hour": 16.5, "oasis": "close"},
 	{"name": "65_nest", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": -0.25, "hour": 10.5, "oasis": "nest"},
 	{"name": "66_nest_burning", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": -0.25, "hour": 16.5, "oasis": "burning"},
 	{"name": "67_outpost", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": -0.3, "hour": 15.0, "oasis": "outpost"},
@@ -391,7 +394,7 @@ func _process(_d: float) -> bool:
 			var wk: String = b.place("well", ws, b.evaluate("well", ws).y)
 			b.level_under(wk)
 			b.pieces[wk].water = 4.0
-			p.head.rotation.x = -0.3
+			p.head.rotation.x = float(s.get("pitch", -0.3))
 		if s.get("detector", false):
 			main.terrain.load_data({})
 			main.building.load_data([])
@@ -1965,9 +1968,15 @@ func _oasis_sample(p: Node3D, kind: String) -> void:
 		var wv: Dictionary = b.evaluate("wall", ws)
 		if wv.ok:
 			b.place("wall", ws, wv.y)
+	if kind == "close":  # v2.16.3: a quiet pond (no guards walking into the picture)
+		o.claimed = true
+		o.found = true
+		o.nest = "gone" if o.has_nest else "none"
+		oa._apply_zones()
+		oa._refresh(i)
 	var target: Vector3 = o.nest_pos.lerp(o.pos, 0.4) if want_nest else o.pos
 	var dir := Vector3(target.x, 0, target.z).normalized()
-	var from := target - dir * 17.0
+	var from := target - dir * (8.0 if kind == "close" else 17.0)  # v2.16.3: "close" looks at the water
 	from.y = main.terrain.surface_height(from.x, from.z)
 	p.position = from
 	var d := target - from

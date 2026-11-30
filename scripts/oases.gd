@@ -15,6 +15,7 @@ const LowPoly = preload("res://scripts/lowpoly.gd")
 const Water = preload("res://scripts/water.gd")
 const Items = preload("res://scripts/items.gd")
 const NatureLook = preload("res://scripts/nature_look.gd")
+const WaterLook = preload("res://scripts/water_look.gd")
 const BaseZone = preload("res://scripts/base_zone.gd")
 
 const MIN_R := 85.0           # oases lie this far from the base...
@@ -55,6 +56,7 @@ var building  # Building (outposts' build zones)
 var mutants  # Mutants (the guards)
 var inventory  # Inventory
 var look  # NatureLook (props'), v2.16.2: patterned stones, reeds and palms; plain without it
+var water_look := WaterLook.new()  # v2.16.3: rippling ponds with foam at the bank
 var survival  # Survival (drinking at the spring)
 var player: Node3D
 var player_dead := func(): return false
@@ -120,6 +122,12 @@ func setup(avoid: Array) -> void:
 	for n in _nodes:
 		n.root.queue_free()
 	_nodes = []
+	water_look.clear()
+	var settings := get_node_or_null("/root/Settings")
+	if settings:
+		water_look.set_quality(int(settings.quality))
+		if not settings.changed.is_connected(_on_settings_changed):
+			settings.changed.connect(_on_settings_changed)
 	if terrain and terrain.has_method("clear_wet_spots"):
 		terrain.clear_wet_spots("oasis_")
 	list = []
@@ -565,6 +573,11 @@ func _area(parent: Node3D, id: String, size: Vector3, pos: Vector3) -> Area3D:
 	return area
 
 
+## v2.16.3: the ponds' ripples and foam are off on Low.
+func _on_settings_changed() -> void:
+	water_look.set_quality(int(get_node("/root/Settings").quality))
+
+
 ## v2.16.2: the nature material for a look kind (NatureLook.Kind), or the plain one without a look.
 func _nature(key: String, col: Color, kind: int, cracked := false) -> Material:
 	if look == null:
@@ -660,7 +673,11 @@ func _build(i: int, rng: RandomNumberGenerator) -> Dictionary:
 	var n := {"root": root}
 	var c: Vector3 = o.pos
 	# The pond and the spring: E anywhere on the water.
-	root.add_child(_ground_disc(c, POND_R, 0.07, Color(0.14, 0.42, 0.66)))
+	var pond := _ground_disc(c, POND_R, 0.07, Color(0.14, 0.42, 0.66))
+	pond.name = "Pond"
+	if look != null:  # v2.16.3: the water shader (with the props' looks; plain without them)
+		pond.material_override = water_look.pond(Vector2(c.x, c.z), POND_R)
+	root.add_child(pond)
 	if terrain and terrain.has_method("set_wet_spot"):
 		terrain.set_wet_spot("oasis_%d" % i, Vector2(c.x, c.z), POND_R + 0.2, POND_R + 3.2)  # v2.14: damp bank
 	n.pond_area = _area(root, "oasis:spring:%d" % i, Vector3(POND_R * 1.5, 0.6, POND_R * 1.5), c + Vector3(0, 0.2, 0))

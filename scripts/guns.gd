@@ -7,6 +7,7 @@ extends Node3D
 ## to bring mutants running.
 
 const LowPoly = preload("res://scripts/lowpoly.gd")
+const ViewShake = preload("res://scripts/view_shake.gd")
 
 ## damage per hit (per pellet), pellets per shot, mag size, seconds between
 ## shots, reload seconds, ammo item, range in m, spread in degrees (hip / aimed),
@@ -320,6 +321,9 @@ func try_fire() -> Dictionary:
 	# Then the view kicks up and a little to the side.
 	player.head.rotation.x = clampf(player.head.rotation.x + g.kick * lerpf(1.0, 0.6, ads_amount), -1.5, 1.5)
 	player.rotate_y(_rng.randf_range(-0.3, 0.3) * g.kick)
+	# v2.20.3: and a short shake (a light buzz for fast guns, a jolt for the shotgun).
+	if player.has_method("shake_view"):
+		player.shake_view(ViewShake.gun_amount(g.kick, ads_amount), 0.4)
 	fired.emit(player.global_position, g.loud)
 	return res
 

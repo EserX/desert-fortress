@@ -2,6 +2,26 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.20.3 (2026-11-30): Effects, step 3: screen shake
+Roadmap M11, v2.20, last step, so **v2.20 is ticked**. (The Player feedback list only holds the screenshot-freeze note; it didn't show up in this run's shots.) Standing brief: UI/UX, visuals and animation.
+- **The view shakes when something hits hard.** There was no screen shake at all before, only the gun's kick and the landing dip. Now:
+  - **Blasts** (landmines, pipe bombs): a big jolt close up that throws your head away from the blast, still felt as a tremor up to five blast radii off (25 m for a mine), nothing further.
+  - **Blows:** a Brute's fist rattles you hard, the Behemoth harder, a Walker or Runner claw (or a jackal) a little, acid barely. Each throws the view away from the side it came from (hit from the right, your head tips left; from the front, it snaps back), then springs back.
+  - **Hard landings:** a hop or a step down does nothing; a long drop jolts.
+  - **Guns:** a short buzz per shot on top of the old kick, a jolt for the shotgun, a light hum for fast guns (it can't pile up), less when aiming.
+  - **Crashes:** a wall smashed in or a piece collapsing within 14 m shakes you, more the closer it is.
+  - **Rumble:** the ground trembles while a Brute charges at you within 20 m, and while the Behemoth walks within 28 m.
+- **How it works:** a "trauma" value (0 to 1) that every source adds to and that fades in about half a second; the view shakes by trauma², so small knocks barely stir it and big ones really do. The wobble is a few smooth sine waves per axis (pitch, yaw, roll and a little sway), slower and lurching for big shakes, buzzing for small ones. Respawning and loading stop it.
+- **Settings:** a new **Screen shake** slider (0-100%, default 100%), saved with the other settings; 0% turns it off. It's on its own rather than tied to graphics quality, because shake costs nothing to draw and some people just don't like it (motion sickness). The README manual says so.
+- **Decisions:**
+  - All in a new `scripts/view_shake.gd` (a small RefCounted the player owns, like the bob and the landing dip). The player gets `shake_view`, `shake_hit` and `shake_rumble`; guns.gd, traps.gd (blasts) and mutants.gd (rumble, using the list of living mutants it already makes each frame) call them; building.gd got a `crashed(pos)` signal from where pieces break into debris. main.gd grew by 6 lines (the blows, the crash wiring, clearing on respawn and load).
+  - The shake is added on top of the strafe lean and landing nod (the lean is now kept in its own value so the shake can't feed back into it). The crosshair and the bullets follow the shaken view, so there's no aim cheat either way.
+  - Looks only: nothing saved in games, plain maths (no randomness).
+  - Screenshots can't show motion, so no new viewpoint; `54_blast`, `75_pipe_bomb` and `39_settings` were checked (settings still fits at 1280x720 with the new slider).
+- **Tests (1 new group, 27 checks):** trauma adds up and stops at 1; a fast gun stops at its cap; a big shake rattles much more than a small one (0.064 vs 0.0016 rad); it wobbles and is gone within a second; 0% stills it, 50% halves it; a blow from the right tips the view left, one from ahead snaps it back, and it springs back to rest; blast, landing, gun and crash amounts; in the game: a mine 30 m off isn't felt, one 9 m off is, a Brute's fist shakes far more than acid, a wall smashed beside you shakes, a charging Brute rumbles (not when standing, not from 40 m); the camera shakes and keeps still at 0%; respawning stops it. All tests and the flow test passed, no Godot errors.
+
+**Try:** throw a pipe bomb and stand at different distances; let a Brute charge you; jump off a tall wall; fire the shotgun, then the rifle aimed. If it's too much, Settings > Screen shake. I could only render with Compatibility here; the shake is camera maths, so Forward+ is the same.
+**Next:** v2.17: stuck mutants and paths (the next unticked M11 item), then v2.19 impacts and debris physics.
 ## v2.20.2 (2026-11-30): Effects, step 2: smoke, embers and a sandstorm you can see
 Roadmap M11, v2.20, second step (the Player feedback list only holds the screenshot-freeze note; it didn't show up this run: a full screenshot run finished). Standing brief: UI/UX, visuals and animation. v2.17 (stuck mutants) is still waiting after v2.20.3.
 - **Fires smoke.** A lit fire pit sends up a column of smoke that starts thin and warm over the flames, thickens to grey, swells and leans off on a light breeze before it fades high up. Embers float up out of it, wobble in the hot air, glow white-yellow, then orange and dull red, and wink out. Its coals glow on the ground under the flames, and the side flames are now a deeper orange-red round the main one (they were all the same flat yellow). When the wood runs out the last smoke drifts on instead of vanishing.

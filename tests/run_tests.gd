@@ -3763,6 +3763,7 @@ func _process(_delta: float) -> bool:
 			_test_mutant_body()
 			_test_effects()
 			_test_fire_storm_look()
+			_test_view_shake()
 			_start_pack()
 		5070:
 			_check_pack()
@@ -9580,3 +9581,145 @@ func _test_fire_storm_look() -> void:
 	check(not st.blowing(), "at the very edge of a storm nothing blows yet")
 	st.queue_free()
 	settings.quality = q0
+
+
+## v2.20.3: screen shake (view_shake.gd): trauma that fades, a punch away from
+## the side a blow came from, blasts felt by distance, Brutes rumbling, and the
+## Settings slider scaling it all.
+func _test_view_shake() -> void:
+	var VS = load("res://scripts/view_shake.gd")
+	var settings = root.get_node("Settings")
+	var s0: float = settings.screen_shake
+	settings.screen_shake = 1.0
+	var dt := 1.0 / 60.0
+	var sh = VS.new()
+	sh.update(dt, 1.0)
+	check(sh.rot == Vector3.ZERO and sh.pos == Vector3.ZERO, "no trauma, no shake")
+	sh.add(0.5)
+	sh.add(0.5)
+	check(is_equal_approx(sh.trauma, 1.0), "trauma adds up (%.2f)" % sh.trauma)
+	sh.add(0.3)
+	check(sh.trauma <= 1.0, "but never past 1")
+	sh.clear()
+	for i in 20:
+		sh.add(0.15, 0.4)
+	check(is_equal_approx(sh.trauma, 0.4), "a fast gun's shake stops at its cap (%.2f)" % sh.trauma)
+	sh.add(0.1, 0.3)
+	check(is_equal_approx(sh.trauma, 0.4), "a lower cap leaves bigger trauma alone")
+	# Big shakes rattle much harder than small ones (trauma squared).
+	var peak := func(amount: float) -> float:
+		var t = VS.new()
+		t.add(amount)
+		var most := 0.0
+		for i in 20:
+			t.update(dt, 1.0)
+			most = maxf(most, absf(t.rot.x) + absf(t.rot.y) + absf(t.rot.z))
+		return most
+	var small: float = peak.call(0.2)
+	var big: float = peak.call(1.0)
+	check(big > small * 8.0 and big > 0.03 and big < 0.25, "a big shake rattles far more than a small one (%.4f vs %.4f rad)" % [big, small])
+	# It fades out by itself.
+	sh.clear()
+	sh.add(1.0)
+	var moved := false
+	var last := Vector3.ZERO
+	for i in 6:
+		sh.update(dt, 1.0)
+		moved = moved or not sh.rot.is_equal_approx(last)
+		last = sh.rot
+	check(moved, "the shake wobbles from frame to frame")
+	for i in 45:
+		sh.update(dt, 1.0)
+	check(sh.trauma == 0.0 and sh.rot.length() < 0.0001, "and is gone within a second (%.3f left)" % sh.trauma)
+	# Setting at 0: nothing; at half: half as much.
+	sh.add(1.0)
+	sh.update(dt, 0.0)
+	check(sh.rot == Vector3.ZERO and sh.pos == Vector3.ZERO, "Screen shake at 0% turns it off")
+	var a = VS.new()
+	var b = VS.new()
+	a.add(1.0)
+	b.add(1.0)
+	a.update(dt, 1.0)
+	b.update(dt, 0.5)
+	check(b.rot.is_equal_approx(a.rot * 0.5), "at 50% it shakes half as much")
+	# A blow throws the view away from its side.
+	var r = VS.new()
+	r.hit(0.6, PI * 0.5)
+	var roll := 0.0
+	for i in 6:
+		r.update(dt, 1.0)
+		roll += r.punch.y
+	check(roll > 0.0 and absf(r.punch.x) < absf(r.punch.y), "a blow from the right tips the view to the left (roll %.3f)" % roll)
+	var f = VS.new()
+	f.hit(0.6, 0.0)
+	f.update(dt, 1.0)
+	f.update(dt, 1.0)
+	check(f.punch.x > 0.0 and absf(f.punch.y) < 0.001, "a blow from ahead snaps the head back")
+	for i in 90:
+		f.update(dt, 1.0)
+	check(f.punch == Vector2.ZERO, "and the punch springs back to rest")
+	# The amounts.
+	check(VS.blast_amount(0.0, 5.0) >= 1.0 and VS.blast_amount(12.0, 5.0) > 0.1 and VS.blast_amount(26.0, 5.0) == 0.0
+		and VS.blast_amount(4.0, 5.0) > VS.blast_amount(8.0, 5.0), "a blast shakes hard close up, a little 12 m off, not at all past 25 m")
+	check(VS.landing_amount(5.0) == 0.0 and VS.landing_amount(12.0) > 0.2 and VS.landing_amount(40.0) <= 0.7, "a hop doesn't shake, a long drop does")
+	check(VS.gun_amount(0.13, 0.0) > VS.gun_amount(0.035, 0.0) * 1.5 and VS.gun_amount(0.035, 1.0) < VS.gun_amount(0.035, 0.0),
+		"a shotgun shakes more than a pistol, aiming steadies it")
+	check(VS.crash_amount(3.0) > 0.2 and VS.crash_amount(20.0) == 0.0, "a wall crashing down beside you shakes, far off it doesn't")
+	# In the game.
+	var p = main.player
+	var keep: Vector3 = p.position
+	p.shake.clear()
+	main.traps.blast_at(p.global_position + Vector3(0, 0, -30), main.traps.MINE_BLAST, "test")
+	check(p.shake.trauma == 0.0, "a mine 30 m off isn't felt")
+	main.traps.blast_at(p.global_position + Vector3(9, 0, 0), main.traps.MINE_BLAST, "test")
+	check(p.shake.trauma > 0.3, "a mine 9 m off shakes you (%.2f)" % p.shake.trauma)
+	p.shake.clear()
+	var hp: float = main.survival.health
+	main._on_player_hit(5.0, p.global_position - p.global_transform.basis.z * 2.0, "brute")
+	var brute: float = p.shake.trauma
+	p.shake.clear()
+	main._on_player_hit(5.0, p.global_position - p.global_transform.basis.z * 2.0, "spitter")
+	check(brute >= 0.6 and p.shake.trauma < brute * 0.5, "a Brute's fist shakes you far more than acid (%.2f vs %.2f)" % [brute, p.shake.trauma])
+	main.survival.health = hp
+	p.knock = Vector3.ZERO
+	p.velocity = Vector3.ZERO
+	p.position = keep
+	# A wall smashed beside you.
+	p.shake.clear()
+	var bl = main.building
+	bl.load_data([])
+	var slot := {"kind": "edge", "cx": 1, "cz": 6, "dir": 0, "level": 0}
+	var k: String = bl.place("wall", slot, bl.evaluate("wall", slot).y, false)
+	var wall_pos: Vector3 = bl.pieces[k].node.global_position
+	p.global_position = wall_pos + Vector3(2.5, 0, 0)
+	bl.damage(k, 99999.0)
+	check(p.shake.trauma > 0.1, "a wall smashed beside you shakes the view (%.2f)" % p.shake.trauma)
+	p.position = keep
+	bl.load_data([])
+	# Brutes rumble while they rush you, not while they stand.
+	var m = main.mutants.spawn("brute", p.global_position + Vector3(8, 0, 0))
+	m.set_physics_process(false)
+	check(VS.rumble_from([m], p.global_position) == 0.0, "a Brute standing near doesn't rumble")
+	m.charge_phase = 2
+	var near: float = VS.rumble_from([m], p.global_position)
+	check(near > 0.2, "a Brute charging 8 m off makes the ground rumble (%.2f)" % near)
+	check(VS.rumble_from([m], p.global_position + Vector3(40, 0, 0)) == 0.0, "but not from 40 m")
+	m.queue_free()
+	# The view: the shake goes on top of the lean and the landing nod, and stops at 0%.
+	p.shake.clear()
+	p.land_dip = 0.0
+	p._dip_speed = 0.0
+	p.shake.add(1.0)
+	p._update_view(dt, 0.0)
+	check(p.camera.rotation.length() > 0.005, "the camera shakes (%.3f rad)" % p.camera.rotation.length())
+	settings.screen_shake = 0.0
+	p.shake.add(1.0)
+	p._update_view(dt, 0.0)
+	check(p.camera.rotation.length() < 0.0001 and p.camera.position.length() < 0.05, "at 0% the camera keeps still")
+	settings.screen_shake = 1.0
+	p.shake.add(1.0)
+	main.respawn()
+	check(p.shake.trauma == 0.0, "respawning stops the shaking")
+	p.position = keep
+	p.shake.clear()
+	settings.screen_shake = s0

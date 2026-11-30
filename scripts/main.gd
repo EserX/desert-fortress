@@ -42,6 +42,7 @@ const Caches = preload("res://scripts/caches.gd")
 const HordeStand = preload("res://scripts/horde_stand.gd")
 const Nav = preload("res://scripts/nav.gd")
 const Water = preload("res://scripts/water.gd")
+const ViewShake = preload("res://scripts/view_shake.gd")
 const Farming = preload("res://scripts/farming.gd")
 const Animals = preload("res://scripts/animals.gd")
 const Raids = preload("res://scripts/raids.gd")
@@ -554,6 +555,7 @@ func _ready() -> void:
 	traps.player_hurt.connect(_on_blast_hurt)
 	building.piece_destroyed.connect(func(_k, t): hud.show_pickup(["%s was destroyed!" % Building.PIECES[t].name]))
 	building.piece_collapsed.connect(func(_k, t): hud.show_pickup(["%s collapsed" % Building.PIECES[t].name]))
+	building.crashed.connect(func(pos): player.shake_view(ViewShake.crash_amount(pos.distance_to(player.global_position))))
 	melee.hit_landed.connect(hud.show_hitmarker)
 	guns.hit_landed.connect(hud.show_hitmarker)
 	guns.fired.connect(mutants.alert)
@@ -1950,6 +1952,7 @@ func _setup_life() -> void:
 			return
 		survival.damage(dmg * Game.diff("damage"), "A jackal got you.")
 		survival.wound(dmg * Game.diff("damage"))
+		player.shake_hit(ViewShake.HIT_TRAUMA.runner, from)
 		var local: Vector3 = player.global_transform.basis.inverse() * (from - player.global_position)
 		hud.show_damage(atan2(local.x, -local.z)))
 	guns.fired.connect(animals.alert)
@@ -2143,6 +2146,7 @@ func _on_player_hit(dmg: float, from: Vector3, kind := "walker") -> void:
 	var to: Vector3 = from - player.global_position
 	var local: Vector3 = player.global_transform.basis.inverse() * to
 	hud.show_damage(atan2(local.x, -local.z))
+	player.shake_hit(ViewShake.HIT_TRAUMA.get(kind, 0.3), from)
 	# A claw shoves you a little, a Brute's fist sends you flying (acid doesn't).
 	var shove: float = PLAYER_SHOVE.get(kind, 0.0)
 	if shove > 0.0:
@@ -2242,6 +2246,7 @@ func respawn() -> void:
 	survival.respawn()
 	player.position = player.spawn_point
 	player.velocity = Vector3.ZERO
+	player.shake.clear()
 	player.stamina = player.STAMINA_MAX
 	death_screen.close()
 
@@ -2414,6 +2419,7 @@ func apply_save_data(data: Dictionary) -> void:
 	player.head.rotation.x = float(p.get("pitch", 0.0))
 	player.stamina = float(p.get("stamina", player.STAMINA_MAX))
 	player.velocity = Vector3.ZERO
+	player.shake.clear()
 	nav.rebuild_map()  # the mutants' path map, worked out now rather than when the first one arrives
 	var lv = data.get("livable", {})
 	livable.load_data(lv if lv is Dictionary else {})  # last: scores what was loaded

@@ -6,6 +6,7 @@ const Mutant = preload("res://scripts/mutant.gd")
 const Spit = preload("res://scripts/spit.gd")
 const Senses = preload("res://scripts/senses.gd")
 const Crowd = preload("res://scripts/crowd.gd")
+const ViewShake = preload("res://scripts/view_shake.gd")
 
 const WANDERERS := 5         # walkers roaming the desert by day
 const MIN_BASE_DIST := 70.0  # never spawn closer than this to the flag
@@ -48,7 +49,14 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	crowd.update(delta, alive(), player)
+	var list := alive()
+	crowd.update(delta, list, player)
+	# v2.20.3: the ground rumbles under a charging Brute or a walking Behemoth
+	# (every physics frame, over the living mutants: a few dozen at most).
+	if player and player.has_method("shake_rumble"):
+		var r := ViewShake.rumble_from(list, player.global_position)
+		if r > 0.0:
+			player.shake_rumble(r)
 
 
 func alive() -> Array:

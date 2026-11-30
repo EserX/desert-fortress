@@ -6,6 +6,7 @@ extends Node3D
 ## but a mine's blast hurts anyone close.
 
 const TICK := 0.1
+const ViewShake = preload("res://scripts/view_shake.gd")
 const STRIP_DAMAGE := 18.0     # per bite
 const STRIP_EVERY := 0.8       # seconds between bites on the same mutant
 const STRIP_WEAR := 12.0
@@ -177,6 +178,9 @@ func blast_at(pos: Vector3, spec: Dictionary, cause: String) -> void:
 				away.y = 0.0
 				player.push(away.normalized() * spec.player_push * f + Vector3(0, 3.5 * f, 0))
 			player_hurt.emit(spec.player_damage * f, pos, cause)
+		# v2.20.3: felt well beyond the blast itself, the view thrown away from it.
+		if player.has_method("shake_hit"):
+			player.shake_hit(ViewShake.blast_amount(pd, radius), pos)
 	scatter_debris(pos, spec.debris_radius, 9.0)
 	for k in building.pieces.keys():  # every piece (a few hundred), once per blast
 		if building.pieces.has(k) and building.pieces[k].node.global_position.distance_to(pos) < spec.piece_radius \

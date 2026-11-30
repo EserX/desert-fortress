@@ -31,6 +31,7 @@ const CROUCH_HEIGHT := 1.15
 const INTERACT_RANGE := 2.6
 const LADDER_SPEED := 2.4
 const KNOCK_GRIP := 6.0        # how fast a shove fades on the ground (per second)
+const ViewShake := preload("res://scripts/view_shake.gd")
 
 var stamina := STAMINA_MAX
 var exhausted := false
@@ -64,6 +65,10 @@ var _was_on_floor := true
 var _fall_speed := 0.0
 ## Shove from a blast or a Brute's fist (m/s), fades out over a moment (v2.0).
 var knock := Vector3.ZERO
+## v2.20.3: screen shake (blasts, blows, hard landings, guns, crashes; view_shake.gd).
+var shake := ViewShake.new()
+## The lean into strafes, kept apart from the shake so it doesn't feed back.
+var _lean := 0.0
 var _shape: CollisionShape3D
 var _capsule: CapsuleShape3D
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -188,6 +193,7 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor() and not _was_on_floor:
 		landed.emit(_fall_speed)
 		_dip_on_landing(_fall_speed)
+		shake.add(ViewShake.landing_amount(_fall_speed))
 		_fall_speed = 0.0
 	_was_on_floor = is_on_floor()
 
@@ -203,6 +209,22 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 
 	_update_view(delta, input.x)
+
+
+## v2.20.3: shakes the view by `amount` trauma (0..1), never past `cap`.
+func shake_view(amount: float, cap := 1.0) -> void:
+	shake.add(amount, cap)
+
+
+## v2.20.3: a blow or blast from the world position `from`: shakes the view
+## and throws it away from that side.
+func shake_hit(amount: float, from: Vector3) -> void:
+	shake.hit(amount, ViewShake.side_of(self, from))
+
+
+## v2.20.3: keeps up a low rumble this frame (a Brute charging close by).
+func shake_rumble(level: float) -> void:
+	shake.set_rumble(level)
 
 
 ## Shoved by v (m/s): sideways through knock, up straight into the jump speed.
@@ -347,11 +369,12 @@ func _update_view(delta: float, strafe: float) -> void:
 			_last_step_phase = phase
 			footstep.emit(sprinting)
 	var bob := Vector3(cos(_bob_time * 0.5) * 0.03, sin(_bob_time) * 0.045, 0.0) * bob_amount
-	camera.position = Vector3(bob.x, bob.y + step_offset + land_dip, 0.0)
-	# A slight lean into strafes and a nod when you land.
+	shake.update(delta, Settings.screen_shake)
+	camera.position = Vector3(bob.x, bob.y + step_offset + land_dip, 0.0) + shake.pos
+	# A slight lean into strafes and a nod when you land, with the shake on top.
 	var lean := -strafe * 0.014 if is_on_floor() else 0.0
-	camera.rotation.z = lerpf(camera.rotation.z, lean, clampf(delta * 8.0, 0.0, 1.0))
-	camera.rotation.x = land_dip * 0.35
+	_lean = lerpf(_lean, lean, clampf(delta * 8.0, 0.0, 1.0))
+	camera.rotation = Vector3(land_dip * 0.35, 0.0, _lean) + shake.rot
 
 
 ## Compass heading in degrees: 0 = north (-Z), 90 = east (+X).

@@ -69,6 +69,7 @@ static func settings_page(col: VBoxContainer) -> void:
 	_slider(col, "Mouse sensitivity: %.2fx", "mouse_sensitivity", 0.25, 3.0, 0.05, 1.0)
 	_slider(col, "Field of view: %d°", "fov", 60.0, 100.0, 1.0, 1.0)
 	_slider(col, "Volume: %d%%", "volume", 0.0, 1.0, 0.05, 100.0)
+	_slider(col, "Screen shake: %d%%", "screen_shake", 0.0, 1.0, 0.05, 100.0)
 	var ql := Label.new()
 	ql.text = "Graphics quality"
 	col.add_child(ql)

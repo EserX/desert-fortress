@@ -83,6 +83,8 @@ signal piece_destroyed(key: String, type: String)
 signal piece_collapsed(key: String, type: String)
 ## A chest was taken down with things inside: drop them in a bag here.
 signal spilled(items: Dictionary, pos: Vector3)
+## v2.20.3: a piece broke up into falling chunks here (a wall smashed or collapsing).
+signal crashed(pos: Vector3)
 
 ## type -> {"name", "slot": "cell"/"edge"/"obj", "cost", "dirs": how many ways R turns it,
 ## "fixed": no material tiers, "pickup": demolishing gives the whole cost back}
@@ -2223,6 +2225,7 @@ func _debris(rec: Dictionary) -> void:
 	var xf: Transform3D = rec.node.global_transform
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(slot_key(rec.slot)) + Time.get_ticks_msec()
+	crashed.emit(xf.origin)
 	var mat: Material = _tier_mat(rec.tier, "plank")
 	# Rigid chunks that tumble, bounce, settle and then shrink away. They sit on
 	# their own layer (6), so nobody trips over them, and only hit the world.

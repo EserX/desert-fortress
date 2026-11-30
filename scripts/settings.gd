@@ -33,6 +33,8 @@ var hints_seen: Array = []    # ids of hints already shown
 var guide_marker := true
 ## v2.9.13: beep when the compass guide moves on, chime when all is fixed.
 var guide_beep := true
+## v2.20.3: how much the view shakes (blasts, blows, hard landings, guns): 0 off .. 1 full.
+var screen_shake := 1.0
 
 
 func _ready() -> void:
@@ -51,6 +53,7 @@ func load_settings() -> void:
 	hints = read_bool(cfg, "game", "hints", hints)
 	guide_marker = read_bool(cfg, "game", "guide_marker", guide_marker)
 	guide_beep = read_bool(cfg, "game", "guide_beep", guide_beep)
+	screen_shake = clampf(read_float(cfg, "video", "screen_shake", screen_shake), 0.0, 1.0)
 	quality = clampi(int(read_float(cfg, "video", "quality", quality)), 0, 2)
 	var seen: Variant = cfg.get_value("game", "hints_seen", hints_seen)
 	hints_seen = seen if seen is Array else []
@@ -67,6 +70,7 @@ func save_settings() -> void:
 	cfg.set_value("game", "hints_seen", hints_seen)
 	cfg.set_value("game", "guide_marker", guide_marker)
 	cfg.set_value("game", "guide_beep", guide_beep)
+	cfg.set_value("video", "screen_shake", screen_shake)
 	cfg.save(PATH)
 
 

@@ -19,10 +19,14 @@ extends CharacterBody3D
 ## reach and in front of it when it falls. Brutes lower their heads, paw the
 ## sand and charge in a straight line; Spitters swell their throats and aim
 ## where you will be.
+## v2.18 looks and motion (mutant_body.gd): jointed low-poly bodies per type,
+## walk and run cycles by speed, a flinch away from each hit with a white
+## flash, and a death fall that follows the blow.
 
 const LowPoly = preload("res://scripts/lowpoly.gd")
 const Senses = preload("res://scripts/senses.gd")
 const Attacks = preload("res://scripts/attacks.gd")
+const MutantBody = preload("res://scripts/mutant_body.gd")
 
 enum State { WANDER, CHASE, ATTACK, DEAD, BREAK, SPIT, SEARCH, CHARGE }
 
@@ -102,6 +106,7 @@ const SEARCH_TRAVEL := 25.0
 const SEARCH_RADIUS := 5.0
 ## _wreck_key while it goes for a plant or pipe rather than a piece.
 const RAID_KEY := "#raid"
+const POSE_FAR := 40.0        # further than this from you its body is posed every third frame
 ## v2.13 groups.
 const SEP_WEIGHT := 1.3      # how hard it leans away from friends that crowd it
 const FLANK_MIN := 4.5       # a Runner flanks when it is further than this from you...
@@ -215,9 +220,12 @@ var _rng := RandomNumberGenerator.new()
 var _flash := 0.0
 var _groan_t := 0.0
 var _model: Node3D
-var _legs: Array[Node3D] = []
-var _arms: Array[Node3D] = []
-var _skin: StandardMaterial3D
+var _legs: Array[Node3D] = []  # hips (the body's)
+var _arms: Array[Node3D] = []  # shoulders
+var body  # MutantBody: the model and its motion
+var _look_seed := 0
+var _pose_acc := 0.0          # time since the body was last posed (far away)
+var _pose_n := 0
 var _shape: CollisionShape3D
 var audio: AudioStreamPlayer3D
 var sounds := {}              # shared generated sounds from the manager
@@ -231,6 +239,8 @@ func setup(kind: String, start: Vector3, seed_value: int) -> void:
 	home = start
 	_last_pos = start
 	_rng.seed = seed_value
+	_look_seed = seed_value
+	_pose_n = absi(seed_value) % 3  # far mutants take turns being posed
 	_wander_to = start
 	_groan_t = _rng.randf_range(3.0, 9.0)
 
@@ -257,87 +267,16 @@ func _ready() -> void:
 
 
 func _build_model() -> void:
-	_skin = LowPoly.material(stats.skin)
-	var rags := LowPoly.material(Color(0.33, 0.28, 0.24))
-	var pants := LowPoly.material(Color(0.24, 0.25, 0.28))
-	var eye := StandardMaterial3D.new()
-	_eye = eye
-	eye.albedo_color = Color(1.0, 0.75, 0.2)
-	eye.emission_enabled = true
-	eye.emission = Color(1.0, 0.55, 0.1)
-	eye.emission_energy_multiplier = 3.0
-	_model = Node3D.new()
-	add_child(_model)
-	var body := Node3D.new()  # carries the type's proportions; _model tilts when it falls
-	body.scale = stats.scale
-	_model.add_child(body)
-	for side in [-1.0, 1.0]:
-		var hip := Node3D.new()
-		hip.position = Vector3(0.13 * side, 0.92, 0)
-		body.add_child(hip)
-		_box(hip, Vector3(0.17, 0.9, 0.19), Vector3(0, -0.45, 0), pants)
-		_box(hip, Vector3(0.15, 0.08, 0.26), Vector3(0, -0.88, -0.04), _skin)
-		_legs.append(hip)
-	var torso := Node3D.new()
-	torso.position.y = 0.92
-	torso.rotation.x = {"runner": -0.6, "brute": -0.4, "behemoth": -0.45}.get(type, -0.3)  # hunched forward
-	body.add_child(torso)
-	_torso = torso
-	_torso_base = torso.rotation.x
-	_box(torso, Vector3(0.5, 0.62, 0.28), Vector3(0, 0.33, 0), rags)
-	_box(torso, Vector3(0.3, 0.14, 0.22), Vector3(0.06, 0.08, 0.02), _skin)  # a tear in the shirt
-	var head := Node3D.new()
-	head.position = Vector3(0, 0.74, -0.08)
-	head.rotation = Vector3(0.25, 0, 0.18)  # lolling to one side
-	torso.add_child(head)
-	_box(head, Vector3(0.28, 0.32, 0.28), Vector3(0, 0.12, 0), _skin)
-	_box(head, Vector3(0.2, 0.07, 0.05), Vector3(0, -0.0, -0.13), LowPoly.material(Color(0.2, 0.1, 0.1)))  # mouth
-	for side in [-1.0, 1.0]:
-		_box(head, Vector3(0.06, 0.04, 0.03), Vector3(0.07 * side, 0.16, -0.14), eye)
-		var shoulder := Node3D.new()
-		shoulder.position = Vector3(0.31 * side, 0.56, 0)
-		torso.add_child(shoulder)
-		_box(shoulder, Vector3(0.13, 0.13, 0.62), Vector3(0, 0, -0.29), _skin)
-		_box(shoulder, Vector3(0.15, 0.15, 0.24), Vector3(0, 0, -0.06), rags)
-		_arms.append(shoulder)
-		if type in WRECKERS:
-			_box(shoulder, Vector3(0.22, 0.22, 0.24), Vector3(0, 0, -0.62), _skin)  # huge fists
-		elif type == "runner":
-			_box(shoulder, Vector3(0.05, 0.05, 0.14), Vector3(0.03, 0, -0.66), LowPoly.material(Color(0.85, 0.8, 0.7)))  # claws
-	match type:
-		"brute":
-			_box(torso, Vector3(0.62, 0.36, 0.36), Vector3(0, 0.5, 0.02), _skin)  # hulking shoulders
-			_box(torso, Vector3(0.52, 0.12, 0.34), Vector3(0, 0.12, 0), LowPoly.material(Color(0.25, 0.22, 0.2)))  # belt
-		"behemoth":
-			var bone := LowPoly.material(Color(0.86, 0.8, 0.66))
-			_box(torso, Vector3(0.66, 0.4, 0.4), Vector3(0, 0.5, 0.02), _skin)  # hulking shoulders
-			for i in 4:  # a row of bone spikes down its back
-				_box(torso, Vector3(0.07, 0.2 - i * 0.03, 0.07), Vector3(0, 0.62 - i * 0.16, 0.22), bone)
-			_box(head, Vector3(0.05, 0.16, 0.05), Vector3(0.1, 0.26, 0), bone)  # horns
-			_box(head, Vector3(0.05, 0.16, 0.05), Vector3(-0.1, 0.26, 0), bone)
-		"spitter":
-			var sac := StandardMaterial3D.new()
-			sac.albedo_color = Color(0.6, 0.95, 0.2)
-			sac.emission_enabled = true
-			sac.emission = Color(0.45, 0.9, 0.1)
-			sac.emission_energy_multiplier = 1.4
-			_sac = sac
-			_box(torso, Vector3(0.36, 0.3, 0.2), Vector3(0.05, 0.42, 0.22), sac)   # bulging back
-			_box(torso, Vector3(0.16, 0.18, 0.14), Vector3(-0.14, 0.2, 0.2), sac)
-			_throat = _box(head, Vector3(0.22, 0.14, 0.16), Vector3(0, -0.06, -0.08), sac)  # swollen throat
-		"runner":
-			_box(head, Vector3(0.24, 0.05, 0.08), Vector3(0, -0.04, -0.14), LowPoly.material(Color(0.85, 0.8, 0.7)))  # teeth
-
-
-func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var m := BoxMesh.new()
-	m.size = size
-	mi.mesh = m
-	mi.position = pos
-	mi.material_override = mat
-	parent.add_child(mi)
-	return mi
+	body = MutantBody.new()
+	body.build(self, type, stats, _look_seed)
+	_model = body.model
+	_legs = body.hips
+	_arms = body.shoulders
+	_torso = body.torso
+	_torso_base = body.hunch
+	_eye = body.eye
+	_sac = body.sac
+	_throat = body.throat
 
 
 ## Joins a night wave heading for goal; base is where it goes once there is
@@ -357,8 +296,7 @@ func crumble() -> void:
 	collision_layer = 0
 	collision_mask = 1
 	_dead_t = CORPSE_SECONDS - 4.0
-	var tw := _model.create_tween()
-	tw.tween_property(_model, "rotation", Vector3(-1.45, 0, 0.2), 0.9).set_ease(Tween.EASE_IN)
+	body.start_death(Vector3.FORWARD, true)  # sinks to its knees, then falls on its face
 
 
 ## True if a hit at this point is on the head (the top of the body).
@@ -407,6 +345,7 @@ func take_hit(damage: float, point: Vector3, dir: Vector3, force := HIT_KNOCK, s
 		return
 	health = maxf(health - damage, 0.0)
 	_flash = 0.25
+	body.hit(global_transform.basis.inverse() * dir, clampf(0.45 + damage / float(stats.health) * 2.0, 0.45, 1.0))
 	knock += Vector3(dir.x, 0, dir.z).normalized() * force * float(stats.push)
 	_stagger(stagger)
 	_cooldown = maxf(_cooldown, 0.5)
@@ -433,6 +372,7 @@ func blast(from: Vector3, force: float, lift: float, stagger: float) -> void:
 	away = away.normalized() if away.length() > 0.05 else -global_transform.basis.z
 	var p: float = stats.push
 	knock += away * force * p
+	body.hit(global_transform.basis.inverse() * away, 1.0)
 	var up := lift * minf(p, 1.0)
 	if up > 0.5:
 		velocity.y = maxf(velocity.y, up)
@@ -476,16 +416,9 @@ func _die(dir: Vector3) -> void:
 	collision_layer = 0
 	collision_mask = 1
 	_play("death", 0.8)
-	# Topple away from the blow, pivoting at the feet.
-	var local := global_transform.basis.inverse() * dir
-	var fall := Vector3(-1.45 if local.z < 0.0 else 1.45, 0, 0)
-	var tw := _model.create_tween()
-	tw.set_ease(Tween.EASE_IN)
-	tw.set_trans(Tween.TRANS_QUAD)
-	tw.tween_property(_model, "rotation", fall, 0.55)
-	tw.parallel().tween_property(_model, "position:z", 0.0, 0.3)
-	for l in _legs:
-		l.rotation = Vector3.ZERO
+	# Topple the way the blow pushed it, pivoting at the feet.
+	_model.position.z = 0.0
+	body.start_death(global_transform.basis.inverse() * dir)
 	died.emit(self)
 
 
@@ -718,9 +651,11 @@ func has_line_of_sight() -> bool:
 
 func _physics_process(delta: float) -> void:
 	_flash = maxf(_flash - delta, 0.0)
-	_skin.albedo_color = (stats.skin as Color).lerp(Color(1.0, 0.25, 0.2), _flash / 0.25)
+	if _flash > 0.0 and body.flash <= 0.0:
+		body.flash = _flash  # a hurt from elsewhere (a fall, a trap) flashes too
 	if is_dead():
 		_dead_t += delta
+		_pose_dead(delta)
 		if _dead_t < 3.0 and (knock != Vector3.ZERO or not is_on_floor()):
 			# The blow that killed it (or a blast) throws the body.
 			knock *= exp(-(KNOCK_GRIP if is_on_floor() else KNOCK_AIR_GRIP) * delta)
@@ -978,9 +913,9 @@ func _physics_process(delta: float) -> void:
 			_stuck_t = 0.0
 			_last_pos = global_position
 	_animate(delta, hv.length())
-	# Reeling: lean back from the blow.
-	# A hurt Runner backing off cringes back a little.
-	var lean_back := 0.32 if stagger_t > 0.0 else (0.16 if retreat_t > 0.0 else _attack_lean)
+	# Reeling: lean away from the blow (back from a hit in front, a stumble
+	# forward from behind). A hurt Runner backing off cringes back a little.
+	var lean_back: float = 0.1 + 0.24 * body.flinch_dir.z if stagger_t > 0.0 else (0.16 if retreat_t > 0.0 else _attack_lean)
 	_model.rotation.x = lerpf(_model.rotation.x, lean_back, clampf(delta * 12.0, 0.0, 1.0))
 	_groan_t -= delta
 	if _groan_t <= 0.0:
@@ -1239,12 +1174,9 @@ func _face(dir: Vector3, t: float) -> void:
 ## and the recovery. A Brute about to charge drops its head and paws the sand;
 ## a Spitter about to spit swells its throat and its sac glows.
 func _animate(delta: float, speed: float) -> void:
-	_anim_t += delta * (2.0 + speed * 2.4)
-	var swing := sin(_anim_t) * clampf(speed / 2.0, 0.0, 1.0) * 0.55
-	_legs[0].rotation.x = swing
-	_legs[1].rotation.x = -swing
-	_model.rotation.z = sin(_anim_t * 0.5) * 0.06 + _lean  # leans into sidesteps round friends
-	var reach := -0.15 + sin(_anim_t * 0.7) * 0.1
+	var height: float = stats.scale.y
+	_anim_t += delta * body.phase_rate(speed, float(stats.run), height)
+	var reach := NAN
 	var glow := 0.0
 	var lean := 0.0
 	var bow := 0.0  # extra forward hunch of the torso
@@ -1262,12 +1194,13 @@ func _animate(delta: float, speed: float) -> void:
 			reach = r.x
 			lean = r.y
 			glow = r.z
+	body.paw = -1.0
 	match charge_phase:
 		1:  # head down, arms back, pawing the sand with one foot
 			var k := clampf(_charge_t / 0.25, 0.0, 1.0)
 			bow = -0.45 * k
-			reach = lerpf(reach, -1.1, k)
-			_legs[0].rotation.x = -0.35 + sin(_charge_t * 13.0) * 0.45 * k
+			reach = lerpf(-0.15 if is_nan(reach) else reach, -1.1, k)
+			body.paw = _charge_t
 			lean = sin(_charge_t * 6.5) * 0.08 * k
 			glow = clampf(_charge_t / Attacks.CHARGE_WINDUP, 0.0, 1.0)
 		2:
@@ -1281,10 +1214,20 @@ func _animate(delta: float, speed: float) -> void:
 			lean = sin(_charge_t * 9.0) * 0.05
 	_glow = glow
 	_attack_lean = lean
-	_arms[0].rotation.x = reach + sin(_anim_t) * 0.1
-	_arms[1].rotation.x = reach - sin(_anim_t) * 0.1
-	if _torso:
-		_torso.rotation.x = lerpf(_torso.rotation.x, _torso_base + bow, clampf(delta * 10.0, 0.0, 1.0)) if delta > 0.0 else _torso_base + bow
+	body.reach = reach
+	body.shield = retreat_t > 0.0 and _attack_t < 0.0
+	body.bow = bow
+	body.glow = glow
+	body.lean = _lean
+	body.climbing = climbing
+	var d := delta
+	if delta > 0.0 and target and global_position.distance_squared_to(target.global_position) > POSE_FAR * POSE_FAR:
+		_pose_acc += delta
+		_pose_n += 1
+		d = _pose_acc if _pose_n % 3 == 0 else -1.0
+	if d >= 0.0:
+		_pose_acc = 0.0
+		body.pose(d, _anim_t, speed, float(stats.walk), float(stats.run))
 	_lunge = maxf(_lunge - delta * 4.0, 0.0)
 	_model.position.z = -0.3 * sin(_lunge * PI * 0.5) * float(stats.scale.z)
 	if _eye:
@@ -1295,6 +1238,15 @@ func _animate(delta: float, speed: float) -> void:
 	if _throat:
 		var sw := 1.0 + 0.8 * (_glow if state == State.SPIT else 0.0)
 		_throat.scale = Vector3(sw, sw, sw)
+
+
+## The death fall (mutant_body.gd), posed each frame while it lies there.
+func _pose_dead(delta: float) -> void:
+	body.pose_dead(delta)
+	if _eye:  # the light goes out of its eyes
+		var e := clampf(1.0 - body.death_t / 1.2, 0.0, 1.0)
+		_eye.emission_energy_multiplier = 3.0 * e
+		_eye.albedo_color = Color(1.0, 0.75, 0.2).lerp(Color(0.25, 0.2, 0.15), 1.0 - e)
 
 
 ## Arm angle (x), body lean (y, back is +) and eye glow (z) at t (share of
@@ -1311,6 +1263,8 @@ static func attack_pose(t: float, wu: float) -> Vector3:
 
 
 func _play(name: String, pitch: float) -> void:
+	if body and name != "attack":
+		body.shout()
 	if audio == null or not sounds.has(name):
 		return
 	audio.stream = sounds[name]

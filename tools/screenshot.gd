@@ -53,6 +53,8 @@ var shots := [
 	{"name": "22_breakin", "pos": Vector3(-5.0, 0, -0.5), "yaw": 0.25, "pitch": -0.1, "hour": 19.4, "breakin": true},
 	{"name": "23b_pack", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.5, "hour": 16.5, "pack": true},  # v2.13: mutant groups
 	{"name": "23c_attacks", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.09, "hour": 16.5, "attacks": true},  # v2.15: wind-ups, charge, acid
+	{"name": "23d_motion", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.06, "hour": 16.8, "motion": true},  # v2.18: gaits, flinch, death fall
+	{"name": "23e_bodies", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.08, "hour": 10.5, "bodies": true},
 	{"name": "23_types", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 16.5, "types": true},
 	{"name": "24_pistol", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 10.5, "gun": "pistol", "aim": false},
 	{"name": "25_pistol_ads", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 18.8, "gun": "pistol", "aim": true},
@@ -536,6 +538,10 @@ func _process(_d: float) -> bool:
 			_types_sample(p)
 		if s.get("pack", false):
 			_pack_sample(p)
+		if s.get("motion", false):
+			_motion_sample(p)
+		if s.get("bodies", false):
+			_bodies_sample(p)
 		if s.get("attacks", false):
 			_attacks_sample(p)
 		else:
@@ -1046,6 +1052,67 @@ func _attacks_sample(p: Node3D) -> void:
 	for sp in spots:
 		sp._physics_process(0.5)
 		sp.set_physics_process(false)
+
+
+## v2.18: a walker mid-stride, a Runner sprinting, a Brute plodding, a walker
+## flinching (and flashing) from a hit on its left, one falling over
+## backwards from a blow, and a Spitter waddling.
+func _motion_sample(p: Node3D) -> void:
+	var ms = main.mutants
+	main.hud._summary_time = 0.0
+	main.hud.summary.visible = false
+	ms.clear()
+	main.mutants.night = false
+	var fwd := -p.global_transform.basis.z
+	var right := p.global_transform.basis.x
+	var side := p.rotation.y + PI * 0.5  # walking across your view, to the right
+	var poses := [["walker", fwd * 6.5 - right * 4.6, side, 1.1, 0.9],
+		["runner", fwd * 10.0 + right * 0.3, side, 6.4, 2.0],
+		["brute", fwd * 13.0 - right * 5.5, side, 1.7, 0.6],
+		["walker", fwd * 4.4 - right * 0.9, p.rotation.y + PI, 0.0, 0.0],
+		["walker", fwd * 6.0 + right * 1.6, p.rotation.y + PI - 0.9, 0.0, 0.0],
+		["spitter", fwd * 15.0 - right * 2.5, side, 1.0, 2.6]]
+	for i in poses.size():
+		var m = ms.spawn(poses[i][0], p.position + poses[i][1])
+		m.rotation.y = poses[i][2]
+		m.set_physics_process(false)
+		m._anim_t = poses[i][4]
+		m._animate(0.0, poses[i][3])
+		if i == 3:  # hit from its left: flinches right, flashes
+			m.take_hit(9.0, m.global_position + Vector3(0, 1.2, 0), m.global_transform.basis.x)
+			m.body.flinch = 0.85
+			m.body.flash = 0.16
+			m._animate(0.0, 0.0)
+			m._model.rotation.x = 0.1
+		elif i == 4:  # killed by a blow from the front: falling over backwards
+			m.take_hit(999.0, m.global_position + Vector3(0, 1.2, 0), -m.global_transform.basis.z)
+			m.body.flash = 0.0
+			m._pose_dead(0.6)
+	main.hud.hint_box.visible = false
+	main.inventory.load_data({})
+	main.inventory.add("machete", 1)
+	main.inventory.selected = 0
+	main.melee.set_item("machete")
+
+
+## v2.18: the bodies up close in daylight: a Walker, a Runner, a Brute and a
+## Spitter standing in a row, breathing.
+func _bodies_sample(p: Node3D) -> void:
+	var ms = main.mutants
+	ms.clear()
+	var fwd := -p.global_transform.basis.z
+	var right := p.global_transform.basis.x
+	var kinds := ["walker", "runner", "brute", "spitter", "walker"]
+	for i in kinds.size():
+		var w = ms.spawn(kinds[i], p.position + fwd * (4.6 + (0.8 if kinds[i] == "brute" else 0.0)) + right * ((i - 2.8) * 1.45))
+		w.rotation.y = p.rotation.y + PI + (i - 2.0) * 0.25
+		w.set_physics_process(false)
+		w._anim_t = i * 0.7
+		w._animate(0.0, 0.0)
+	main.inventory.load_data({})
+	main.inventory.add("machete", 1)
+	main.inventory.selected = 0
+	main.melee.set_item("machete")
 
 
 func _types_sample(p: Node3D) -> void:

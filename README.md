@@ -2,7 +2,7 @@
 
 A 3D low-poly survival and fortress-defence game for Linux, made with Godot 4.5. Scavenge the desert by day, build and arm a fortress around the flag, and survive a bigger mutant wave every night. Each night pays cash you spend at the shop terminal on supplies, weapons, drone deliveries and base upgrades. Now also: turning the desert green from a main well at the centre, farming it and selling the harvest at the market, and hunting the animals the green land draws in (by night the water draws the mutants); claiming hidden oases as outposts, and green milestones that end with the rain coming back (then free play). A peaceful mode leaves out the mutants altogether.
 
-**Current version: v2.16.3.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
+**Current version: v2.18.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
 
 ## Play (Linux Mint)
 
@@ -114,6 +114,7 @@ Milestones stay reached even if the green fades later. You can't get to 10% with
 | Spitter (night 3+) | Keeps its distance and lobs acid that also eats walls. Its throat swells and glows just before it spits, and it aims where you are going, so change direction rather than running in a straight line. Acid sticks to walls and keeps eating in for a few seconds, and a glob landing beside you still splashes you. It won't fire through its friends: it steps sideways for a clear shot, so a walker between you and it buys you time. Hide, then rush it. |
 | Brute (night 4+) | Huge, slow, very tough, wrecks walls in a few blows. Kill it before it reaches them. From 5 to 14 m it **charges**: it drops its head and paws the sand for about a second, then rushes in a straight line. Step sideways as it starts running and it thunders past; if it rams a wall or rock it stands stunned for a moment. |
 | Dodging | Every swing has a wind-up you can see: arms raised and pulled back, a lean back, eyes flaring red. Once it starts winding up it hardly turns, so step round to its side or back out of reach and the blow misses. |
+| Reading them | You can tell them apart by shape: the **Walker** shambles in torn clothes with its arms out (some drag a leg), the bony **Runner** sprints bent low with long claws, the **Brute** plods with a hump and fists hanging near its knees, the **Spitter** waddles with a glowing, swollen belly and back. A walker that speeds up breaks into a lurching run. A hit makes a mutant flash and flinch away from the blow (back from the front, sideways from the side), and a killing blow knocks it over the way you hit it. |
 | Packs | A group spreads out round you instead of piling onto one side: about 8 can reach you at once, the rest wait behind and step in when one falls. Back into a corner or a doorway so fewer fit round you. |
 | Behemoth (every 10th night) | A boss twice your height with 2,400 health. Walks straight through walls, tearing one down in a few blows, and its fist sends you flying. Deep pits hold it. Worth $300 and drops scrap and metal plates. |
 

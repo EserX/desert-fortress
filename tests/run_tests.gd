@@ -3760,6 +3760,7 @@ func _process(_delta: float) -> bool:
 			_test_piece_look()
 			_test_nature_look()
 			_test_water_look()
+			_test_mutant_body()
 			_start_pack()
 		5070:
 			_check_pack()
@@ -9242,3 +9243,135 @@ func _test_water_look() -> void:
 	st.changed.emit()
 	for k in [wk, wk2, sk]:
 		b.remove(k, false)
+
+
+## v2.18: jointed bodies per type, walk and run cycles, a flinch and a flash
+## on each hit, and a death fall along the blow.
+func _test_mutant_body() -> void:
+	var ms = main.mutants
+	var p = main.player
+	var keep: Vector3 = p.position
+	var at := Vector3(70, 0, 70)
+	p.position = at + Vector3(0, 0, 5)
+	var built := 0
+	var draws := 0
+	for kind in ["walker", "runner", "brute", "spitter", "behemoth"]:
+		var m = ms.spawn(kind, at)
+		m.set_physics_process(false)
+		var bd = m.body
+		if bd.hips.size() == 2 and bd.knees.size() == 2 and bd.shoulders.size() == 2 and bd.elbows.size() == 2 and bd.jaw != null:
+			built += 1
+		draws = maxi(draws, m.find_children("*", "MeshInstance3D", true, false).size())
+		m.queue_free()
+	check(built == 5, "every type has knees, elbows and a jaw (%d of 5)" % built)
+	check(draws <= 18, "a mutant is at most %d meshes (the boxes of each joint are baked into one)" % draws)
+	# Same type and colour set share their meshes; the colour set comes from the seed.
+	var a = ms.spawn("walker", at)
+	var looks := {}
+	var shared := 0
+	var same_seed := true
+	for i in 16:
+		var w = ms.spawn("walker", at + Vector3(i, 0, 0))
+		looks[w.body.look] = true
+		if w.body.look == a.body.look:
+			var m1: MeshInstance3D = a.body.torso.get_child(0)
+			var m2: MeshInstance3D = w.body.torso.get_child(0)
+			shared += 1 if m1.mesh == m2.mesh and m1.material_override != m2.material_override else 0
+		var MB = load("res://scripts/mutant_body.gd")
+		var again = MB.new()
+		var holder := Node3D.new()
+		again.build(holder, "walker", w.stats, w._look_seed)
+		same_seed = same_seed and again.look == w.body.look and again.limp_leg == w.body.limp_leg
+		holder.free()
+		w.queue_free()
+	check(looks.size() >= 3, "walkers come in %d of the 4 colour sets" % looks.size())
+	check(shared >= 1, "walkers of one colour set share meshes but each has its own material (for the flash)")
+	check(same_seed, "the same seed gives the same colour set and limp")
+	# Walking: legs swing against each other, the forward-swinging knee bends, arms swing against the legs.
+	a.set_physics_process(false)
+	var bd = a.body
+	a.state = a.State.CHASE
+	a._attack_t = -1.0
+	a._anim_t = PI * 0.5 - 0.3  # left leg forward and still swinging forward, right leg back
+	a._animate(0.0, float(a.stats.walk))
+	var h0: float = bd.hips[0].rotation.x
+	var h1: float = bd.hips[1].rotation.x
+	check(h0 > 0.15 and h1 < -0.15, "walking: one leg forward (%.2f), the other back (%.2f)" % [h0, h1])
+	check(bd.knees[0].rotation.x < bd.knees[1].rotation.x - 0.1, "the leg swinging forward bends its knee (%.2f vs %.2f)" % [bd.knees[0].rotation.x, bd.knees[1].rotation.x])
+	check(bd.shoulders[1].rotation.x > bd.shoulders[0].rotation.x, "the right arm swings forward with the left leg")
+	var walk_stride := absf(h0 - h1)
+	var walk_lean: float = bd.torso.rotation.x
+	a._animate(0.0, float(a.stats.run))
+	var run_stride: float = absf(bd.hips[0].rotation.x - bd.hips[1].rotation.x)
+	check(run_stride > walk_stride * 1.4 and bd.torso.rotation.x < walk_lean - 0.1, "running: longer strides (%.2f vs %.2f) and a forward lean" % [run_stride, walk_stride])
+	check(bd.run_blend(float(a.stats.walk), float(a.stats.run)) == 0.0 and bd.run_blend(float(a.stats.run), float(a.stats.run)) == 1.0, "it walks at walking speed and runs at running speed")
+	var rate: float = bd.phase_rate(float(a.stats.walk), float(a.stats.run), 1.0)
+	check(is_equal_approx(rate / PI * float(bd.GAITS.walker.step), float(a.stats.walk)), "the steps keep pace with its speed (no skating feet)")
+	a._animate(0.0, 0.0)
+	check(absf(bd.hips[0].rotation.x) < 0.01 and absf(bd.hips[1].rotation.x) < 0.01, "standing still, its legs are straight")
+	# A hit from the front: a flash and a flinch back; from its left: a flinch to the right.
+	var mat: StandardMaterial3D = bd.mat
+	a.take_hit(10.0, a.global_position + Vector3(0, 1.2, 0), a.global_transform.basis.z)
+	a._animate(1.0 / 60.0, 0.0)
+	check(mat.emission.r > 0.2, "a hit makes it flash")
+	check(bd.torso.rotation.x > bd.hunch + 0.1, "hit from the front, it flinches back (%.2f, hunch %.2f)" % [bd.torso.rotation.x, bd.hunch])
+	for i in 24:
+		a._animate(1.0 / 60.0, 0.0)
+	check(mat.emission == Color.BLACK and mat.albedo_color == Color.WHITE, "the flash is gone in a moment")
+	check(bd.flinch == 0.0 and absf(bd.torso.rotation.z) < 0.01, "and so is the flinch")
+	a.take_hit(10.0, a.global_position + Vector3(0, 1.2, 0), a.global_transform.basis.x)
+	a._animate(1.0 / 60.0, 0.0)
+	check(bd.torso.rotation.z < -0.1, "hit from its left, it flinches to the right")
+	# Death: it falls the way the blow pushed it.
+	var falls := 0
+	var names := []
+	for dir_name in ["back", "left", "front"]:
+		var m = ms.spawn("walker", at + Vector3(0, 0, -3))
+		m.set_physics_process(false)
+		var push: Vector3 = {"back": m.global_transform.basis.z, "left": -m.global_transform.basis.x, "front": -m.global_transform.basis.z}[dir_name]
+		var up0: Vector3 = m.body.model.basis.y
+		m.take_hit(9999.0, m.global_position + Vector3(0, 1.2, 0), push)
+		m._pose_dead(0.1)
+		var early: Vector3 = m.body.model.basis.y
+		for i in 120:
+			m._pose_dead(1.0 / 60.0)
+		var up: Vector3 = m.global_transform.basis * m.body.model.basis.y
+		var lying := up.dot(push.normalized())
+		if lying > 0.9 and early.dot(up0) > 0.95:
+			falls += 1
+		else:
+			names.append("%s %.2f" % [dir_name, lying])
+		if dir_name == "front":
+			check(m._eye.emission_energy_multiplier < 0.1, "the light goes out of its eyes")
+		m.queue_free()
+	check(falls == 3, "dead, it buckles first, then lies the way the blow pushed it (back, sideways, forward) %s" % [names])
+	var settle: Array = []
+	var MB2 = load("res://scripts/mutant_body.gd")
+	var probe = MB2.new()
+	probe._buckle = 0.15
+	probe._fall_time = 0.55
+	for t in [0.0, 0.1, 0.3, 0.5, 0.7, 0.8, 1.0, 2.0]:
+		settle.append(probe.fall_angle(t))
+	check(settle[1] < 0.1 and settle[2] < settle[3] and settle[3] < settle[4] and settle[5] < settle[4] + 0.01 and absf(settle[7] - 1.48) < 0.01,
+		"the fall: knees give way, it topples faster and faster, bounces once and settles %s" % [settle])
+	# Dawn: it sinks to its knees and falls on its face.
+	var c = ms.spawn("walker", at + Vector3(3, 0, 0))
+	c.set_physics_process(false)
+	c.crumble()
+	c._pose_dead(0.4)
+	var kneel_angle: float = acos(clampf(c.body.model.basis.y.y, -1.0, 1.0))
+	for i in 150:
+		c._pose_dead(1.0 / 60.0)
+	check(kneel_angle < 0.2 and c.body.pelvis.position.y < c.body.LEG - 0.03 and c.body.model.basis.y.z < -0.9, "at dawn they sink to their knees, then fall on their faces")
+	c.queue_free()
+	# Far away it is posed every third frame only.
+	p.position = at + Vector3(0, 0, 80)
+	var idle0: float = bd._idle
+	var posed := 0
+	for i in 6:
+		var before: float = bd._idle
+		a._animate(1.0 / 60.0, 1.0)
+		posed += 1 if bd._idle != before else 0
+	check(posed == 2 and bd._idle - idle0 > 3.9 / 60.0 and bd._idle - idle0 < 6.1 / 60.0, "80 m away its body is posed every third frame (%d of 6), with the time it missed" % posed)
+	a.queue_free()
+	p.position = keep

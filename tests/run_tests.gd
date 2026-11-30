@@ -3451,6 +3451,8 @@ func _process(_delta: float) -> bool:
 		ramp_top = maxf(ramp_top, player.position.y - ramp_base)
 	if frame > 4290 and frame < 4600:
 		_track_move_feel()
+	if frame > 4590 and frame < 5730:
+		_track_crowd()
 	match frame:
 		2:
 			check(main.has_method("collect_save_data") and player != null, "game scripts compiled and the world was built")
@@ -3751,7 +3753,17 @@ func _process(_delta: float) -> bool:
 			_start_coyote()
 		4590:
 			_check_coyote()
-		4600:
+			_test_crowd_maths()
+			_start_pack()
+		5070:
+			_check_pack()
+			_start_flank()
+		5430:
+			_check_flank()
+			_start_line_of_fire()
+		5730:
+			_check_line_of_fire()
+		5740:
 			_test_quiet_quit()
 			for e in catcher.errors:
 				print("  ERROR ", e)
@@ -8514,3 +8526,187 @@ func _check_object_anim() -> void:
 	check(still and not g.smoke.emitting, "a stopped one sits still")
 	b.load_data([])
 	ObjectAnim.instant = true
+
+
+## v2.13 mutant groups: the crowd maths (no physics).
+var crowd := {}
+
+
+func _test_crowd_maths() -> void:
+	var C = load("res://scripts/crowd.gd")
+	var p := Vector3(5, 0, 5)
+	var push: Vector3 = C.push_apart(p, [Vector3(5.5, 0, 5)] as Array[Vector3], 1.25)
+	check(push.x < -0.3 and absf(push.z) < 0.001, "a friend close by pushes a mutant away from it (%s)" % str(push))
+	check(C.push_apart(p, [Vector3(7, 0, 5)] as Array[Vector3], 1.25) == Vector3.ZERO, "a friend further off doesn't")
+	var same: Vector3 = C.push_apart(p, [p] as Array[Vector3], 1.25)
+	check(same.length() > 0.5 and same == C.push_apart(p, [p] as Array[Vector3], 1.25), "two on the same spot are split, the same way every time")
+	var bunch := []
+	for i in 7:
+		bunch.append(1.0 + i * 0.01)
+	var gap := 1.0 / 1.25
+	var spread: Array[float] = C.spread_angles(bunch, gap)
+	var sorted := spread.duplicate()
+	sorted.sort()
+	var worst := TAU
+	for i in sorted.size():
+		var nxt: float = sorted[(i + 1) % sorted.size()] + (TAU if i == sorted.size() - 1 else 0.0)
+		worst = minf(worst, nxt - sorted[i])
+	check(worst > gap - 0.02, "7 mutants bunched on one side are spread round you (closest %.0f deg apart, want %.0f)" % [rad_to_deg(worst), rad_to_deg(gap)])
+	var order: Array = range(7)
+	order.sort_custom(func(x, y): return spread[x] < spread[y])
+	var at: int = order.find(0)
+	var kept := true
+	for k in 7:
+		kept = kept and order[(at + k) % 7] == k
+	check(kept, "and keep their order round you (%s)" % str(order))
+	var angles: Array[float] = []
+	var dists: Array[float] = []
+	for i in 10:
+		angles.append(0.1 * i)
+		dists.append(2.0 + i * 0.3)
+	var slots: Array[Vector2] = C.assign(angles, dists)
+	var inner := slots.filter(func(v): return is_equal_approx(v.y, C.RING[0])).size()
+	check(inner == 7 and is_equal_approx(slots[0].y, C.RING[0]) and is_equal_approx(slots[9].y, C.RING[1]), "the 7 closest of 10 get the inner ring, the rest wait on the outer one (%d inner)" % inner)
+	var a := Vector3(0, 0, 0)
+	var b := Vector3(0, 0, 12)
+	check(not C.clear_of(a, b, [Vector3(0.3, 0, 6)] as Array[Vector3], C.FIRE_CLEAR), "a friend in the middle of the line of fire blocks it")
+	check(C.clear_of(a, b, [Vector3(1.5, 0, 6)] as Array[Vector3], C.FIRE_CLEAR), "a friend off to the side doesn't")
+	var fp: Vector3 = C.flank_point(Vector3.ZERO, Vector3(0, 0, -1), 1.0)
+	var off := rad_to_deg(Vector2(0, -1).angle_to(Vector2(fp.x, fp.z)))
+	check(absf(absf(off) - 110.0) < 1.0 and absf(fp.length() - 3.5) < 0.01, "a Runner's flank point is 110 deg off the way you face (%.0f)" % off)
+
+
+func _crowd_spot(x: float, z: float) -> Vector3:
+	return Vector3(x, main.terrain.surface_height(x, z), z)
+
+
+## A pack of 8 walkers and 2 runners comes at you from one side.
+func _start_pack() -> void:
+	var ms = main.mutants
+	ms.clear()
+	main.day_night.restore(main.day_night.day, 11.0)
+	var player = main.player
+	player.position = _crowd_spot(60, 60)
+	player.velocity = Vector3.ZERO
+	player.rotation.y = 0.0
+	crowd = {"kind": "pack", "pack": [], "pressed": 0, "samples": 0}
+	for i in 10:
+		var m = ms.spawn("runner" if i >= 8 else "walker", Vector3(60 + (i % 4) * 0.9 - 1.4, 0, 74 + int(i / 4) * 0.9))
+		m.rotation.y = 0.0
+		crowd.pack.append(m)
+
+
+func _track_crowd() -> void:
+	main.survival.health = main.survival.MAX
+	var player = main.player
+	player.velocity = Vector3.ZERO
+	match crowd.get("kind", ""):
+		"pack":
+			if frame < 4590 + 120:
+				return
+			crowd.samples += 1
+			var pk: Array = crowd.pack
+			for i in pk.size():
+				for j in range(i + 1, pk.size()):
+					var d := Vector2(pk[i].global_position.x - pk[j].global_position.x, pk[i].global_position.z - pk[j].global_position.z).length()
+					if d < 0.6:
+						crowd.pressed += 1
+		"flank":
+			if crowd.angle < 0.0:
+				var to: Vector3 = crowd.runner.global_position - player.global_position
+				if Vector2(to.x, to.z).length() < 2.2:
+					var f: Vector3 = -player.global_transform.basis.z
+					crowd.angle = absf(rad_to_deg(Vector2(f.x, f.z).angle_to(Vector2(to.x, to.z))))
+		"fire":
+			var r = crowd.runner
+			if is_instance_valid(r) and r.retreat_t > 0.0:
+				crowd.runner_far = maxf(crowd.get("runner_far", 0.0), Vector2(r.global_position.x - 60, r.global_position.z - 60).length())
+
+
+func _check_pack() -> void:
+	var player = main.player
+	var ms = main.mutants
+	var sides := {}
+	var near := 0
+	for m in crowd.pack:
+		var to: Vector3 = m.global_position - player.global_position
+		if Vector2(to.x, to.z).length() < 2.0:
+			near += 1
+			sides[floori(fposmod(atan2(to.z, to.x) + PI / 4.0, TAU) / (PI / 2.0))] = true
+	var pressed: float = 100.0 * crowd.pressed / maxf(crowd.samples, 1.0)
+	check(pressed < 2.0, "a pack of 10 no longer squeezes into each other (pairs under 0.6 m in %.1f%% of frames, was about 50%%)" % pressed)
+	check(near >= 5 and sides.size() >= 3, "it spreads out round you: %d close, on %d of 4 sides" % [near, sides.size()])
+	var slotted: int = crowd.pack.filter(func(m): return ms.crowd.has_slot(m)).size()
+	check(slotted >= 8, "the mutants round you have surround slots (%d)" % slotted)
+	ms.clear()
+
+
+## A Runner 15 m in front of you, with you facing it.
+func _start_flank() -> void:
+	var ms = main.mutants
+	var player = main.player
+	player.position = _crowd_spot(60, 60)
+	player.rotation.y = PI  # facing +z
+	var r = ms.spawn("runner", Vector3(60, 0, 75))
+	r.rotation.y = 0.0
+	crowd = {"kind": "flank", "runner": r, "angle": -1.0}
+
+
+func _check_flank() -> void:
+	var r = crowd.runner
+	check(crowd.angle > 55.0, "a Runner swings round to your side instead of coming head-on (reached you %.0f deg off your facing)" % crowd.angle)
+	# Badly hurt: it backs off for a moment, then comes again.
+	var player = main.player
+	r.take_hit(r.health - r.stats.health * 0.3, r.global_position + Vector3(0, 1, 0), (r.global_position - player.global_position).normalized(), 0.0, 0.0)
+	check(r.retreat_t > 0.0, "a Runner hit below half health backs off (for %.1f s)" % r.retreat_t)
+	main.mutants.clear()
+
+
+## A Spitter with a walker standing still in its line of fire.
+func _start_line_of_fire() -> void:
+	var ms = main.mutants
+	var player = main.player
+	player.position = _crowd_spot(60, 60)
+	var sp = ms.spawn("spitter", Vector3(60, 0, 72))
+	sp.rotation.y = 0.0
+	var w = ms.spawn("walker", Vector3(60, 0, 66))
+	w.stats = w.stats.duplicate()
+	w.stats.walk = 0.0
+	w.stats.run = 0.0
+	w.stats.march = 0.0
+	crowd = {"kind": "fire", "spitter": sp, "walker": w, "blocked": 0, "shots": 0}
+	sp.spat.connect(func(from, _v, _m):
+		crowd.shots += 1
+		var C = load("res://scripts/crowd.gd")
+		if not C.clear_of(from, player.global_position, [w.global_position] as Array[Vector3], 0.6):
+			crowd.blocked += 1)
+	# A hurt Runner backing off, beside them.
+	var r = ms.spawn("runner", Vector3(66, 0, 62))
+	r._set_state(r.State.CHASE)
+	r.take_hit(r.health * 0.7, r.global_position + Vector3(0, 1, 0), Vector3(1, 0, 0), 0.0, 0.0)
+	crowd.runner = r
+	crowd.runner_d0 = Vector2(r.global_position.x - 60, r.global_position.z - 60).length()
+	# A glob that flies into a friend splashes on it and does it no harm.
+	var friend = ms.spawn("walker", Vector3(52, 0, 60))
+	friend.stats = w.stats
+	var hp: float = friend.health
+	var g = load("res://scripts/spit.gd").new()
+	g.velocity = Vector3(-8, 0, 0)
+	g.target = player
+	ms.add_child(g)
+	g.global_position = friend.global_position + Vector3(1.2, 1.0, 0)
+	crowd.glob = g
+	crowd.friend = friend
+	crowd.friend_hp = hp
+
+
+func _check_line_of_fire() -> void:
+	var sp = crowd.spitter
+	check(crowd.blocked == 0, "a Spitter doesn't lob acid into a friend's back (%d of %d globs)" % [crowd.blocked, crowd.shots])
+	check(crowd.shots >= 1 and absf(sp.global_position.x - 60.0) > 0.6, "it sidesteps until the line is clear, then fires (%d globs, moved %.1f m)" % [crowd.shots, absf(sp.global_position.x - 60.0)])
+	var r = crowd.runner
+	var d := Vector2(r.global_position.x - 60, r.global_position.z - 60).length()
+	check(crowd.get("runner_far", 0.0) > crowd.runner_d0 + 1.5, "the hurt Runner backs away from you (%.1f m to %.1f m)" % [crowd.runner_d0, crowd.get("runner_far", 0.0)])
+	check(r.retreat_t == 0.0 and d < crowd.get("runner_far", 0.0), "then comes at you again (now %.1f m)" % d)
+	check(not is_instance_valid(crowd.glob) and is_equal_approx(crowd.friend.health, crowd.friend_hp), "a glob that hits a friend splashes on it and does no harm")
+	main.mutants.clear()

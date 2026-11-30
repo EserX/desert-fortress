@@ -5,6 +5,7 @@ extends Node3D
 const Mutant = preload("res://scripts/mutant.gd")
 const Spit = preload("res://scripts/spit.gd")
 const Senses = preload("res://scripts/senses.gd")
+const Crowd = preload("res://scripts/crowd.gd")
 
 const WANDERERS := 5         # walkers roaming the desert by day
 const MIN_BASE_DIST := 70.0  # never spawn closer than this to the flag
@@ -31,6 +32,8 @@ var storm := false
 var senses: Node
 ## Raids' raid_point (plants and pipes for wave mutants to wreck), given to each mutant.
 var raid := Callable()
+## v2.13: spreads packs out round you (separation, surround slots, line of fire).
+var crowd := Crowd.new()
 var _sounds := {}
 var _count := 0
 var _rng := RandomNumberGenerator.new()
@@ -42,6 +45,10 @@ func _ready() -> void:
 	_sounds.attack = _make_sound("attack", 0.45)
 	_sounds.hurt = _make_sound("hurt", 0.3)
 	_sounds.death = _make_sound("death", 1.0)
+
+
+func _physics_process(delta: float) -> void:
+	crowd.update(delta, alive(), player)
 
 
 func alive() -> Array:
@@ -64,6 +71,7 @@ func spawn(kind: String, pos: Vector3, hp := -1.0) -> Mutant:
 	m.terrain = terrain
 	m.nav = nav
 	m.raid = raid
+	m.crowd = crowd
 	m.piece_hit.connect(func(k): piece_hit.emit(k))
 	m.sounds = _sounds
 	m.rotation.y = _rng.randf() * TAU

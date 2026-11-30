@@ -44,7 +44,9 @@ func _physics_process(delta: float) -> void:
 	var from := global_position
 	velocity.y -= GRAVITY * delta
 	var to := from + velocity * delta
-	var q := PhysicsRayQueryParameters3D.create(from, to, 1, exclude)
+	# v2.13: it splashes on a friend in the way too (harmlessly), so Spitters
+	# check their line of fire before lobbing.
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 8, exclude)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
 		global_position = to

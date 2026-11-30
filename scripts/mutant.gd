@@ -9,6 +9,10 @@ extends CharacterBody3D
 ## v2.10 senses: it spots you in a cone, further the more light is on you
 ## (senses.gd), hears your footsteps and other noises, and when it loses you
 ## it goes to where it last saw or heard you and searches before giving up.
+## v2.13 groups (crowd.gd): it keeps its distance from friends, takes a spot
+## on a ring round you instead of piling onto one side, Runners swing round to
+## your flank and back off for a moment when badly hurt, and Spitters sidestep
+## until no friend is in their line of fire.
 
 const LowPoly = preload("res://scripts/lowpoly.gd")
 const Senses = preload("res://scripts/senses.gd")
@@ -91,6 +95,14 @@ const SEARCH_TRAVEL := 25.0
 const SEARCH_RADIUS := 5.0
 ## _wreck_key while it goes for a plant or pipe rather than a piece.
 const RAID_KEY := "#raid"
+## v2.13 groups.
+const SEP_WEIGHT := 1.3      # how hard it leans away from friends that crowd it
+const FLANK_MIN := 4.5       # a Runner flanks when it is further than this from you...
+const FLANK_MAX := 16.0      # ...and closer than this
+const RETREAT_HEALTH := 0.5  # a Runner hit below this share of its health backs off...
+const RETREAT_SECONDS := 1.8 # ...for this long...
+const RETREAT_AGAIN := 7.0   # ...and not again for this long
+const STRAFE_SECONDS := 1.6  # a Spitter with a friend in the way sidesteps this long, then tries the other side
 
 signal attacked(damage: float, from: Vector3, kind: String)
 ## Lobbed a glob of acid (the manager adds it to the world).
@@ -116,6 +128,16 @@ var base_goal := Vector3.ZERO
 ## func(from: Vector3) -> Vector3: the nearest plant or pipe to wreck
 ## (Vector3.INF if none). Set by the manager from raids.gd.
 var raid := Callable()
+var crowd  # Crowd (crowd.gd) from the manager, or null
+## True while it chases you in plain sight and wants a surround slot (read by crowd.gd).
+var wants_slot := false
+var flank_side := 0.0         # a Runner's side when flanking (+1 / -1), 0 = not flanking
+var retreat_t := 0.0          # a hurt Runner backing off
+var _retreat_cd := 0.0
+var _clear_shot := true       # a Spitter's line of fire is free of friends
+var _strafe_side := 1.0
+var _strafe_t := 0.0
+var _lean := 0.0              # side lean (strafing, circling) for the model
 ## v2.3: "storm" or "raid" when an event sent it (events.gd sends it off when
 ## the event is over), "" otherwise. Saved.
 var event := ""
@@ -367,6 +389,10 @@ func take_hit(damage: float, point: Vector3, dir: Vector3, force := HIT_KNOCK, s
 	_play("hurt", 0.9)
 	if state == State.WANDER or state == State.SEARCH:
 		_set_state(State.CHASE)
+	if type == "runner" and health < float(stats.health) * RETREAT_HEALTH and _retreat_cd <= 0.0:
+		retreat_t = RETREAT_SECONDS
+		_retreat_cd = RETREAT_AGAIN
+		flank_side = 0.0
 
 
 ## Thrown by a blast at from: pushed away by force and up by lift (m/s),
@@ -439,7 +465,32 @@ func _set_state(s: State) -> void:
 		_memory = 0.0
 		if target:
 			last_known = target.global_position
+		pick_flank()
 	state = s
+
+
+## A flanking Runner keeps swinging round while it is still far off, or close
+## but still in front of you (less than about 70 degrees off your facing).
+func _flanking(to_target: Vector3) -> bool:
+	var d := to_target.length()
+	if d > FLANK_MIN:
+		return true
+	if d < 1.8:
+		return false  # in reach: just go for it
+	var f: Vector3 = -target.global_transform.basis.z
+	var off := Vector2(f.x, f.z).normalized().dot(Vector2(-to_target.x, -to_target.z).normalized())
+	return off > 0.35
+
+
+## A Runner picks the side of you to swing round to: the one nearer to it.
+func pick_flank() -> void:
+	flank_side = 0.0
+	if type != "runner" or target == null or crowd == null:
+		return
+	var f: Vector3 = -target.global_transform.basis.z
+	var a: Vector3 = crowd.flank_point(target.global_position, f, 1.0)
+	var b: Vector3 = crowd.flank_point(target.global_position, f, -1.0)
+	flank_side = 1.0 if a.distance_squared_to(global_position) <= b.distance_squared_to(global_position) else -1.0
 
 
 ## True if it can see or hear the target right now (v2.10: sight depends on
@@ -519,6 +570,11 @@ func _physics_process(delta: float) -> void:
 		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	_spit_cd = maxf(_spit_cd - delta, 0.0)
+	_retreat_cd = maxf(_retreat_cd - delta, 0.0)
+	if retreat_t > 0.0:
+		retreat_t = maxf(retreat_t - delta, 0.0) if state == State.CHASE else 0.0
+		if retreat_t == 0.0:
+			pick_flank()  # back in: come at you from the side again
 	_think -= delta
 	# A sandstorm (v2.3) cuts their sight too (notices_target reads it).
 	var night: bool = get_parent().get("night") == true
@@ -527,6 +583,7 @@ func _physics_process(delta: float) -> void:
 		_decide(night)
 	var want := Vector3.ZERO
 	var speed: float = stats.walk
+	var face_player := false  # keeps its face to you while it steps sideways
 	var reeling := stagger_t > 0.0
 	stagger_t = maxf(stagger_t - delta, 0.0)
 	match (state if not reeling else -1):
@@ -561,11 +618,28 @@ func _physics_process(delta: float) -> void:
 			to.y = 0
 			var direct := to.normalized()
 			want = _nav_want("player", direct)
-			if stats.has("spit") and to.length() > stats.reach:
+			# Free to pick its own line (flank, ring slot) only in plain sight and
+			# when the path doesn't lead round a wall.
+			var open := nav_field == "" or (_los and want.dot(direct) > 0.7)
+			if retreat_t > 0.0:
+				# Badly hurt Runner: back off and to the side for a moment.
+				want = (-direct + direct.cross(Vector3.UP) * _side * 0.6).normalized()
+				speed = stats.run * 0.75
+				face_player = true  # backs away, watching you
+			elif stats.has("spit") and to.length() > stats.reach:
 				# Keep some distance and lob acid when there is a clear shot.
 				var sp: Dictionary = stats.spit
 				var d := to.length()
-				if _los and d <= sp.range and _spit_cd <= 0.0:
+				if _los and not _clear_shot and d <= sp.range:
+					# A friend is in the way: sidestep until the line is free.
+					_strafe_t -= delta
+					if _strafe_t <= 0.0:
+						_strafe_t = STRAFE_SECONDS
+						_strafe_side = -_strafe_side
+					want = direct.cross(Vector3.UP) * _strafe_side
+					speed = stats.walk * 1.4
+					face_player = true
+				elif _los and d <= sp.range and _spit_cd <= 0.0:
 					want = Vector3.ZERO
 					_attack_t = 0.0
 					_play("attack", 1.3)
@@ -576,10 +650,31 @@ func _physics_process(delta: float) -> void:
 				elif _los and d < sp.range * 0.85:
 					want = Vector3.ZERO
 					_face(to, delta * 5.0)
-			elif to.length() < stats.reach and _cooldown <= 0.0 and has_line_of_sight():
-				_attack_t = 0.0
-				_play("attack", 1.0)
-				state = State.ATTACK
+			else:
+				if open and flank_side != 0.0 and to.length() < FLANK_MAX and _flanking(to):
+					# Runner: swing round to your side instead of coming straight on.
+					var fp = crowd.flank_point(target.global_position, -target.global_transform.basis.z, flank_side) if crowd else target.global_position
+					var tf: Vector3 = fp - global_position
+					tf.y = 0.0
+					if tf.length() > 0.8:
+						want = tf.normalized()
+				elif open and crowd and crowd.has_slot(self):
+					# Close in on its own spot on the ring round you.
+					var sp3: Vector3 = crowd.slot_point(self, target.global_position)
+					var ts := sp3 - global_position
+					ts.y = 0.0
+					if ts.length() > 0.35:
+						want = ts.normalized()
+						if ts.length() < 1.5:
+							speed = lerpf(stats.walk, stats.run, ts.length() / 1.5)
+							face_player = true
+					else:
+						want = Vector3.ZERO
+						face_player = true
+				if to.length() < stats.reach and _cooldown <= 0.0 and has_line_of_sight():
+					_attack_t = 0.0
+					_play("attack", 1.0)
+					state = State.ATTACK
 		State.ATTACK:
 			_attack_t += delta
 			var to: Vector3 = target.global_position - global_position
@@ -612,14 +707,30 @@ func _physics_process(delta: float) -> void:
 		nav_field = ""
 	speed *= slow_mult
 	slow_mult = move_toward(slow_mult, 1.0, delta * 2.0)
+	# Keep out of friends' way (not while swinging or tearing at a wall).
+	if crowd and not reeling and state in [State.WANDER, State.CHASE, State.SEARCH] and (want != Vector3.ZERO or state == State.CHASE):
+		var sep: Vector3 = crowd.separation(self)
+		if sep.length() > 0.05:
+			if want != Vector3.ZERO:
+				var w2 := want + sep * SEP_WEIGHT
+				want = w2.normalized() if w2.length() > 0.1 else want
+			else:
+				want = sep.normalized()
+				speed = stats.walk * minf(sep.length(), 1.0)
 	# Walk around whatever is in the way: sidestep for a moment when stuck.
 	if want != Vector3.ZERO and _side_t > 0.0:
 		_side_t -= delta
 		want = (want + want.cross(Vector3.UP) * _side * 1.4).normalized()
-	if want != Vector3.ZERO:
+	if face_player and target:
+		var tp: Vector3 = target.global_position - global_position
+		_face(Vector3(tp.x, 0, tp.z), delta * 6.0)
+	elif want != Vector3.ZERO:
 		_face(want, delta * 5.0)
 	var hv := _walk_v.lerp(want * speed, clampf(delta * 6.0, 0.0, 1.0))
 	_walk_v = hv
+	# Lean into sideways steps (strafing, shuffling round friends, backing off).
+	var side_step := hv.dot(global_transform.basis.x) / maxf(float(stats.run), 0.1)
+	_lean = lerpf(_lean, clampf(-side_step, -1.0, 1.0) * 0.14, clampf(delta * 6.0, 0.0, 1.0))
 	var grounded := is_on_floor() and not _launched
 	knock *= exp(-(KNOCK_GRIP if grounded else KNOCK_AIR_GRIP) * delta)
 	if knock.length() < 0.05:
@@ -678,7 +789,9 @@ func _physics_process(delta: float) -> void:
 			_last_pos = global_position
 	_animate(delta, hv.length())
 	# Reeling: lean back from the blow.
-	_model.rotation.x = lerpf(_model.rotation.x, 0.32 if stagger_t > 0.0 else 0.0, clampf(delta * 12.0, 0.0, 1.0))
+	# A hurt Runner backing off cringes back a little.
+	var lean_back := 0.32 if stagger_t > 0.0 else (0.16 if retreat_t > 0.0 else 0.0)
+	_model.rotation.x = lerpf(_model.rotation.x, lean_back, clampf(delta * 12.0, 0.0, 1.0))
 	_groan_t -= delta
 	if _groan_t <= 0.0:
 		_groan_t = _rng.randf_range(5.0, 12.0) * (0.5 if state != State.WANDER else 1.0)
@@ -858,6 +971,11 @@ static func launch_velocity(from: Vector3, to: Vector3, speed: float) -> Vector3
 
 func _decide(night: bool) -> void:
 	_los = state != State.WANDER and target != null and has_line_of_sight()
+	wants_slot = _los and (state == State.CHASE or state == State.ATTACK) and not stats.has("spit") and retreat_t <= 0.0
+	_clear_shot = true
+	if stats.has("spit") and _los and crowd and state == State.CHASE:
+		var mouth := global_position + Vector3(0, 1.45 * stats.scale.y, 0)
+		_clear_shot = crowd.line_clear(self, mouth, target.global_position, get_parent().alive() if get_parent().has_method("alive") else [])
 	match state:
 		State.BREAK:
 			# Someone in reach and in plain sight? Go for them instead.
@@ -931,8 +1049,10 @@ func _animate(delta: float, speed: float) -> void:
 	var swing := sin(_anim_t) * clampf(speed / 2.0, 0.0, 1.0) * 0.55
 	_legs[0].rotation.x = swing
 	_legs[1].rotation.x = -swing
-	_model.rotation.z = sin(_anim_t * 0.5) * 0.06
+	_model.rotation.z = sin(_anim_t * 0.5) * 0.06 + _lean  # leans into sidesteps round friends
 	var reach := -0.15 + sin(_anim_t * 0.7) * 0.1
+	if retreat_t > 0.0:
+		reach = 1.15 + sin(_anim_t * 1.3) * 0.08  # arms up, shielding itself
 	if _attack_t >= 0.0:
 		var t: float = _attack_t / stats.windup
 		reach = lerpf(-0.15, 0.9, clampf(t, 0.0, 1.0)) if t < 1.0 else lerpf(0.9, -0.6, clampf((t - 1.0) * 3.0, 0.0, 1.0))

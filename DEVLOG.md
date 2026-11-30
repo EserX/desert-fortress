@@ -2,6 +2,35 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.13 (2026-11-30): Mutant groups
+Roadmap M11, v2.13 (the Player feedback list only holds the screenshot-freeze note; it didn't show up this run either). Standing brief: UI/UX and animation polish, so the new group moves also got poses you can read at a glance.
+- **Packs spread out round you.** Mutants keep a little distance from each other instead of squeezing into one clump, and the ones chasing you within 7 m each get their own spot on a ring round you. About 8 fit on the inner ring; the rest wait on an outer ring a step back and move in when one falls. They keep their order round you, so a pack coming from one side fans out round both of your flanks rather than all running to the same spot.
+- **Runners flank.** A Runner that spots you swings round to your side (about 110 degrees off the way you face) instead of running straight at your crosshair, and keeps swinging round if you turn to face it, until it is beside you.
+- **Hurt Runners back off.** Hit a Runner below half health and it backs away for about 2 seconds, watching you, arms up to shield itself and cringing back, then comes in again from the side (once every 7 s at most).
+- **Spitters keep a clear line of fire.** A Spitter with a friend standing between it and you doesn't fire; it sidesteps (facing you, leaning into the step) until the line is clear, then lobs. A glob that still flies into a mutant now splashes on it, harmlessly, instead of passing through.
+- **No more pushing through each other.** With the spacing, mutants step round friends instead of shoving into them (leaning into the sidestep).
+- **Animation:** mutants lean into sideways steps (strafing Spitters, shuffling round friends, backing off), and a mutant holding its spot on the ring turns to face you while it shuffles.
+- **Measured first (`tools/crowd_bench.gd`, new, kept as the group bench; `CROWD_OFF=1` runs it without the new behaviour):**
+
+  | | before | after |
+  |---|---|---|
+  | pack of 10 (8 walkers, 2 runners) from one side, 12 s: frames with two mutants squeezed under 0.6 m apart | 51.5% | 0% |
+  | closest two mutants | 0.56 m | 0.64 m |
+  | mutants in reach of you at once | 10 | 7 (the rest wait a step back) |
+  | Runner coming from straight in front: where it reaches you (0 = head-on) | 0 deg | 85 deg |
+  | Spitter with a walker in its line of fire, 10 s: globs into the walker's back | 3 | 0 (it stepped 1.4 m aside, then fired) |
+
+- **Decisions:**
+  - The group logic is a new `scripts/crowd.gd` owned by the mutant manager (`mutants.gd`), which updates it every physics frame (a 2 m grid of the living mutants for the neighbour lookups; the ring slots are worked out 5 times a second). No main.gd change. The maths (spacing push, spreading angles round the ring, filling the rings, the line-of-fire test, the flank point) are static functions so the tests check them without physics.
+  - Slots are only used when the mutant can see you; behind walls they still follow the nav paths as before (so break-ins and gates work as they did).
+  - Fewer mutants claw at you at once (about 8 instead of everyone): this makes a big pack a bit easier to survive in the open, but you can't stand in the middle of a clump any more, and backing into a corner or a doorway still pays. I left the wave sizes alone; v2.21 (logic audit) has a balance pass.
+  - Nothing saved changed (all of it is short-lived behaviour), so no save change.
+  - Cost: `tools/soak_test.gd` (wave 8, 21 mutants alive at most) went from 2.69 to 2.96 ms a frame headless (measured while the screenshot run was busy on the other core, so a little high). Fine for the GTX 1650 target.
+- **Tests (1 new group, 18 checks):** a near friend pushes, a far one doesn't, two on one spot split the same way every time; 7 bunched mutants are spread round the ring and keep their order; the 7 closest of 10 get the inner ring; a friend in the line of fire blocks it, one to the side doesn't; the flank point is 110 deg off; then with physics: a pack of 10 never squeezes under 0.6 m, spreads round you on at least 3 of 4 sides and has slots; a Runner in front reaches you from the side; a hurt Runner backs off, then comes again; a Spitter with a friend in the way sidesteps and fires none into its back; a glob that hits a friend splashes harmlessly. All tests passed with no Godot errors.
+- **Screenshot:** new `23b_pack`: a pack ringing a spot (as it rings you), a Runner swinging round the side, a hurt Runner backing off with its arms up, a Spitter stepping aside.
+
+**Try:** at night, let a pack of walkers reach you in the open and turn round: they come at you from all sides instead of one heap, and backing into a corner cuts how many can reach you. Face a Runner and watch it swing round to your side; shoot it once or twice and it flinches back before coming again. Stand so a walker is between you and a Spitter: it walks sideways for a clear shot.
+**Next:** v2.14 The ground (a sand shader with ripples and slope colour, wet soil round water, soft edges between sand, soil and grass, layers in dug walls).
 ## v2.12 (2026-11-30): Player movement feel
 Roadmap M11, v2.12 (the Player feedback list only holds the screenshot-freeze note; it didn't show up this run either). Standing brief: UI/UX and animation polish, so this run is about how moving *feels*.
 - **Speeding up and stopping:** walking now has real acceleration and friction (40 and 32 m/s²) instead of a soft blend. You reach walking speed in about 0.13 s (was 0.22 s to 90%) and stop in about a third of a metre, so it feels quick but not robotic. Letting go of sprint slows you down smoothly instead of snapping to walking speed.

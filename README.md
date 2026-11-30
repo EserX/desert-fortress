@@ -2,7 +2,7 @@
 
 A 3D low-poly survival and fortress-defence game for Linux, made with Godot 4.5. Scavenge the desert by day, build and arm a fortress around the flag, and survive a bigger mutant wave every night. Each night pays cash you spend at the shop terminal on supplies, weapons, drone deliveries and base upgrades. Now also: turning the desert green from a main well at the centre, farming it and selling the harvest at the market, and hunting the animals the green land draws in (by night the water draws the mutants); claiming hidden oases as outposts, and green milestones that end with the rain coming back (then free play). A peaceful mode leaves out the mutants altogether.
 
-**Current version: v2.12.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
+**Current version: v2.13.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
 
 ## Play (Linux Mint)
 
@@ -110,9 +110,10 @@ Milestones stay reached even if the green fades later. You can't get to 10% with
 | Mutant | What to know |
 |---|---|
 | Walker | Slow and steady. 3 pipe hits or 3 pistol shots. |
-| Runner (night 2+) | Faster than you walk, weak. Sprint or shoot. |
-| Spitter (night 3+) | Keeps its distance and lobs acid that also eats walls. Hide, then rush it. |
+| Runner (night 2+) | Faster than you walk, weak. Swings round to your side instead of coming head-on, and backs off for a moment when badly hurt. Sprint or shoot. |
+| Spitter (night 3+) | Keeps its distance and lobs acid that also eats walls. It won't fire through its friends: it steps sideways for a clear shot, so a walker between you and it buys you time. Hide, then rush it. |
 | Brute (night 4+) | Huge, slow, very tough, wrecks walls in a few blows. Kill it before it reaches them. |
+| Packs | A group spreads out round you instead of piling onto one side: about 8 can reach you at once, the rest wait behind and step in when one falls. Back into a corner or a doorway so fewer fit round you. |
 | Behemoth (every 10th night) | A boss twice your height with 2,400 health. Walks straight through walls, tearing one down in a few blows, and its fist sends you flying. Deep pits hold it. Worth $300 and drops scrap and metal plates. |
 
 **What mutants see and hear.** A mutant spots you in front of it, and how far depends on the light on you: in full sun as before, less in the shade or a sandstorm, and on a dark night only about 10 m (a bit more with the moon up). A lit **fire pit** next to you, a **floodlight's** beam or the flash of your own gun shows you from about 20 m, so a dark corner is the place to hide. Crouching makes you harder to spot. They also hear you: footsteps close by (sprinting further, crouching or standing still hardly at all), digging and running generators or machines from mid range, and gunshots and blasts from far away. A mutant that hears something, or loses you for a few seconds, goes to where it last saw or heard you and searches round there for a while before giving up. Wave mutants close to you still know where you are, walls or not.

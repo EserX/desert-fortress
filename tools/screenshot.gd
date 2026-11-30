@@ -48,6 +48,7 @@ var shots := [
 	{"name": "20_wave", "pos": Vector3(2, 0, 14), "yaw": 0.3, "pitch": -0.04, "hour": 21.2, "wave": true},
 	{"name": "21_summary", "pos": Vector3(2, 0, 14), "yaw": 0.3, "pitch": -0.04, "hour": 6.4, "summary": true},
 	{"name": "22_breakin", "pos": Vector3(3.0, 0, -0.5), "yaw": 0.25, "pitch": -0.1, "hour": 19.4, "breakin": true},
+	{"name": "23b_pack", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.5, "hour": 16.5, "pack": true},  # v2.13: mutant groups
 	{"name": "23_types", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 16.5, "types": true},
 	{"name": "24_pistol", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 10.5, "gun": "pistol", "aim": false},
 	{"name": "25_pistol_ads", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 18.8, "gun": "pistol", "aim": true},
@@ -520,6 +521,8 @@ func _process(_d: float) -> bool:
 			_traps_sample()
 		if s.get("types", false):
 			_types_sample(p)
+		if s.get("pack", false):
+			_pack_sample(p)
 		if s.get("breakin", false):
 			_breakin_sample(p)
 		if s.get("nav", false):
@@ -883,6 +886,57 @@ func _nav_sample() -> void:
 
 
 ## Walker, runner, brute and spitter in a row, and a glob of acid in the air (v0.16).
+## v2.13: a pack spread round a spot 6 m ahead (as it rings you), a Runner
+## swinging round the side, a hurt Runner backing off with its arms up and a
+## Spitter sidestepping to get a clear shot.
+func _pack_sample(p: Node3D) -> void:
+	var ms = main.mutants
+	ms.clear()
+	var Crowd = load("res://scripts/crowd.gd")
+	var fwd := -p.global_transform.basis.z
+	var right := p.global_transform.basis.x
+	var c: Vector3 = p.position + fwd * 4.2
+	var angles: Array[float] = []
+	var dists: Array[float] = []
+	for i in 9:  # they came from the far side, bunched up
+		var a := atan2(fwd.z, fwd.x) + (i - 4) * 0.08
+		angles.append(a)
+		dists.append(3.0 + i * 0.2)
+	var slots: Array[Vector2] = Crowd.assign(angles, dists)
+	for i in slots.size():
+		var at: Vector3 = c + Vector3(cos(slots[i].x), 0, sin(slots[i].x)) * slots[i].y
+		var w = ms.spawn("brute" if i == 3 else "walker", at)
+		var to: Vector3 = c - w.position
+		w.rotation.y = atan2(-to.x, -to.z)
+		w.set_physics_process(false)
+		w._anim_t = i * 1.1
+		w._animate(0.0, 0.6)
+		if i % 3 == 0:
+			w._attack_t = 0.35
+			w._animate(0.0, 0.3)
+	var r = ms.spawn("runner", c + right * 3.6 + fwd * 1.2)
+	var rf: Vector3 = Crowd.flank_point(c, -fwd, 1.0) - r.position
+	r.rotation.y = atan2(-rf.x, -rf.z)
+	r.set_physics_process(false)
+	r._anim_t = 0.8
+	r._animate(0.0, 6.0)
+	var h = ms.spawn("runner", c - right * 3.4 + fwd * 1.0)
+	var hf: Vector3 = c - h.position
+	h.rotation.y = atan2(-hf.x, -hf.z)
+	h.retreat_t = 1.0
+	h._lean = 0.12
+	h.set_physics_process(false)
+	h._anim_t = 2.0
+	h._animate(0.0, 3.0)
+	h._model.rotation.x = 0.16
+	var sp = ms.spawn("spitter", c + fwd * 4.5 + right * 3.0)
+	var sf: Vector3 = c - sp.position
+	sp.rotation.y = atan2(-sf.x, -sf.z)
+	sp._lean = -0.14
+	sp.set_physics_process(false)
+	sp._animate(0.0, 1.4)
+
+
 func _types_sample(p: Node3D) -> void:
 	var ms = main.mutants
 	ms.clear()

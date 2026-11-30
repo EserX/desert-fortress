@@ -2,7 +2,7 @@
 
 A 3D low-poly survival and fortress-defence game for Linux, made with Godot 4.5. Scavenge the desert by day, build and arm a fortress around the flag, and survive a bigger mutant wave every night. Each night pays cash you spend at the shop terminal on supplies, weapons, drone deliveries and base upgrades. Now also: turning the desert green from a main well at the centre, farming it and selling the harvest at the market, and hunting the animals the green land draws in (by night the water draws the mutants); claiming hidden oases as outposts, and green milestones that end with the rain coming back (then free play). A peaceful mode leaves out the mutants altogether.
 
-**Current version: v2.22.1.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
+**Current version: v2.22.2.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
 
 ## Play (Linux Mint)
 
@@ -129,12 +129,12 @@ In Peaceful mode sandstorms still blow (and fill holes) but bring no mutants, an
 
 **Weapons.** Melee costs stamina. Guns are loud and bring mutants running. Hold **right click** to aim (the rifle has a scope, the assault rifle a red dot), **R** reloads. Headshots do double damage. Six guns: the **pistol** (12 rounds of 9mm), **pump shotgun** (6 shells) and **hunting rifle** (5 rounds of 7.62, scoped) from the workbench or the counter, and three that only come by drone: the **SMG** (30 rounds of 9mm, automatic), the **assault rifle** (30 rounds of 7.62, automatic) and the **double-barrel shotgun** (2 shells, the hardest blast up close; it breaks open to reload). Automatic guns keep firing while you hold **left click**; a long burst spreads wider, so fire short bursts or aim. Bottom right: a pip for each round in the magazine (amber when it runs low), SEMI or AUTO, and a bar while reloading. The four ticks round the aim point open up to show where your shots can land.
 
-**Throwing.** Hold a **stone**, a **molotov** or a **pipe bomb** and hold **left click** to draw back; let go to throw. The longer you hold (up to about a second), the further it flies. Everything flies in an arc and bounces off walls and the ground.
+**Throwing.** Hold a **stone**, a **molotov** or a **pipe bomb** and hold **left click** to draw back; let go to throw. The longer you hold (up to about a second), the further it flies. Everything flies in an arc and bounces off walls and the ground; a stone digs into the sand and tumbles to a stop within a second or two of landing.
 - **Stone:** bruises and shoves a mutant (or an animal) it hits hard, then lies where it stopped; pick it up again with **E** (stones landing close together make one pile).
 - **Molotov** (workbench: 1 fuel can, 1 cloth, 2 water bottles for 2): breaks on the first thing it hits and leaves a pool of fire for 8 seconds that burns and slows mutants. Thrown at a **nest** (within about 4 m) it sets it alight, no fuel can needed. Don't stand in it.
 - **Pipe bomb** (workbench tier 2: 2 scrap, 4 nails, 1 fuel can): bounces and rolls, and blows up 2.5 seconds after you throw it, harder than a landmine (it hurts you too, and your own walls within 3.5 m). It also burns out a nest close by.
 
-Dropped bags (**Q**) are tossed a step ahead, fall and roll, and blasts throw them about.
+Dropped bags (**Q**) are tossed a step ahead, fall and roll, and blasts throw them about. Dead mutants go down the way the killing blow pushed them: a hard one (the sledgehammer, a shotgun up close, a blast) knocks them straight off their feet; they come to rest lying along the dune or floor under them, and fall into a hole if you dig the sand out from under them.
 
 **Defences.** Spike barricades, spike strips, barbed wire (slows them) and landmines. An electric fence and floodlights need power from a fuel generator (fuel cans come from car trunks): within 4 m they plug straight in, further away they need a **cable**. Make cable at the workbench (1 scrap, 1 cloth for 6), hold it, left click the generator and then the light, fence, **power switch** or turret (a cable costs one per 2 m, 24 m at most; right click takes a piece's cables back up). Power passes through switches only when they are on (E). A turret on power turns and fires 40% faster. At night an open gate closes by itself 8 seconds after you leave it, and **R** locks a shut metal door (locked, it takes half damage). A fire pit burns mutants that walk through it. Auto-turrets stand on tall masts and shoot anything they can see within 22 m, over your walls, using the 9mm rounds you load into them with **E**.
 

@@ -3809,7 +3809,12 @@ func _process(_delta: float) -> bool:
 			_check_acid(false)
 		6485:
 			_check_acid(true)
-		6495:
+			_start_corpses()
+		6715:
+			_check_corpses()
+		6810:
+			_check_corpse_drop()
+		6815:
 			_test_quiet_quit()
 			for e in catcher.errors:
 				print("  ERROR ", e)
@@ -6949,6 +6954,8 @@ func _check_throws() -> void:
 	check(missed.is_empty(), "every one of %d full-speed stones hurts the walker it hits (%d did no harm)" % [throw.row.size(), missed.size()])
 	check(throw.quiet_w.health < 100.0, "a stone hurts a walker even when its touch isn't reported (%.0f left)" % throw.quiet_w.health)
 	check(not th.flying.any(func(r): return r.node == throw.stone) and main.loot.drops.values().any(func(d): return d.items.has("stone")), "and then lies on the sand as a stone")
+	var rolling: Array = th.flying.filter(func(r): return r.item == "stone")
+	check(rolling.is_empty(), "all 18 thrown stones have tumbled to a stop within 3 s, none still skipping over the sand (%d moving)" % rolling.size())
 	check(throw.fire_in.health < 40.0, "a molotov's fire burns a walker standing in it (%.0f left)" % throw.fire_in.health)
 	check(is_equal_approx(throw.fire_out.health, 100.0), "but not one 6 m away")
 	check(th.fires.size() == 1, "the fire is still burning after 3 s")
@@ -9912,3 +9919,120 @@ func _test_presets() -> void:
 	s.show_fps = fps_on
 	s.set_value("quality", q)
 	s.set_value("render_scale", rs)
+
+
+## v2.19.3: corpses come to rest on what is under them.
+var corpse := {}
+
+## A spot on a dune slope (0.35-0.7 m per m, about the same 1.5 m each way).
+func _corpse_slope() -> Dictionary:
+	var t = main.terrain
+	var best := {}
+	for ix in 30:
+		for iz in 30:
+			var x := -150.0 + ix * 5.0
+			var z := -150.0 + iz * 5.0
+			var gr := func(px: float, pz: float) -> Vector2:
+				return Vector2(t.surface_height(px + 0.5, pz) - t.surface_height(px - 0.5, pz), t.surface_height(px, pz + 0.5) - t.surface_height(px, pz - 0.5))
+			var g: Vector2 = gr.call(x, z)
+			if g.length() < 0.35 or g.length() > 0.7:
+				continue
+			var even := true
+			for o in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2)]:
+				if (gr.call(x + o.x, z + o.y) - g).length() > 0.12:
+					even = false
+			if even and (best.is_empty() or g.length() > best.s):
+				best = {"p": Vector3(x, t.surface_height(x, z), z), "down": Vector3(-g.x, 0, -g.y).normalized(), "s": g.length()}
+	return best
+
+
+## Head and middle of a lying body over the ground under them (+ above).
+func _corpse_gaps(m) -> Vector2:
+	var mdl: Node3D = m.body.model
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	var out := Vector2.ZERO
+	var i := 0
+	for h in [1.55, 0.8]:
+		var p: Vector3 = mdl.global_transform * Vector3(0, h, 0)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 3, 0), p - Vector3(0, 4, 0), 1))
+		var gy: float = hit.position.y if hit else main.terrain.surface_height(p.x, p.z)
+		out[i] = p.y - 0.12 - gy  # 0.12: about half the body's thickness
+		i += 1
+	return out
+
+
+func _start_corpses() -> void:
+	var ms = main.mutants
+	ms.clear()
+	main.building.load_data([])
+	var t = main.terrain
+	main.player.position = Vector3(0, t.surface_height(0, 60), 60)
+	corpse = {"slope": _corpse_slope(), "on": []}
+	var sl: Dictionary = corpse.slope
+	check(not sl.is_empty(), "the world has a dune slope to die on")
+	if sl.is_empty():
+		return
+	var down: Vector3 = sl.down
+	var across := Vector3(-down.z, 0, down.x)
+	var k := 0
+	for n in ["downhill", "uphill", "across"]:
+		var dir: Vector3 = {"downhill": down, "uphill": -down, "across": across}[n]
+		var m = ms.spawn("walker", sl.p + across * (k - 1) * 3.0)
+		m.take_hit(9999.0, m.global_position + Vector3(0, 1.2, 0), dir, 0.5)
+		corpse.on.append([n, m])
+		k += 1
+	# One on flat sand in the base, where the sand will be dug from under it.
+	corpse.dug = ms.spawn("walker", Vector3(12, t.surface_height(12, -14), -14))
+	corpse.dug.take_hit(9999.0, corpse.dug.global_position + Vector3(0, 1.2, 0), Vector3.RIGHT, 0.5)
+	# A sledgehammer kill: off its feet at once and lifted as it is thrown.
+	var sh = ms.spawn("walker", Vector3(-12, t.surface_height(-12, 30), 30))
+	var y0: float = sh.global_position.y
+	var W = load("res://scripts/melee.gd").WEAPONS
+	sh.take_hit(9999.0, sh.global_position + Vector3(0, 1.2, 0), Vector3.RIGHT, W.sledgehammer.knock, 0.0)
+	check(sh.velocity.y > 0.5, "a sledgehammer kill lifts the body off its feet (%.1f m/s up)" % sh.velocity.y)
+	var soft = ms.spawn("walker", Vector3(-16, t.surface_height(-16, 30), 30))
+	soft.take_hit(9999.0, soft.global_position + Vector3(0, 1.2, 0), Vector3.RIGHT, 0.5)
+	check(soft.velocity.y <= 0.0 and sh.body._buckle < soft.body._buckle * 0.5 and sh.body._fall_time < soft.body._fall_time,
+		"a hard blow knocks it over at once and faster (knees %.2f s vs %.2f s, fall %.2f s vs %.2f s); a soft one doesn't lift it" % [sh.body._buckle, soft.body._buckle, sh.body._fall_time, soft.body._fall_time])
+	corpse.sledge = sh
+	corpse.sledge_from = sh.global_position
+
+
+func _check_corpses() -> void:
+	if corpse.slope.is_empty():
+		return
+	var bad := []
+	for e in corpse.on:
+		var g: Vector2 = _corpse_gaps(e[1])
+		if absf(g.x) > 0.3 or absf(g.y) > 0.25:
+			bad.append("%s: head %+.2f, middle %+.2f" % [e[0], g.x, g.y])
+	check(bad.is_empty(), "on a dune slope (%.2f m per m) corpses lie along the sand, falling uphill, downhill or across, not sticking out of it or into it %s" % [corpse.slope.s, bad])
+	var sh = corpse.sledge
+	var thrown: float = sh.global_position.distance_to(corpse.sledge_from)
+	var gs: Vector2 = _corpse_gaps(sh)
+	check(thrown > 0.8 and absf(gs.x) < 0.2, "the sledgehammer threw it %.1f m and it lies flat on the sand (head %+.2f)" % [thrown, gs.x])
+	# Now dig the sand out from under the settled one in the base.
+	var d = corpse.dug
+	corpse.dug_y = d.global_position.y
+	var fp: Vector3 = d.global_position
+	corpse.cells = []
+	for dx in [-1.0, 0.0, 1.0, 2.0]:
+		for dz in [-1.0, 0.0, 1.0]:
+			for i in 4:
+				main.terrain.dig(fp.x + dx, fp.z + dz)
+			corpse.cells.append(Vector2(fp.x + dx, fp.z + dz))
+
+
+func _check_corpse_drop() -> void:
+	var d = corpse.get("dug")
+	if d == null:
+		return
+	var p: Vector3 = d.global_position
+	var sand: float = main.terrain.surface_height(p.x, p.z)
+	var g: Vector2 = _corpse_gaps(d)
+	check(corpse.dug_y - p.y > 0.6 and absf(p.y - sand) < 0.15 and absf(g.x) < 0.25,
+		"a corpse whose sand is dug away falls into the hole instead of hanging in the air (fell %.2f m, feet %+.2f, head %+.2f)" % [corpse.dug_y - p.y, p.y - sand, g.x])
+	for c in corpse.cells:
+		for i in 4:
+			main.terrain.fill(c.x, c.y)
+	main.mutants.clear()

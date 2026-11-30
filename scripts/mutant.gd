@@ -72,6 +72,8 @@ const WRECKERS := ["brute", "behemoth"]
 const LAYER := 8           # physics layer 4: mutants
 const GRAVITY := 18.0
 const CORPSE_SECONDS := 25.0
+const CORPSE_TILT_MAX := 0.7   # a corpse lies along slopes up to this steep (radians, ~40°)
+const DEATH_LIFT_FROM := 4.5   # a killing blow harder than this (m/s) lifts the body off its feet
 const SPIKE_DAMAGE := 8.0   # a mutant hurts itself this much clawing at a spike barricade
 const SMELL := 30.0         # wave mutants know where you are this close, walls or not
 ## Pits: a steep sand wall up to CLIMB_MAX high is climbed slowly ("climb" in m/s);
@@ -212,6 +214,8 @@ var _attack_t := -1.0         # time into the current attack, or -1
 var _cooldown := 0.0
 var _anim_t := 0.0
 var _dead_t := 0.0
+var _rest_check := 0.0        # dead: seconds to the next "is anything still under it?" check
+var _sliding_off := false     # dead: the ground went from under it, it is falling again
 var _stuck_t := 0.0
 var _side_t := 0.0
 var _side := 1.0
@@ -297,6 +301,7 @@ func crumble() -> void:
 	collision_mask = 1
 	_dead_t = CORPSE_SECONDS - 4.0
 	body.start_death(Vector3.FORWARD, true)  # sinks to its knees, then falls on its face
+	_fit_ground()
 
 
 ## True if a hit at this point is on the head (the top of the body).
@@ -416,10 +421,59 @@ func _die(dir: Vector3) -> void:
 	collision_layer = 0
 	collision_mask = 1
 	_play("death", 0.8)
-	# Topple the way the blow pushed it, pivoting at the feet.
+	# Topple the way the blow pushed it, pivoting at the feet. A hard blow
+	# (v2.19.3: a sledgehammer, a shotgun up close, a blast) knocks it off its
+	# feet: it goes over at once and is lifted a little as it is thrown.
 	_model.position.z = 0.0
-	body.start_death(global_transform.basis.inverse() * dir)
+	var k := Vector2(knock.x, knock.z).length()
+	var lift := clampf((k - DEATH_LIFT_FROM) * 0.6, 0.0, 2.6)
+	if lift > 0.0 and velocity.y > -1.0:
+		velocity.y = maxf(velocity.y, lift)
+		_launched = true
+	body.start_death(global_transform.basis.inverse() * dir, false, clampf((k - 3.0) / 6.0, 0.0, 1.0))
+	_fit_ground()
 	died.emit(self)
+
+
+## v2.19.3: looks at the ground the body will lie on (a few rays down along
+## the way it falls) and tells the body how it slopes, so a corpse lies on a
+## dune or a pit edge instead of sticking out of it or into it. Runs when it
+## dies and each time it comes to rest again (a few times per corpse).
+func _fit_ground() -> void:
+	if not is_inside_tree() or body == null:
+		return
+	var rb := global_transform.basis.orthonormalized()
+	var d: Vector3 = rb * body.death_dir()
+	d.y = 0.0
+	if d.length() < 0.01:
+		return
+	d = d.normalized()
+	var side := Vector3(-d.z, 0.0, d.x)
+	var p := global_position
+	var l := 0.75 * float(stats.scale.y)
+	var space := get_world_3d().direct_space_state
+	var h0 := _ground_y(space, p, p.y)
+	var hm := _ground_y(space, p + d * l, h0)
+	var ha := _ground_y(space, p + d * l * 2.0, hm)
+	var hl := _ground_y(space, p + d * l + side * 0.4, hm)
+	var hr := _ground_y(space, p + d * l - side * 0.4, hm)
+	var along := ((hm - h0) / l + (ha - h0) / (l * 2.0)) * 0.5
+	var across := (hl - hr) / 0.8
+	var n: Vector3 = (Vector3.UP - d * along - side * across).normalized()
+	var tilt := acos(clampf(n.y, -1.0, 1.0))
+	if tilt > CORPSE_TILT_MAX:  # a cliff or pit: don't stand it on its head
+		var flat := Vector3(n.x, 0.0, n.z).normalized()
+		n = (Vector3.UP * cos(CORPSE_TILT_MAX) + flat * sin(CORPSE_TILT_MAX)).normalized()
+	body.ground_tilt = Quaternion(Vector3.UP, rb.inverse() * n)
+	body.ground_drop = clampf(h0 - p.y, -0.35, 0.0)
+
+
+## Height of the first solid thing (the sand, a floor, a foundation) under
+## p, looking from a little above it; fallback when nothing is there.
+func _ground_y(space: PhysicsDirectSpaceState3D, p: Vector3, fallback: float) -> float:
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.9, 0), p - Vector3(0, 2.5, 0), 1)
+	var hit := space.intersect_ray(q)
+	return hit.position.y if hit else fallback
 
 
 func _set_state(s: State) -> void:
@@ -656,7 +710,20 @@ func _physics_process(delta: float) -> void:
 	if is_dead():
 		_dead_t += delta
 		_pose_dead(delta)
-		if _dead_t < 3.0 and (knock != Vector3.ZERO or not is_on_floor()):
+		var moving := _dead_t < 3.0 and (knock != Vector3.ZERO or not is_on_floor())
+		if not moving and _dead_t >= 3.0 and _dead_t < CORPSE_SECONDS:
+			# v2.19.3: a settled body falls again when what it lay on goes
+			# (a dug hole, a floor knocked down). Checked a few times a
+			# second per corpse (a few dozen at most), not every frame.
+			_rest_check -= delta
+			if _sliding_off:
+				moving = true
+			elif _rest_check <= 0.0:
+				_rest_check = 0.3
+				if not test_move(global_transform, Vector3(0, -0.08, 0)):
+					_sliding_off = true
+					moving = true
+		if moving:
 			# The blow that killed it (or a blast) throws the body.
 			knock *= exp(-(KNOCK_GRIP if is_on_floor() else KNOCK_AIR_GRIP) * delta)
 			if knock.length() < 0.05:
@@ -671,6 +738,9 @@ func _physics_process(delta: float) -> void:
 				velocity.y -= GRAVITY * delta
 			_launched = false
 			move_and_slide()
+			if is_on_floor() and (knock == Vector3.ZERO or _sliding_off):
+				_sliding_off = false
+				_fit_ground()  # come to rest: lie along what it lies on now
 		if _dead_t > CORPSE_SECONDS:
 			position.y -= delta * 0.3
 			if _dead_t > CORPSE_SECONDS + 6.0:

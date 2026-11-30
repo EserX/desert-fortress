@@ -48,6 +48,8 @@ var shots := [
 	{"name": "14e_impacts_dusk", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.22, "hour": 19.5, "materials": 0, "impacts": true},
 	{"name": "14f_collapse", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.18, "hour": 16.3, "materials": 0, "collapse": true, "wait": 0.35},  # v2.19.1: mid-fall
 	{"name": "14g_collapse_settled", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.25, "hour": 16.3, "materials": 0, "collapse": true, "wait": 3.0},
+	{"name": "23f_corpses_slope", "pos": Vector3(0, 0, 0), "yaw": 0.0, "pitch": 0.0, "hour": 16.4, "corpses": true, "wait": 3.0},  # v2.19.3: bodies lie along a dune
+	{"name": "23g_corpses_falling", "pos": Vector3(0, 0, 0), "yaw": 0.0, "pitch": 0.0, "hour": 16.4, "corpses": true, "wait": 0.25},
 	{"name": "14h_collapse_dusk", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.18, "hour": 19.5, "materials": 0, "collapse": true, "wait": 0.3},
 	{"name": "14c_damage", "pos": Vector3(6.0, 0, 21.0), "yaw": 0.0, "pitch": -0.1, "hour": 11.0, "materials": 1},
 	{"name": "15_base", "pos": Vector3(1, 0, 10), "yaw": PI + 0.15, "pitch": -0.12, "hour": 16.0, "base": true, "zone": true},
@@ -225,6 +227,9 @@ func _process(_d: float) -> bool:
 		return false
 	if frame % 20 == 1 and s.get("collapse", false):
 		_collapse_sample()
+		_wait_left = float(s.get("wait", 0.0))
+	if frame % 20 == 1 and s.get("corpses", false):
+		_corpses_sample(p)
 		_wait_left = float(s.get("wait", 0.0))
 	if frame % 20 == 0:
 		for tw in _frozen:
@@ -831,6 +836,38 @@ func _materials_sample(which: int) -> void:
 
 ## v2.19.1: the row of walls (each material) and its foundations broken at
 ## once, so their rubble falls; a "wait" shot lets it land and settle first.
+## v2.19.3: walkers killed on a dune slope (falling down, up and across it),
+## one by a sledgehammer-hard blow; the camera looks across the slope.
+func _corpses_sample(p: Node3D) -> void:
+	var ms = main.mutants
+	ms.clear()
+	var t = main.terrain
+	var best := {}
+	for ix in 30:
+		for iz in 30:
+			var x := -150.0 + ix * 5.0
+			var z := -150.0 + iz * 5.0
+			var g := Vector2(t.surface_height(x + 0.5, z) - t.surface_height(x - 0.5, z), t.surface_height(x, z + 0.5) - t.surface_height(x, z - 0.5))
+			if g.length() > 0.35 and g.length() < 0.7 and (best.is_empty() or g.length() > best.s):
+				best = {"p": Vector3(x, t.surface_height(x, z), z), "down": Vector3(-g.x, 0, -g.y).normalized(), "s": g.length()}
+	if best.is_empty():
+		return
+	var c: Vector3 = best.p
+	var down: Vector3 = best.down
+	var across := Vector3(-down.z, 0, down.x)
+	var kills := [[-3.2, -across, 8.0], [-1.6, down, 0.5], [0.0, -down, 0.5], [1.6, across, 0.5]]
+	for k in kills:
+		var m = ms.spawn("walker", c + across * float(k[0]))
+		m.take_hit(9999.0, m.global_position + Vector3(0, 1.2, 0), k[1], k[2])
+	# Look up the slope at them from downhill and to one side.
+	var from: Vector3 = c - across * 0.6 + down * 4.6 + across * 2.2
+	from.y = t.surface_height(from.x, from.z)
+	p.position = from
+	var aim: Vector3 = c - across * 0.2 + Vector3(0, 0.3, 0) - (from + Vector3(0, p.EYE_HEIGHT, 0))
+	p.rotation.y = atan2(-aim.x, -aim.z)
+	p.head.rotation.x = atan2(aim.y, Vector2(aim.x, aim.z).length())
+
+
 func _collapse_sample() -> void:
 	var b = main.building
 	for k in b.pieces.keys():

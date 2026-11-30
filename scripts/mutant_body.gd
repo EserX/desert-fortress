@@ -102,6 +102,13 @@ var _death_dir := Vector3.BACK
 var _buckle := 0.15     # seconds the knees give way before it topples
 var _fall_time := 0.55
 var _death_side := 1.0
+## v2.19.3: how the ground under a corpse lies (local to the mutant): the body
+## comes to rest along it instead of on a flat floor at its feet, and sinks by
+## ground_drop (<= 0) when its feet stood above the sand (a slope's high side).
+var ground_tilt := Quaternion.IDENTITY
+var ground_drop := 0.0
+var _tilt_now := Quaternion.IDENTITY
+var _drop_now := 0.0
 
 
 ## Builds the body under parent. seed picks the colour set and small
@@ -474,18 +481,40 @@ func _update_flash(delta: float) -> void:
 
 
 ## Starts the death fall: it goes over along dir (local, the way the blow
-## pushed it). slow: the dawn crumble (sinks to its knees first).
-func start_death(dir_local: Vector3, slow := false) -> void:
+## pushed it). slow: the dawn crumble (sinks to its knees first). strength
+## (0-1, v2.19.3): how hard the killing blow was; a hard one knocks it off its
+## feet at once (no buckling knees) and it goes over faster.
+func start_death(dir_local: Vector3, slow := false, strength := 0.0) -> void:
 	dying = true
 	death_t = 0.0
 	var d := Vector3(dir_local.x, 0, dir_local.z)
 	_death_dir = d.normalized() if d.length() > 0.01 else Vector3.BACK
-	_buckle = 0.55 if slow else 0.12 + 0.06 * (1.0 + _death_side)
-	_fall_time = 0.9 if slow else 0.55
+	var s := 0.0 if slow else clampf(strength, 0.0, 1.0)
+	_buckle = 0.55 if slow else (0.12 + 0.06 * (1.0 + _death_side)) * (1.0 - 0.75 * s)
+	_fall_time = 0.9 if slow else lerpf(0.55, 0.36, s)
+	ground_tilt = Quaternion.IDENTITY
+	ground_drop = 0.0
+	_tilt_now = Quaternion.IDENTITY
+	_drop_now = 0.0
 	_shout = 1.0
 	reach = NAN
 	paw = -1.0
 	climbing = false
+
+
+## Tips the model over by angle (radians) along the fall, laid onto the
+## ground under it as it goes over: the further over, the more it follows the
+## slope (standing, it stays upright).
+func _lie(angle: float, delta: float) -> void:
+	var k := clampf(delta * 10.0, 0.0, 1.0) if delta > 0.0 else 1.0
+	_tilt_now = _tilt_now.slerp(ground_tilt, k)
+	_drop_now = lerpf(_drop_now, ground_drop, k)
+	if _tilt_now.is_equal_approx(ground_tilt):
+		_tilt_now = ground_tilt
+	var f := clampf(angle / 1.48, 0.0, 1.0)
+	var axis := Vector3.UP.cross(_death_dir).normalized()
+	model.basis = Basis(Quaternion.IDENTITY.slerp(_tilt_now, f)) * Basis(axis, angle)
+	model.position.y = _drop_now * f
 
 
 ## How far over it is (radians) t seconds into the fall: knees give way,
@@ -502,17 +531,23 @@ func fall_angle(t: float) -> float:
 	return a
 
 
+## The way it fell (local, flat).
+func death_dir() -> Vector3:
+	return _death_dir
+
+
 ## Poses the fall at its own time; runs every frame while it is dying (the
-## corpse stays still once it has settled, after ~2 s).
+## corpse stays still once it has settled, after ~2 s, unless the ground
+## under it changes: then it eases onto the new ground).
 func pose_dead(delta: float) -> void:
 	death_t += delta
 	var t := death_t
 	if t > 2.5 and delta > 0.0:
 		_update_flash(delta)
+		if not _tilt_now.is_equal_approx(ground_tilt) or not is_equal_approx(_drop_now, ground_drop):
+			_lie(fall_angle(t), delta)
 		return
-	var axis := Vector3.UP.cross(_death_dir).normalized()
-	var angle := fall_angle(t)
-	model.basis = Basis(axis, angle)
+	_lie(fall_angle(t), delta)
 	var buckle := clampf(t / maxf(_buckle, 0.01), 0.0, 1.0)
 	var landed := clampf((t - _buckle - _fall_time) / 0.25, 0.0, 1.0)
 	# Knees give way, then the legs go slack as it lies there.

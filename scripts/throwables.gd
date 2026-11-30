@@ -27,6 +27,8 @@ const UP_TILT := 0.12          # throws leave a little above the crosshair
 const STONE_HIT_SPEED := 5.0   # m/s a stone needs to hurt
 const SWEEP_AHEAD := 0.15     # m the stone sweep looks past its next move (contact margin and more)
 const STONE_SETTLE := 0.4      # m/s: slower than this a stone is lying still
+const STONE_GROUND_DAMP := 2.2      # a stone's damping once it has touched something...
+const STONE_GROUND_SPIN_DAMP := 5.0 # ...and of its spin (in the air: none, and 1.5)
 const MAX_FLIGHT := 8.0        # seconds before anything still moving lands anyway
 const SPEED_FRAMES := 3       # a hit is judged on the fastest of the last few physics frames
 const MERGE_DIST := 1.0        # a landed stone joins a stone pile this close
@@ -277,6 +279,12 @@ func _physics_process(delta: float) -> void:
 				if (rec.age > 0.5 and body.linear_velocity.length() < STONE_SETTLE) or rec.age > MAX_FLIGHT:
 					land_stone(rec)
 					continue
+				if body.get_contact_count() > 0 and body.linear_damp < STONE_GROUND_DAMP:
+					# v2.19.3: once it touches the sand (or a wall, a mutant) it
+					# digs in and tumbles to a stop in a second or two, instead of
+					# skipping on over the dunes for 3-4 s like a ball.
+					body.linear_damp = STONE_GROUND_DAMP
+					body.angular_damp = STONE_GROUND_SPIN_DAMP
 				_sweep_stone(rec, delta)
 			"molotov":
 				if rec.age > MAX_FLIGHT:

@@ -3453,6 +3453,8 @@ func _process(_delta: float) -> bool:
 		_track_move_feel()
 	if frame > 4590 and frame < 5730:
 		_track_crowd()
+	if frame > 5730 and frame < 6495:
+		_track_attacks()
 	match frame:
 		2:
 			check(main.has_method("collect_save_data") and player != null, "game scripts compiled and the world was built")
@@ -3764,7 +3766,31 @@ func _process(_delta: float) -> bool:
 			_start_line_of_fire()
 		5730:
 			_check_line_of_fire()
-		5740:
+			_test_attack_maths()
+			_start_swing("stand")
+		5775:
+			_check_swing("stand")
+			_start_swing("circle")
+		5820:
+			_check_swing("circle")
+			_start_swing("back")
+		5865:
+			_check_swing("back")
+			_start_charge(false)
+		6000:
+			_check_charge(false)
+			_start_charge(true)
+		6200:
+			_check_charge(true)
+			_start_slam()
+		6265:
+			_check_slam()
+			_start_acid()
+		6280:
+			_check_acid(false)
+		6485:
+			_check_acid(true)
+		6495:
 			_test_quiet_quit()
 			for e in catcher.errors:
 				print("  ERROR ", e)
@@ -8786,3 +8812,217 @@ func _check_line_of_fire() -> void:
 	check(r.retreat_t == 0.0 and d < crowd.get("runner_far", 0.0), "then comes at you again (now %.1f m)" % d)
 	check(not is_instance_valid(crowd.glob) and is_equal_approx(crowd.friend.health, crowd.friend_hp), "a glob that hits a friend splashes on it and does no harm")
 	main.mutants.clear()
+
+
+## v2.15: the maths behind swings, turning while winding up, the Spitter's
+## lead and the Brute's charge range, plus the wind-up pose.
+func _test_attack_maths() -> void:
+	var A = load("res://scripts/attacks.gd")
+	var M = main.mutants.Mutant
+	var o := Vector3.ZERO
+	var f := Vector3(0, 0, -1)
+	check(A.in_swing(o, f, Vector3(0, 0, -1.8), 1.7, 50.0) and not A.in_swing(o, f, Vector3(0, 0, -2.2), 1.7, 50.0), "a swing reaches its reach plus your half-width, not further")
+	check(not A.in_swing(o, f, Vector3(1.3, 0, -0.4), 1.7, 50.0) and not A.in_swing(o, f, Vector3(0, 0, 1.2), 1.7, 50.0), "it misses you beside or behind it")
+	check(A.in_swing(o, f, Vector3(0.9, 0, -1.2), 1.7, 50.0) and not A.in_swing(o, f, Vector3(0, 2.5, -1.0), 1.7, 50.0), "it hits a little to the side, not someone on a roof above")
+	var yaw: float = A.turn_toward(0.0, PI * 0.9, 0.1)
+	check(is_equal_approx(yaw, 0.1) and is_equal_approx(A.turn_toward(0.0, -0.05, 0.1), -0.05), "winding up, it turns by at most its turn rate")
+	check(A.turn_toward(3.0, -3.0, 0.5) > 3.0, "and the short way round")
+	var from := Vector3(0, 1.5, 0)
+	var still: Vector3 = A.lead_point(from, Vector3(0, 1, -12), Vector3.ZERO, 15.0)
+	check(still.is_equal_approx(Vector3(0, 1, -12)), "a Spitter aims straight at you when you stand still")
+	# You run sideways at 4.5 m/s, 12 m away: the glob must come down where you will be.
+	var pos := Vector3(0, 1, -12)
+	var vel := Vector3(4.5, 0, 0)
+	var aim: Vector3 = A.lead_point(from, pos, vel, 15.0)
+	var lv: Vector3 = M.launch_velocity(from, aim, 15.0)
+	var t: float = A.flight_time(from, aim, 15.0)
+	var lands := from + lv * t + Vector3(0, -0.5 * 9.8 * t * t, 0)
+	var you := pos + vel * t
+	var unled: float = (pos - you).length()
+	check(lands.distance_to(you) < 0.4 and unled > 2.0, "leading you, it lands %.2f m from where you are (aiming at you would miss by %.1f m)" % [lands.distance_to(you), unled])
+	check(A.lead_point(from, pos, Vector3(40, 0, 0), 15.0).distance_to(pos) <= A.LEAD_MAX + 0.01, "it leads by %.0f m at most" % A.LEAD_MAX)
+	check(A.wants_charge(o, Vector3(0, 0, -9)) and not A.wants_charge(o, Vector3(0, 0, -3)) and not A.wants_charge(o, Vector3(0, 0, -20)) and not A.wants_charge(o, Vector3(0, 3, -9)), "a Brute charges from %.0f to %.0f m on level ground" % [A.CHARGE_MIN, A.CHARGE_MAX])
+	var wind: Vector3 = M.attack_pose(0.9, 0.55)
+	var blow: Vector3 = M.attack_pose(1.0 + 0.12 / 0.55, 0.55)
+	check(wind.x > 1.3 and wind.y > 0.1 and wind.z > 0.8, "winding up: arms raised high, leaning back, eyes flaring")
+	check(blow.x < 0.0 and blow.y < 0.0, "the blow: arms slam down and it lunges forward")
+	check(M.TYPES.walker.windup >= 0.5 and M.TYPES.runner.windup >= 0.3, "wind-ups are long enough to see (walker %.2f s, runner %.2f s)" % [M.TYPES.walker.windup, M.TYPES.runner.windup])
+
+
+var atk := {}
+
+## A walker 1.3 m in front of you starts a swing; you stand still, circle
+## round it or back off.
+func _start_swing(how: String) -> void:
+	var ms = main.mutants
+	ms.clear()
+	main.day_night.restore(main.day_night.day, 11.0)
+	var player = main.player
+	player.position = _crowd_spot(60, 60)
+	player.velocity = Vector3.ZERO
+	var w = ms.spawn("walker", Vector3(60, 0, 61.3))
+	w.rotation.y = 0.0  # facing -z, at you
+	w._set_state(w.State.CHASE)
+	w.state = w.State.ATTACK
+	w._attack_t = 0.0
+	atk = {"kind": how, "w": w, "hits": 0, "t": 0.0, "eyes": 0.0}
+	w.attacked.connect(func(_d, _f, _k): atk.hits += 1)
+
+
+func _check_swing(how: String) -> void:
+	var w = atk.w
+	match how:
+		"stand":
+			check(w.swings == 1 and atk.hits == 1, "a walker's swing hits you if you stand still (%d of %d)" % [atk.hits, w.swings])
+			check(atk.eyes > 8.0, "its eyes flare as it winds up (glow %.1f)" % atk.eyes)
+		"circle":
+			check(w.swings == 1 and atk.hits == 0, "stepping round it as it winds up gets you out of the swing (%d hits)" % atk.hits)
+		"back":
+			check(w.swings == 1 and atk.hits == 0, "so does stepping back out of reach (%d hits)" % atk.hits)
+	main.mutants.clear()
+
+
+## A Brute 10 m in front of you, in plain sight. dodge: you step aside once it rushes.
+func _start_charge(dodge: bool) -> void:
+	var ms = main.mutants
+	ms.clear()
+	var player = main.player
+	player.position = _crowd_spot(60, 60)
+	player.velocity = Vector3.ZERO
+	player.knock = Vector3.ZERO  # the last charge threw you
+	var b = ms.spawn("brute", Vector3(60, 0, 70))
+	b.rotation.y = 0.0
+	b._set_state(b.State.CHASE)
+	b._charge_cd = 0.0
+	atk = {"kind": "charge", "dodge": dodge, "b": b, "hits": 0, "dmg": 0.0, "pawed": 0, "rush_start": -1.0, "rush_end": Vector3.ZERO, "t": 0.0, "max_speed": 0.0}
+	b.attacked.connect(func(d, _f, _k):
+		atk.hits += 1
+		atk.dmg = d)
+
+
+func _check_charge(dodge: bool) -> void:
+	var b = atk.b
+	if not dodge:
+		check(atk.pawed >= 40, "a Brute that sees you lowers its head and paws the sand before charging (%.2f s)" % (atk.pawed / 60.0))
+		check(atk.max_speed > 7.0, "then rushes at you (%.1f m/s)" % atk.max_speed)
+		check(atk.hits == 1 and atk.dmg > b.stats.damage, "the charge hits you hard (%.0f, a punch is %.0f)" % [atk.dmg, b.stats.damage])
+	else:
+		check(atk.hits == 0, "stepping aside as it rushes makes it miss (%d hits)" % atk.hits)
+		check(b._charge_cd > 0.0 and b.charge_phase != 2, "and it can't charge again at once (%.1f s; %s, rushed %s)" % [b._charge_cd, b.debug_line(), str(atk.rush_start > 0.0)])
+	main.mutants.clear()
+
+
+## A Brute rushing head-first into a concrete wall, you far behind it.
+func _start_slam() -> void:
+	var ms = main.mutants
+	var b = main.building
+	ms.clear()
+	b.load_data([])
+	var player = main.player
+	player.position = _crowd_spot(60, 20)
+	var slot := {"kind": "edge", "cx": 30, "cz": 30, "dir": 0, "level": 0}
+	var key: String = b.place("wall", slot, b.evaluate("wall", slot).y, false, 2)
+	var node: Node3D = b.pieces[key].node
+	var n: Vector3 = node.global_transform.basis.z
+	n = Vector3(n.x, 0, n.z).normalized()
+	var br = ms.spawn("brute", node.global_position + n * 3.5)
+	br.rotation.y = atan2(n.x, n.z)  # facing the wall
+	br._set_state(br.State.CHASE)
+	br.state = br.State.CHARGE
+	br.charge_phase = 2
+	br._charge_t = 0.0
+	br._charge_dir = -n
+	atk = {"kind": "slam", "b": br, "key": key, "hp": b.pieces[key].hp, "stunned": false}
+
+
+func _check_slam() -> void:
+	var b = main.building
+	var br = atk.b
+	var hp: float = b.pieces[atk.key].hp if b.pieces.has(atk.key) else 0.0
+	var want: float = br.stats.wall_damage * br.Attacks.CHARGE_WALL
+	check(absf(atk.hp - hp - want) < 1.0, "a Brute charging into a wall slams it hard (%.0f of %.0f hp, wants %.0f)" % [atk.hp - hp, atk.hp, want])
+	check(atk.stunned, "and stands stunned for a moment")
+	main.mutants.clear()
+
+
+## Globs of acid: one into a wall, one into the sand next to you.
+func _start_acid() -> void:
+	var b = main.building
+	var ms = main.mutants
+	for s in get_nodes_in_group_safe("acid_splats"):
+		s.queue_free()
+	var node: Node3D = b.pieces[atk.key].node
+	var n: Vector3 = node.global_transform.basis.z
+	n = Vector3(n.x, 0, n.z).normalized()
+	b.pieces[atk.key].hp = b.max_hp(b.pieces[atk.key])
+	var g = load("res://scripts/spit.gd").new()
+	g.velocity = -n * 12.0
+	g.target = main.player
+	g.building = b
+	g.wall_damage = 25.0
+	ms.add_child(g)
+	g.global_position = node.global_position + n * 1.5 + Vector3(0, 0.3, 0)
+	var player = main.player
+	var g2 = load("res://scripts/spit.gd").new()
+	g2.velocity = Vector3(0, -10, 0)
+	g2.target = player
+	g2.building = b
+	ms.add_child(g2)
+	g2.global_position = player.global_position + Vector3(0.9, 1.2, 0)
+	atk = {"kind": "acid", "key": atk.key, "hp": b.pieces[atk.key].hp, "splash": 0.0}
+	g2.hit_player.connect(func(d, _f): atk.splash += d)
+
+
+func get_nodes_in_group_safe(g: String) -> Array:
+	return root.get_tree().get_nodes_in_group(g)
+
+
+func _check_acid(late: bool) -> void:
+	var b = main.building
+	var rec: Dictionary = b.pieces[atk.key]
+	var lost: float = atk.hp - rec.hp
+	var splats: Array = get_nodes_in_group_safe("acid_splats").filter(func(s): return s.piece_key == atk.key)
+	if not late:
+		check(splats.size() == 1, "a glob that hits a wall leaves acid on it (%d)" % splats.size())
+		check(absf(lost - 15.0) < 0.5, "it eats 60%% of its damage in at once (%.1f of 25)" % lost)
+		check(get_nodes_in_group_safe("acid_splats").size() == 2, "a glob in the sand leaves acid there too")
+		check(absf(atk.splash - 14.0 * 0.4) < 0.1, "and splashes you when it lands beside you (%.1f)" % atk.splash)
+	else:
+		check(absf(lost - 25.0) < 0.5, "the acid eats in the rest over a few seconds (%.1f of 25)" % lost)
+		b.damage(atk.key, 99999.0)
+		check(not b.pieces.has(atk.key), "the wall is gone")
+		b.load_data([])
+		main.mutants.clear()
+
+
+func _track_attacks() -> void:
+	main.survival.health = main.survival.MAX
+	var player = main.player
+	var dt := 1.0 / 60.0
+	match atk.get("kind", ""):
+		"stand", "circle", "back":
+			var w = atk.w
+			atk.eyes = maxf(atk.eyes, w._eye.emission_energy_multiplier)
+			atk.t += dt
+			var c := Vector3(60, 0, 61.3)
+			if atk.kind == "circle":
+				var a: float = -PI * 0.5 + atk.t * 4.5 / 1.3  # round it at 4.5 m/s
+				player.position = Vector3(c.x + cos(a) * 1.3, player.position.y, c.z + sin(a) * 1.3)
+			elif atk.kind == "back":
+				player.position.z = 60.0 - atk.t * 4.0
+			player.velocity = Vector3.ZERO
+		"charge":
+			var b = atk.b
+			player.velocity = Vector3.ZERO
+			if b.charge_phase == 1:
+				atk.pawed += 1
+			if b.charge_phase == 2:
+				atk.max_speed = maxf(atk.max_speed, Vector2(b.velocity.x, b.velocity.z).length())
+				if atk.dodge and atk.rush_start < 0.0:
+					atk.rush_start = 1.0
+					player.position.x += 3.0  # a quick step to the side
+			if atk.hits == 0:
+				player.position.z = 60.0
+		"slam":
+			if atk.b.stagger_t > 0.3:
+				atk.stunned = true

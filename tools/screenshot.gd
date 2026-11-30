@@ -19,6 +19,7 @@ var _beat := 0                 # main loop heartbeat, read by the watchdog
 var _beat_mutex := Mutex.new()
 var _watchdog: Thread
 var _watch_on := true
+var _attack_wall := ""  # the wall 23c_attacks puts up, taken down at the next shot
 var _pre_bag := {}  # pockets before a "backpack" shot, put back after it
 const ObjectAnim = preload("res://scripts/object_anim.gd")
 var _frozen: Array = []  # moves held part-way for one shot (_freeze), ended at the next
@@ -49,6 +50,7 @@ var shots := [
 	{"name": "21_summary", "pos": Vector3(2, 0, 14), "yaw": 0.3, "pitch": -0.04, "hour": 6.4, "summary": true},
 	{"name": "22_breakin", "pos": Vector3(-5.0, 0, -0.5), "yaw": 0.25, "pitch": -0.1, "hour": 19.4, "breakin": true},
 	{"name": "23b_pack", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.5, "hour": 16.5, "pack": true},  # v2.13: mutant groups
+	{"name": "23c_attacks", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.09, "hour": 16.5, "attacks": true},  # v2.15: wind-ups, charge, acid
 	{"name": "23_types", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 16.5, "types": true},
 	{"name": "24_pistol", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 10.5, "gun": "pistol", "aim": false},
 	{"name": "25_pistol_ads", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 18.8, "gun": "pistol", "aim": true},
@@ -523,6 +525,14 @@ func _process(_d: float) -> bool:
 			_types_sample(p)
 		if s.get("pack", false):
 			_pack_sample(p)
+		if s.get("attacks", false):
+			_attacks_sample(p)
+		else:
+			for a in main.get_tree().get_nodes_in_group("acid_splats"):
+				a.queue_free()
+			if _attack_wall != "":
+				main.building.remove(_attack_wall)
+				_attack_wall = ""
 		if s.get("breakin", false):
 			_breakin_sample(p)
 		if s.get("nav", false):
@@ -808,6 +818,7 @@ func _breakin_sample(p: Node3D) -> void:
 	var ms = main.mutants
 	main.waves.active = false  # (v2.14) the wave from 20_wave would "clear" and cover the view with its summary
 	main.hud._summary_time = 0.0
+	main.hud.summary.visible = false  # (v2.15) zeroing the timer alone left it on screen
 	b.load_data([])
 	ms.clear()
 	var keys := []
@@ -894,6 +905,8 @@ func _nav_sample() -> void:
 ## Spitter sidestepping to get a clear shot.
 func _pack_sample(p: Node3D) -> void:
 	var ms = main.mutants
+	main.hud._summary_time = 0.0
+	main.hud.summary.visible = false  # (v2.15) the summary from 20_wave covered this shot
 	ms.clear()
 	var Crowd = load("res://scripts/crowd.gd")
 	var fwd := -p.global_transform.basis.z
@@ -938,6 +951,64 @@ func _pack_sample(p: Node3D) -> void:
 	sp._lean = -0.14
 	sp.set_physics_process(false)
 	sp._animate(0.0, 1.4)
+
+
+## v2.15: a walker at the top of its wind-up (arms up, leaning back, eyes
+## flaring), a Runner's blow landing, a Brute pawing the sand before a charge,
+## a Spitter swelling its throat, and acid eating into a wall and the sand.
+func _attacks_sample(p: Node3D) -> void:
+	var ms = main.mutants
+	var b = main.building
+	main.hud._summary_time = 0.0
+	main.hud.summary.visible = false
+	ms.clear()
+	b.load_data([])
+	main.mutants.night = false
+	var fwd := -p.global_transform.basis.z
+	var right := p.global_transform.basis.x
+	var face := p.rotation.y + PI  # mutants face back at you
+	var poses := [["walker", fwd * 3.4 - right * 2.4], ["runner", fwd * 4.0 + right * 0.9], ["brute", fwd * 8.5 - right * 1.4], ["spitter", fwd * 10.5 - right * 6.0]]
+	for i in poses.size():
+		var m = ms.spawn(poses[i][0], p.position + poses[i][1])
+		m.rotation.y = face
+		m.set_physics_process(false)
+		m._anim_t = i * 1.3
+		match poses[i][0]:
+			"walker":
+				m.state = m.State.ATTACK
+				m._attack_t = 0.5
+			"runner":
+				m.state = m.State.ATTACK
+				m._attack_t = m.stats.windup + 0.06
+				m._lunge = 0.9
+			"brute":
+				m.state = m.State.CHARGE
+				m.charge_phase = 1
+				m._charge_t = 0.62
+			"spitter":
+				m.state = m.State.SPIT
+				m._attack_t = 0.62
+		m._animate(0.0, 0.0)
+		m._model.rotation.x = m._attack_lean
+	# A concrete wall to the right with acid eating into it, and acid on the sand.
+	var at: Vector3 = p.position + fwd * 6.0 + right * 5.0
+	var slot := {"kind": "edge", "cx": floori(at.x / 2.0), "cz": floori(at.z / 2.0), "dir": 0, "level": 0}
+	var key: String = b.place("wall", slot, b.evaluate("wall", slot).y, false, 2)
+	_attack_wall = key
+	var wn: Node3D = b.pieces[key].node
+	var n: Vector3 = wn.global_transform.basis.z
+	n = Vector3(n.x, 0, n.z).normalized()
+	if n.dot(p.position - wn.global_position) < 0.0:
+		n = -n  # the face toward you
+	var AcidSplat = load("res://scripts/acid_splat.gd")
+	var spots := [AcidSplat.spawn(ms, wn.global_position + n * 0.12 + Vector3(0.3, 1.4, 0), n),
+		AcidSplat.spawn(ms, wn.global_position + n * 0.12 + Vector3(-0.5, 0.7, 0.2), n)]
+	var g: Vector3 = p.position + fwd * 2.8 - right * 0.6
+	g.y = main.terrain.surface_height(g.x, g.z)
+	spots.append(AcidSplat.spawn(ms, g, Vector3.UP))
+	for sp in spots:
+		sp._physics_process(0.5)
+		sp.set_physics_process(false)
 
 
 func _types_sample(p: Node3D) -> void:

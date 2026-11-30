@@ -1,9 +1,16 @@
 extends Node3D
 ## A glob of acid lobbed by a Spitter. Flies in an arc; burns the player for
 ## a few points or eats into a building piece, then splashes.
+## v2.15: it leaves acid behind (acid_splat.gd) on walls and sand; on a piece
+## part of the damage is done by the acid eating in over a few seconds, and a
+## glob landing next to you still splashes you for a part of its damage.
 
 const GRAVITY := 9.8
 const LIFETIME := 4.0
+const AcidSplat = preload("res://scripts/acid_splat.gd")
+## A glob landing this close to you (metres) splashes you for SPLASH_SHARE of its damage.
+const SPLASH_RADIUS := 1.3
+const SPLASH_SHARE := 0.4
 
 signal hit_player(damage: float, from: Vector3)
 
@@ -54,16 +61,28 @@ func _physics_process(delta: float) -> void:
 		if target and to.distance_to(target.global_position + Vector3(0, 1.0, 0)) < 0.55:
 			_splash(to, target)
 		return
-	_splash(hit.position, hit.collider)
+	_splash(hit.position, hit.collider, hit.normal)
 
 
-func _splash(at: Vector3, what: Object) -> void:
+func _splash(at: Vector3, what: Object, normal := Vector3.ZERO) -> void:
 	if what == target:
 		hit_player.emit(damage, _origin)
-	elif building and what is Node:
-		var key: String = building.piece_key_of(what)
+	elif what is CharacterBody3D:
+		pass  # a friend in the way: no harm, nothing sticks
+	else:
+		var key := ""
+		if building and what is Node:
+			key = building.piece_key_of(what)
 		if key != "":
-			building.damage(key, wall_damage)
+			# Part at once, the rest as the acid eats in.
+			building.damage(key, wall_damage * (1.0 - AcidSplat.BURN_SHARE))
+		if is_inside_tree() and normal != Vector3.ZERO:
+			AcidSplat.spawn(get_parent(), at, normal, building if key != "" else null, key,
+				wall_damage * AcidSplat.BURN_SHARE if key != "" else 0.0)
+		if target and is_instance_valid(target):
+			var feet: Vector3 = target.global_position + Vector3(0, 0.5, 0)
+			if feet.distance_to(at) < SPLASH_RADIUS:
+				hit_player.emit(damage * SPLASH_SHARE, _origin)
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.emitting = true

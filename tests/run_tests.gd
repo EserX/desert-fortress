@@ -3594,7 +3594,7 @@ func _process(_delta: float) -> bool:
 			check(main.survival.health >= 100.0, "it can't claw you through the wall (health %.0f)" % main.survival.health)
 		1800:
 			check(not main.building.pieces.has(break_wall), "the wall breaks")
-			check(main.building.get_children().any(func(c): return c is CPUParticles3D), "a broken wall leaves dust and debris")
+			check(main.building.find_children("*", "CPUParticles3D", true, false).size() > 0, "a broken wall leaves dust and debris")
 		2000:
 			check(main.survival.health < 100.0, "then the mutant gets through to you (health %.0f)" % main.survival.health)
 			main.mutants.clear()
@@ -3764,6 +3764,8 @@ func _process(_delta: float) -> bool:
 			_test_effects()
 			_test_fire_storm_look()
 			_test_view_shake()
+			_test_debris()
+			_test_lost_names()
 			_start_pack()
 		5070:
 			_check_pack()
@@ -9586,6 +9588,121 @@ func _test_fire_storm_look() -> void:
 ## v2.20.3: screen shake (view_shake.gd): trauma that fades, a punch away from
 ## the side a blow came from, blasts felt by distance, Brutes rumbling, and the
 ## Settings slider scaling it all.
+## v2.19.1: rubble per material, sized by the piece, pooled, dust, sinking.
+func _test_debris() -> void:
+	var D = load("res://scripts/debris.gd")
+	var b = main.building
+	var d = b.debris
+	d.quality = 2
+	d.clear()
+	check(d.effects == main.effects, "rubble throws its bits through the hit effects")
+	var kinds: Array = []
+	for t in 4:
+		kinds.append(D.kind_for("wall", t))
+	check(kinds == ["wood", "metal", "stone", "concrete"], "a wall breaks into its tier's rubble %s" % [kinds])
+	check(D.kind_for("brick_wall", 0) == "brick" and D.kind_for("glass_window", 0) == "glass" and D.kind_for("sandbags", 0) == "sand" and D.kind_for("generator", 0) == "metal",
+		"brick walls into bricks, glass windows into bricks and glass, sandbags into bags, a generator into scrap")
+	var wall_size: Vector3 = b.piece_bounds("wall")[0]
+	var chest_size: Vector3 = b.piece_bounds("chest")[0]
+	var found_size: Vector3 = b.piece_bounds("foundation")[0]
+	check(D.chunk_count(found_size, 2) >= D.chunk_count(wall_size, 2) and D.chunk_count(wall_size, 2) > D.chunk_count(chest_size, 2),
+		"bigger pieces break into more chunks (foundation %d, wall %d, chest %d)" % [D.chunk_count(found_size, 2), D.chunk_count(wall_size, 2), D.chunk_count(chest_size, 2)])
+	check(D.chunk_count(wall_size, 1) < D.chunk_count(wall_size, 2) and D.chunk_count(wall_size, 0) <= 6, "Medium throws fewer, Low at most 6")
+	# A wooden wall breaks into planks, a stone one into blocks.
+	var at := Transform3D(Basis(), Vector3(60, main.terrain.surface_height(60, 60), 60))
+	d.burst("wall", 0, at, b.piece_bounds("wall"))
+	var n: int = d.active_count()
+	var chunks: Array = d.active_chunks()
+	check(n == D.chunk_count(wall_size, 2) and chunks.all(func(c): return c is RigidBody3D and c.is_in_group("debris") and c.visible), "a wooden wall falls apart into %d rigid chunks" % n)
+	var mesh_ok := chunks.all(func(c): return (c.get_child(0) as MeshInstance3D).mesh is ArrayMesh)
+	var cols := {}
+	for c in chunks:
+		var m: Mesh = (c.get_child(0) as MeshInstance3D).mesh
+		cols[(m.surface_get_material(0) as StandardMaterial3D).albedo_color] = true
+	check(mesh_ok and (cols.has(D.COLOURS.plank) or cols.has(D.COLOURS.wood_dark)) and not cols.has(D.COLOURS.metal), "shaped like planks and stubs, in wood colours")
+	var longest := 0.0
+	for c in chunks:
+		var aabb: AABB = (c.get_child(0) as MeshInstance3D).mesh.get_aabb()
+		longest = maxf(longest, aabb.size.x * (c.get_child(0) as Node3D).scale.x)
+	check(longest > 0.6, "with long boards among them (%.2f m)" % longest)
+	var cloud: CPUParticles3D = d._dust.cloud[(d._dust_next.cloud + D.DUST_POOL - 1) % D.DUST_POOL]
+	var ring: CPUParticles3D = d._dust.ring[(d._dust_next.ring + D.DUST_POOL - 1) % D.DUST_POOL]
+	check(cloud.emitting and ring.emitting and is_equal_approx(cloud.color.r, D.KINDS.wood.dust.r), "with a cloud and a ring of dust in its colour")
+	d.clear()
+	d.burst("wall", 2, at, b.piece_bounds("wall"))
+	cols = {}
+	for c in d.active_chunks():
+		cols[((c.get_child(0) as MeshInstance3D).mesh.surface_get_material(0) as StandardMaterial3D).albedo_color] = true
+	check((cols.has(D.COLOURS.stone) or cols.has(D.COLOURS.stone_dark)) and not cols.has(D.COLOURS.plank), "a stone wall falls into stone blocks")
+	d.clear()
+	d.burst("brick_wall", 0, at, b.piece_bounds("brick_wall"))
+	cols = {}
+	for c in d.active_chunks():
+		cols[((c.get_child(0) as MeshInstance3D).mesh.surface_get_material(0) as StandardMaterial3D).albedo_color] = true
+	check(cols.has(D.COLOURS.brick) or cols.has(D.COLOURS.brick_dark), "a brick wall into bricks")
+	# Pooled: a big collapse reuses the oldest chunks, never makes more than the cap.
+	d.clear()
+	for i in 20:
+		d.burst("foundation", 3, at, b.piece_bounds("foundation"))
+	check(d.made_count() <= D.MAX_CHUNKS and d.active_count() <= D.MAX_CHUNKS and main.get_tree().get_nodes_in_group("debris").size() <= D.MAX_CHUNKS,
+		"20 foundations at once: at most %d chunks ever made (%d)" % [D.MAX_CHUNKS, d.made_count()])
+	var made: int = d.made_count()
+	d.clear()
+	d.burst("wall", 0, at, b.piece_bounds("wall"))
+	check(d.made_count() == made, "the next collapse reuses them")
+	# Landing: a chunk that was falling fast and stops kicks up a puff.
+	var i0: int = d._order[0]
+	d._state[i0].vy = -6.0
+	(d._chunks[i0] as RigidBody3D).linear_velocity = Vector3.ZERO
+	d._physics_process(0.016)
+	check(d._state[i0].landed, "a chunk that hits the ground lands with a puff")
+	# Lying, then sinking into the sand, then put away.
+	for c in d._order:
+		d._state[c].age = 99.0
+	d._physics_process(0.016)
+	check(d.active_count() > 0 and d.active_chunks().all(func(c): return not c.is_in_group("debris") and c.freeze), "after a few seconds the rubble stops and sinks")
+	for k in 70:
+		d._physics_process(0.016)
+	check(d.active_count() == 0 and d.made_count() == made and main.get_tree().get_nodes_in_group("debris").size() == 0, "and is gone into the sand, back in the pool")
+	# Low: the old plain boxes, fewer, no dust ring.
+	d.quality = 0
+	ring.emitting = false
+	d.burst("wall", 1, at, b.piece_bounds("wall"))
+	cols = {}
+	for c in d.active_chunks():
+		cols[((c.get_child(0) as MeshInstance3D).mesh.surface_get_material(0) as StandardMaterial3D).albedo_color] = true
+	check(d.active_count() <= 6 and cols.size() == 1 and cols.has(D.TIER_COLOURS[1]) and not ring.emitting, "Low: up to 6 plain boxes in the tier's colour and no ground dust (%d)" % d.active_count())
+	d.clear()
+	d.quality = -1
+
+
+## v2.19.1 bug: the message when a piece breaks or falls named every wall
+## "Wooden wall", whatever it was made of.
+func _test_lost_names() -> void:
+	var b = main.building
+	var hud = main.hud
+	b.load_data([])
+	var w := {"kind": "edge", "cx": 20, "cz": 20, "dir": 0, "level": 0}
+	var k: String = b.place("wall", w, b.evaluate("wall", w).y, false, 1)
+	b.damage(k, 999999.0)
+	var last: Label = hud.pickups.get_child(hud.pickups.get_child_count() - 1)
+	check(last.text == "Scrap metal wall was destroyed!", "a broken scrap wall is named by its material (%s)" % last.text)
+	check(last.text != "Wooden wall was destroyed!", "not a wooden one")
+	# Four stone walls hold up a stone floor; take the walls away and it falls.
+	var walls: Array = []
+	for e in [[20, 20, 0], [20, 21, 0], [20, 20, 1], [21, 20, 1]]:
+		var es := {"kind": "edge", "cx": e[0], "cz": e[1], "dir": e[2], "level": 0}
+		walls.append(b.place("wall", es, b.evaluate("wall", es).y, false, 2))
+	var g := {"kind": "cell", "cx": 20, "cz": 20, "dir": 0, "level": 1}
+	b.place("floor", g, b.evaluate("floor", g).y, false, 2)
+	for wk in walls:
+		b.damage(wk, 999999.0)
+	var texts: Array = hud.pickups.get_children().map(func(l): return l.text)
+	check(texts.has("Stone floor collapsed") and texts.has("Stone wall was destroyed!"), "and so is one that falls %s" % [texts.slice(-3)])
+	b.load_data([])
+	b.debris.clear()
+
+
 func _test_view_shake() -> void:
 	var VS = load("res://scripts/view_shake.gd")
 	var settings = root.get_node("Settings")

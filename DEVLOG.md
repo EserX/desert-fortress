@@ -2,6 +2,29 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.20.4 (2026-11-30): Rubble: walls fall apart into what they're made of
+Roadmap M11, **v2.19 step 1** (v2.19.1; the version number goes on from v2.20.3 so the HUD never counts down). The Player feedback list only holds the screenshot-freeze note; the full screenshot run finished without it. Standing brief: UI/UX, visuals and animation, so this run took the look of collapses before v2.17 (stuck mutants), which is still waiting.
+- **Rubble per material.** A broken or collapsing piece used to burst into nine plain boxes in the colour of wooden planks, whatever it was made of, plus a few grey balls of dust. Now:
+  - **wood** breaks into planks with splintered ends (some with a nail or pale splinter sticking out) and short stubs;
+  - **scrap metal** into bent sheets (grey or rusty) and bars; machines (generators, turrets, floodlights, pumpjacks...) break into scrap too;
+  - **stone** into rough blocks in two shades; **concrete** into lumps, slabs and lumps with rusty rebar poking out;
+  - **brick walls** into loose bricks (some with mortar stuck on), and a glass window wall throws glass shards as well; **sandbags** into bags and clumps of sand.
+- **Size counts:** a foundation or wall throws more and longer rubble than a chest or a spike strip (3 to 14 chunks).
+- **Dust:** a cloud in the material's colour rises off the piece and a ring of dust rolls out along the ground from its foot; the material's own bits (splinters, sparks, chips) fly out too, and chunks that hit the ground hard kick up a puff.
+- **Afterwards** rubble lies 5 to 6.5 seconds, then sinks into the sand and is gone, instead of shrinking to nothing in mid-air.
+- **Bug fixed:** the message when a piece broke or fell called every wall a "Wooden wall" (a concrete wall going down said "Wooden wall was destroyed!"). It now names the material: "Scrap metal wall was destroyed!", "Stone floor collapsed". Test written first, it failed, then passed.
+- **Settings:** **Low** keeps the old plain boxes (in the piece's tier colour now), at most 6, a small cloud, no ground ring, bits or puffs. **Medium** throws about 70% of the rubble and fewer puffs. The quality text and the README manual say so.
+- **Before and after** (new `14f_collapse` mid-fall, `14g_collapse_settled` 3 s later, `14h_collapse_dusk`; a row of wood, scrap, stone, concrete and brick walls knocked down at once): before, the air was full of identical tan boxes flying off and grey balls, and 3 s later nothing was left; now planks spin off the wooden wall, sheets off the metal one, blocks and lumps off the stone and concrete, bricks off the brick wall, in dust, and afterwards the foundations are strewn with each wall's own rubble.
+- **Decisions:**
+  - All in a new `scripts/debris.gd` (one node the building owns). building.gd lost the old debris, dust and crash-sound code (about 120 lines shorter); main.gd only hands it the hit effects (1 line) and uses the new name in the two messages.
+  - **Pooled:** at most 72 rigid bodies are ever made (the old cap on chunks at once); a new collapse reuses idle ones, or the oldest. Shapes are made once (4 variants each, seeded, so they look the same every game) and shared; materials are shared per colour; dust is 2 x 4 pooled emitters and the crash 3 pooled players. Before, every collapse made 9 new bodies, meshes and colliders, a new dust material and a new sound player.
+  - Rubble still sits on its own physics layer and only hits the world, and blasts still scatter it (the "debris" group holds only chunks in use).
+  - Looks only: nothing saved, plain randomness for where bits fly.
+  - The screenshot tool can now let a shot run on for a while before its picture (`"wait"` in seconds of game time), used for the settled rubble.
+- **Tests (2 new groups, 20 checks):** what each piece breaks into; bigger pieces more chunks, Medium fewer, Low at most 6; a wooden wall into planks (long boards, wood colours) with a cloud and ring of dust in its colour; stone into stone, brick into bricks; 20 foundations at once never make more than 72 bodies and the next collapse reuses them; a landing kicks up a puff; rubble stops, sinks and goes back to the pool; Low plain boxes in the tier colour and no ring; the messages name the material when a piece breaks or falls. The old collapse and debris-settles tests still pass. All tests passed with no Godot errors.
+
+**Try:** build a short row of walls in different materials (or use an old base), then knock them down: a pipe bomb in the middle, or take out the walls under a floor and watch it come down. Best at dusk. I could only render with Compatibility here; the rubble is plain meshes and particles, so Forward+ should look the same, but please glance at it.
+**Next:** v2.19.2: bullets that can't skip through thin pieces, and debris and falling pieces that hurt mutants and you and knock other pieces; then v2.17 stuck mutants.
 ## v2.20.3 (2026-11-30): Effects, step 3: screen shake
 Roadmap M11, v2.20, last step, so **v2.20 is ticked**. (The Player feedback list only holds the screenshot-freeze note; it didn't show up in this run's shots.) Standing brief: UI/UX, visuals and animation.
 - **The view shakes when something hits hard.** There was no screen shake at all before, only the gun's kick and the landing dip. Now:

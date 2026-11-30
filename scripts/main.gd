@@ -344,6 +344,7 @@ func _ready() -> void:
 	turrets.building = building
 	turrets.mutants = mutants
 	turrets.effects = effects
+	building.debris.effects = effects  # v2.19.1: rubble throws bits and lands with puffs
 	add_child(turrets)
 	turrets.fired.connect(mutants.alert)
 
@@ -553,8 +554,8 @@ func _ready() -> void:
 	mutants.player_hit.connect(_on_player_hit)
 	mutants.piece_hit.connect(_on_piece_attacked)
 	traps.player_hurt.connect(_on_blast_hurt)
-	building.piece_destroyed.connect(func(_k, t): hud.show_pickup(["%s was destroyed!" % Building.PIECES[t].name]))
-	building.piece_collapsed.connect(func(_k, t): hud.show_pickup(["%s collapsed" % Building.PIECES[t].name]))
+	building.piece_destroyed.connect(func(_k, _t): hud.show_pickup(["%s was destroyed!" % building.lost_name()]))
+	building.piece_collapsed.connect(func(_k, _t): hud.show_pickup(["%s collapsed" % building.lost_name()]))
 	building.crashed.connect(func(pos): player.shake_view(ViewShake.crash_amount(pos.distance_to(player.global_position))))
 	melee.hit_landed.connect(hud.show_hitmarker)
 	guns.hit_landed.connect(hud.show_hitmarker)

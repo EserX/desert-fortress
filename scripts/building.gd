@@ -15,6 +15,7 @@ const ObjectAnim = preload("res://scripts/object_anim.gd")
 const PieceLook = preload("res://scripts/piece_look.gd")
 const WaterLook = preload("res://scripts/water_look.gd")
 const FireLook = preload("res://scripts/fire_look.gd")
+const Debris = preload("res://scripts/debris.gd")
 
 const CELL := 2.0
 const WALL_H := 2.4
@@ -145,10 +146,9 @@ const FENCE_H := 1.7
 const GEN_TANK := 10.0       # fuel cans a generator holds
 const FIRE_MAX := 300.0      # seconds of burning a fire pit holds
 const FIRE_PER_WOOD := 60.0
-## Collapse debris: rigid chunks on their own physics layer (6), gone after a while.
-const DEBRIS_LAYER := 32
-const DEBRIS_SECONDS := 4.0
-const MAX_DEBRIS := 72
+## Collapse debris: rigid chunks on their own physics layer (6), pooled (debris.gd).
+const DEBRIS_LAYER := Debris.LAYER
+const MAX_DEBRIS := Debris.MAX_CHUNKS
 ## Traps don't block anyone: their bodies sit on their own physics layer (5),
 ## which only the hammer's aim ray looks at.
 const TRAP_LAYER := 16
@@ -200,6 +200,8 @@ var revision := 0
 ## Cables: [key, key] pairs.
 var cables: Array = []
 var _cable_root: Node3D
+var debris: Debris  # v2.19.1: rubble of broken pieces (pooled)
+var _lost_name := ""
 var _mats := {}
 ## v2.16: patterned materials (planks, panels, blocks...) for the pieces, off on Low quality.
 var _look := PieceLook.new()
@@ -216,6 +218,10 @@ func _ready() -> void:
 	_cable_root = Node3D.new()
 	_cable_root.name = "Cables"
 	add_child(_cable_root)
+	debris = Debris.new()
+	debris.name = "Debris"
+	debris.building = self
+	add_child(debris)
 	_mats.wood = LowPoly.material(Color(0.52, 0.36, 0.22))
 	_mats.wood_dark = LowPoly.material(Color(0.36, 0.24, 0.14))
 	_mats.plank = LowPoly.material(Color(0.60, 0.43, 0.27))
@@ -2203,130 +2209,21 @@ func _reseat(rec: Dictionary) -> void:
 		rec.node.position.y = y
 
 
-var _debris_check := 0.0
-
-func _physics_process(delta: float) -> void:
-	_debris_check -= delta
-	if _debris_check > 0.0 or terrain == null:
-		return
-	_debris_check = 0.5
-	# Safety net: a chunk that somehow got under the sand is removed, not left falling.
-	for c in get_tree().get_nodes_in_group("debris"):
-		if not c.is_queued_for_deletion() and c.global_position.y < terrain.surface_height(c.global_position.x, c.global_position.z) - 1.0:
-			c.queue_free()
-
-
-## Broken boards and chunks tumble to the ground in a puff of dust, with a crash.
+## Broken boards, sheets, blocks or bricks tumble down in a cloud of dust, with
+## a crash (v2.19.1: all in debris.gd, pooled).
 func _debris(rec: Dictionary) -> void:
 	if not is_inside_tree():
 		return
-	var b := piece_bounds(rec.type)
-	var size: Vector3 = b[0]
 	var xf: Transform3D = rec.node.global_transform
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(slot_key(rec.slot)) + Time.get_ticks_msec()
 	crashed.emit(xf.origin)
-	var mat: Material = _tier_mat(rec.tier, "plank")
-	# Rigid chunks that tumble, bounce, settle and then shrink away. They sit on
-	# their own layer (6), so nobody trips over them, and only hit the world.
-	for i in 9:
-		var chunk := RigidBody3D.new()
-		chunk.collision_layer = DEBRIS_LAYER
-		chunk.collision_mask = 1  # not each other: they start out overlapping
-		chunk.add_collision_exception_with(rec.node)
-		chunk.mass = 4.0
-		chunk.continuous_cd = true  # thin chunks falling from upstairs mustn't pass through the sand
-		var csize := Vector3(rng.randf_range(0.2, 0.7), rng.randf_range(0.12, 0.3), rng.randf_range(0.14, 0.3))
-		var mi := MeshInstance3D.new()
-		mi.mesh = _box_mesh(csize)
-		mi.material_override = mat
-		chunk.add_child(mi)
-		var col := CollisionShape3D.new()
-		col.shape = BoxShape3D.new()
-		col.shape.size = csize
-		chunk.add_child(col)
-		add_child(chunk)
-		chunk.add_to_group("debris")
-		var local: Vector3 = b[1] + Vector3(rng.randf_range(-0.5, 0.5) * size.x, rng.randf_range(-0.4, 0.4) * size.y, rng.randf_range(-0.5, 0.5) * size.z)
-		var at: Vector3 = xf * local
-		if terrain:
-			# Never start inside the sand (foundations reach below it), or it drops through.
-			at.y = maxf(at.y, terrain.surface_height(at.x, at.z) + 0.45)
-		chunk.global_position = at
-		chunk.rotation = Vector3(rng.randf() * TAU, rng.randf() * TAU, 0)
-		chunk.linear_velocity = Vector3(rng.randf_range(-2.0, 2.0), rng.randf_range(0.5, 2.5), rng.randf_range(-2.0, 2.0))
-		chunk.angular_velocity = Vector3(rng.randf_range(-6, 6), rng.randf_range(-6, 6), rng.randf_range(-6, 6))
-		var tw := chunk.create_tween()
-		tw.tween_interval(DEBRIS_SECONDS + rng.randf_range(0.0, 1.0))
-		tw.tween_property(mi, "scale", Vector3.ONE * 0.01, 0.6)
-		tw.tween_callback(chunk.queue_free)
-	# Too many at once (a big collapse): the oldest go first.
-	var all := get_tree().get_nodes_in_group("debris")
-	for j in maxi(all.size() - MAX_DEBRIS, 0):
-		all[j].queue_free()
-	var dust := CPUParticles3D.new()
-	dust.one_shot = true
-	dust.emitting = true
-	dust.amount = 24
-	dust.lifetime = 1.6
-	dust.explosiveness = 0.9
-	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	dust.emission_box_extents = size * 0.5
-	dust.direction = Vector3.UP
-	dust.spread = 70.0
-	dust.initial_velocity_min = 0.5
-	dust.initial_velocity_max = 2.0
-	dust.gravity = Vector3(0, -0.6, 0)
-	dust.scale_amount_min = 0.5
-	dust.scale_amount_max = 1.2
-	var q := SphereMesh.new()
-	q.radius = 0.3
-	q.height = 0.6
-	q.radial_segments = 6
-	q.rings = 3
-	var dm := StandardMaterial3D.new()
-	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dm.albedo_color = Color(0.8, 0.68, 0.5, 0.5)
-	q.material = dm
-	dust.mesh = q
-	add_child(dust)
-	dust.global_position = xf * b[1]
-	get_tree().create_timer(2.0).timeout.connect(dust.queue_free)
-	var snd := AudioStreamPlayer3D.new()
-	snd.stream = _crash_sound()
-	snd.unit_size = 10.0
-	snd.max_distance = 70.0
-	add_child(snd)
-	snd.global_position = xf.origin
-	snd.pitch_scale = rng.randf_range(0.85, 1.1)
-	snd.play()
-	snd.finished.connect(snd.queue_free)
+	_lost_name = PIECES[rec.type].name if rec.tier == base_tier(rec.type) else describe(rec)
+	debris.burst(rec.type, rec.tier, xf, piece_bounds(rec.type), rec.node)
 
 
-var _crash: AudioStreamWAV
-
-## Generated crash: a burst of crackling noise over a low rumble.
-func _crash_sound() -> AudioStreamWAV:
-	if _crash:
-		return _crash
-	var rate := 22050
-	var n := int(rate * 1.1)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var lp := 0.0
-	for i in n:
-		var t := float(i) / rate
-		lp += (rng.randf_range(-1, 1) - lp) * 0.08
-		var crackle := rng.randf_range(-1, 1) * (1.0 if rng.randf() < 0.08 else 0.25) * exp(-t * 5.0)
-		var s := (lp * 2.2 * exp(-t * 2.5) + crackle * 0.6 + sin(TAU * 55.0 * t) * 0.4 * exp(-t * 4.0)) * minf(t / 0.005, 1.0)
-		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 28000.0))
-	_crash = AudioStreamWAV.new()
-	_crash.format = AudioStreamWAV.FORMAT_16_BITS
-	_crash.mix_rate = rate
-	_crash.data = data
-	return _crash
+## The name of the last piece that broke or fell, with its material ("Scrap
+## metal wall"), for the message about it.
+func lost_name() -> String:
+	return _lost_name
 
 
 ## True while a fresh piece can still be taken back for a full refund.

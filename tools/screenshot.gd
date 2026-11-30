@@ -23,6 +23,7 @@ var _attack_wall := ""  # the wall 23c_attacks puts up, taken down at the next s
 var _pre_bag := {}  # pockets before a "backpack" shot, put back after it
 const ObjectAnim = preload("res://scripts/object_anim.gd")
 var _frozen: Array = []  # moves held part-way for one shot (_freeze), ended at the next
+var _wait_left := -1.0  # v2.19.1: seconds a "wait" shot still lets the world run before its picture
 var shots := [
 	{"name": "01_spawn", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": -0.05, "hour": 10.0},
 	{"name": "02_dunes", "pos": Vector3(40, 0, 60), "yaw": 2.4, "pitch": -0.02, "hour": 13.0},
@@ -44,6 +45,9 @@ var shots := [
 	{"name": "14b_materials", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.22, "hour": 16.3, "materials": 0},  # v2.16
 	{"name": "14d_impacts", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.22, "hour": 16.3, "materials": 0, "impacts": true},  # v2.20.1
 	{"name": "14e_impacts_dusk", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.22, "hour": 19.5, "materials": 0, "impacts": true},
+	{"name": "14f_collapse", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.18, "hour": 16.3, "materials": 0, "collapse": true, "wait": 0.35},  # v2.19.1: mid-fall
+	{"name": "14g_collapse_settled", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.25, "hour": 16.3, "materials": 0, "collapse": true, "wait": 3.0},
+	{"name": "14h_collapse_dusk", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.18, "hour": 19.5, "materials": 0, "collapse": true, "wait": 0.3},
 	{"name": "14c_damage", "pos": Vector3(6.0, 0, 21.0), "yaw": 0.0, "pitch": -0.1, "hour": 11.0, "materials": 1},
 	{"name": "15_base", "pos": Vector3(1, 0, 10), "yaw": PI + 0.15, "pitch": -0.12, "hour": 16.0, "base": true, "zone": true},
 	{"name": "16_bench", "pos": Vector3(-1, 0, 19.6), "yaw": 0.0, "pitch": -0.3, "hour": 16.0, "base": true, "bench": true},
@@ -207,6 +211,15 @@ func _process(_d: float) -> bool:
 		return false
 	var s: Dictionary = shots[idx]
 	var p: Node3D = main.player
+	if _wait_left >= 0.0:
+		# A "wait" shot: let the world run on (game time, as frames may be slow), then the picture.
+		_wait_left -= _d
+		if _wait_left < 0.0:
+			frame = frame - frame % 20 + 14  # the next frame takes it
+		return false
+	if frame % 20 == 1 and s.get("collapse", false):
+		_collapse_sample()
+		_wait_left = float(s.get("wait", 0.0))
 	if frame % 20 == 0:
 		for tw in _frozen:
 			if tw.is_valid():
@@ -807,6 +820,15 @@ func _materials_sample(which: int) -> void:
 		var tier := 0 if i < 3 else 2
 		var k: String = b.place("wall", w, b.evaluate("wall", w).y, false, tier)
 		b.damage(k, b.max_hp(b.pieces[k]) * [0.0, 0.5, 0.8][i % 3])
+
+
+## v2.19.1: the row of walls (each material) and its foundations broken at
+## once, so their rubble falls; a "wait" shot lets it land and settle first.
+func _collapse_sample() -> void:
+	var b = main.building
+	for k in b.pieces.keys():
+		if b.pieces.has(k) and b.pieces[k].type in ["wall", "brick_wall"]:
+			b.damage(k, 999999.0)
 
 
 ## v2.20.1: bullets into each wall material and the sand: a few earlier holes,

@@ -3774,6 +3774,7 @@ func _process(_delta: float) -> bool:
 			_test_fire_storm_look()
 			_test_view_shake()
 			_test_presets()
+			_test_fps_bench()
 			_test_debris()
 			_test_lost_names()
 			_start_pack()
@@ -9926,6 +9927,30 @@ func _test_presets() -> void:
 	s.show_fps = fps_on
 	s.set_value("quality", q)
 	s.set_value("render_scale", rs)
+
+
+
+## v2.22.2: the FPS benchmark's numbers and verdict, and SSAO only asked of Forward+.
+func _test_fps_bench() -> void:
+	var fb = load("res://tools/fps_bench.gd")
+	var times: Array = []
+	for i in 99:
+		times.append(10.0)
+	times.append(50.0)
+	var r: Dictionary = fb.summarize(times)
+	check(absf(r.avg - 100000.0 / 1040.0) < 0.01 and r.frames == 100, "bench: average FPS is frames over time (%.1f)" % r.avg)
+	check(is_equal_approx(r.low, 100.0) and is_equal_approx(r.worst, 50.0), "bench: 1%% low is the frame 99%% beat (%.0f FPS), slowest frame 50 ms" % r.low)
+	times.append(40.0)
+	check(fb.summarize(times).low < 30.0, "bench: two slow frames in 101 drag the 1% low down")
+	check(fb.summarize([]).avg == 0.0, "bench: an empty run gives zeros, no crash")
+	var fast := {"avg": 90.0, "low": 60.0}
+	var slow := {"avg": 48.0, "low": 30.0}
+	var stutter := {"avg": 80.0, "low": 20.0}
+	check(fb.recommend([{"preset": 0, "runs": [fast, fast]}, {"preset": 1, "runs": [fast, fast]}, {"preset": 2, "runs": [fast, slow]}, {"preset": 3, "runs": [slow, slow]}]) == 1, "bench: recommends the highest preset smooth in every run")
+	check(fb.recommend([{"preset": 0, "runs": [fast, stutter]}]) == -1, "bench: a preset that stutters isn't smooth, even with a high average")
+	check(fb.recommend([{"preset": 2, "runs": []}]) == -1, "bench: a preset with no runs isn't recommended")
+	var dn = load("res://scripts/day_night.gd")
+	check(dn.ssao_for({"ssao": true}, "forward_plus") and not dn.ssao_for({"ssao": true}, "gl_compatibility") and not dn.ssao_for({"ssao": false}, "forward_plus"), "SSAO only on Forward+ (Compatibility warned about it every time)")
 
 
 ## v2.19.3: corpses come to rest on what is under them.

@@ -4,6 +4,8 @@
 #   ./play.sh            run the game
 #   ./play.sh --compat   use the OpenGL renderer (for older or Intel-only GPUs)
 #   ./play.sh --editor   open the project in the Godot editor
+#   ./play.sh --bench    time every graphics preset (about 1.5 minutes) and show the FPS table;
+#                        add --compat to time the OpenGL renderer: ./play.sh --bench --compat
 set -euo pipefail
 
 GODOT_VERSION="4.5.1"
@@ -26,10 +28,13 @@ if [ ! -x "$BIN" ]; then
 fi
 
 ARGS=()
-case "${1:-}" in
-	--compat) ARGS+=(--rendering-method gl_compatibility) ;;
-	--editor) exec "$BIN" --editor --path "$PROJECT" ;;
-esac
+for arg in "$@"; do
+	case "$arg" in
+		--compat) ARGS+=(--rendering-method gl_compatibility) ;;
+		--editor) exec "$BIN" --editor --path "$PROJECT" ;;
+		--bench) ARGS+=(-s tools/fps_bench.gd) ;;
+	esac
+done
 
 # First run imports the project; harmless afterwards.
 if [ ! -d "$PROJECT/.godot" ]; then

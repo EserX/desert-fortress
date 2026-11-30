@@ -2,6 +2,34 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.22.4 (2026-11-30): FPS benchmark: `./play.sh --bench` times every preset
+Roadmap M11, **v2.22 step 2** (v2.22.2; the version number goes on from v2.22.3 so the HUD never counts down). The Player feedback list only holds the screenshot-freeze note; it didn't show up in this run. Standing brief: UI/UX, visuals and animation, so this run took the graphics item (presets and speed) before v2.17 (stuck mutants, AI) and v2.21 (logic audit).
+- **The problem with measuring here:** this machine has no graphics card (Mesa's llvmpipe draws in software on 2 CPU cores) and no Vulkan at all, so Forward+ can't even start (Godot falls back to OpenGL), and software numbers say nothing about a GTX 1650. So instead of writing made-up numbers, the run made a **benchmark you run on your laptop**, and measured what it can here (below).
+- **`./play.sh --bench`** (and `./play.sh --bench --compat` for the OpenGL renderer): for each preset, Low, Medium, High, Ultra, it loads a fresh world with the soak test's fortress (walls, gate, wire, sandbags, mines, 2 turrets, generator, floodlight, fire pit, electric fence) and times two runs of 8 s while the camera turns a full circle:
+  - **Day**: the base and the dunes at 16:30, long shadows.
+  - **Night wave**: 6 m over the yard at 21:30, a wave-8 fight (18 mutants started 12-30 m out at the same seeded spots every time) round the walls, with the floodlight, fire, turrets firing and the fence.
+  - Vsync is off so it isn't capped at your screen's 60. A small panel in the top left says which preset and run it is on, the live FPS and a progress bar (clear of the compass and the HUD's banners); Esc can't open the pause menu while it times.
+  - At the end a **results page**: per preset the render scale, the average FPS and the **1% low** (the frame time 99% of frames beat, so stutter shows) for day and night, coloured like the FPS counter (green 55+, amber 30-55, red under 30), and a verdict: "Smooth up to High on this computer" (the highest preset with 55+ average and 40+ for the slowest 1% in both runs), or a tip to lower the render scale. It also names the renderer, the graphics card and the window size, and saves the table as Markdown to `~/.local/share/godot/app_userdata/Desert Fortress/fps_bench_<renderer>.md`. **Your settings file is never touched.** Esc or Enter closes it.
+- **Measured here** (Compatibility on llvmpipe, 1280x720, 8 s runs; software rendering, so only the *ratios* mean anything):
+
+| Preset | Render scale | Day avg | Day 1% low | Night wave avg | Night 1% low |
+|---|---|---|---|---|---|
+| Low | 75% | 11 | 7 | 7 | 2 |
+| Medium | 100% | 4 | 3 | 5 | 4 |
+| High | 100% | 2 | 2 | 3 | 3 |
+| Ultra | 100% | 2 | 2 | 3 | 2 |
+
+  Low draws about 3 times as fast as Medium by day (no shadows and 75% scale do most of it); High and Ultra cost the same here because llvmpipe has no MSAA hardware and Ultra's longer shadows and view add little over High in this scene. On a real card the gaps will be smaller and the numbers far higher. **Forward+ is not measured** (no Vulkan here).
+- **Bug fixed:** on Compatibility every preset from Medium up asked for SSAO, which that renderer doesn't have, so Godot printed "SSAO can only be enabled when using the Forward+ renderer" each time the preset changed (seen in the screenshot tool's log). `day_night.ssao_for()` now asks for it only on Forward+. Test first (failed: the function didn't exist), then the fix.
+- **Decisions:**
+  - The fortress the soak test builds moved into `tools/bench_fortress.gd` so the soak test and the benchmark share one copy (the soak test still builds the same 51 pieces and 5 cables).
+  - The benchmark is a tool script (`tools/fps_bench.gd`) started by play.sh, not a Settings button: it reloads the world for each preset so every preset gets the same fight, which a running game can't do without losing your game. main.gd is untouched.
+  - It times with the real clock, not Godot's frame delta: Godot slows its own clock when frames are very slow (here a 30 s run counted as 8 s).
+  - `-- presets=0,2 seconds=4 auto=1 shots=1` options for quick or unattended runs; `shots=1` saved the `bench_running` and `bench_results` pictures checked for this entry.
+- **Tests (1 new group, 8 checks):** average FPS is frames over time, the 1% low is the frame 99% beat, two slow frames drag it down, an empty run gives zeros; the verdict picks the highest preset smooth in every run, not one that stutters, not one with no runs; SSAO only on Forward+. All tests passed, the soak test and the screenshots were rerun, no Godot errors (only the audio and vsync warnings that a server without sound or a GPU always gives).
+
+**Try:** `git pull`, then `./play.sh --bench` (about a minute and a half, hands off) and `./play.sh --bench --compat`. Please paste both tables (or the two `fps_bench_*.md` files) under Player feedback in ROADMAP.md: they go into this log as the real FPS table, and then v2.22 can be ticked. If High isn't smooth, try Medium or High with the render scale at 85%.
+**Next:** v2.17 stuck mutants (find mutants that stop moving and get them out; smoother corners; stairs and ramps), then the v2.21 logic audit; v2.22 is ticked once your bench tables are in.
 ## v2.22.3 (2026-11-30): Falling rubble hurts; shots never skip through walls
 Roadmap M11, **v2.19 step 2** (v2.19.2), which finishes v2.19 (the version number goes on from v2.22.2 so the HUD never counts down). The Player feedback list only holds the screenshot-freeze note; it didn't show up in this run's full screenshot run. Standing brief: UI/UX, visuals and animation, so this run took the part of v2.19 you see and feel (collapses that hit what's under them) before v2.17 (stuck mutants), which is AI work.
 - **Measured first:**

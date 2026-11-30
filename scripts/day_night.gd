@@ -72,13 +72,19 @@ func setup(sun_light: DirectionalLight3D, moon_light: DirectionalLight3D, enviro
 	_apply()
 
 
+## v2.22.2: SSAO only where it draws (Forward+); asking for it on Compatibility
+## only printed a warning each time the preset changed.
+static func ssao_for(q: Dictionary, method: String) -> bool:
+	return bool(q.get("ssao", false)) and method == "forward_plus"
+
+
 ## Graphics quality (v2.11): glow round bright lights, height fog and SSAO
 ## (SSAO only draws on Forward+; gl_compatibility ignores it). Low turns all off.
 func apply_quality(q: Dictionary) -> void:
 	if env == null:
 		return
 	env.glow_enabled = bool(q.get("glow", false))
-	env.ssao_enabled = bool(q.get("ssao", false))
+	env.ssao_enabled = ssao_for(q, str(RenderingServer.get_current_rendering_method()))
 	height_fog = bool(q.get("height_fog", false))
 	var half := bool(q.get("ssao_half", true))
 	var ssao_q := RenderingServer.ENV_SSAO_QUALITY_LOW if half else RenderingServer.ENV_SSAO_QUALITY_MEDIUM

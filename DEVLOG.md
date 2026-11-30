@@ -2,6 +2,39 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.12 (2026-11-30): Player movement feel
+Roadmap M11, v2.12 (the Player feedback list only holds the screenshot-freeze note; it didn't show up this run either). Standing brief: UI/UX and animation polish, so this run is about how moving *feels*.
+- **Speeding up and stopping:** walking now has real acceleration and friction (40 and 32 m/s²) instead of a soft blend. You reach walking speed in about 0.13 s (was 0.22 s to 90%) and stop in about a third of a metre, so it feels quick but not robotic. Letting go of sprint slows you down smoothly instead of snapping to walking speed.
+- **Jumping keeps its run-up:** in the air you keep your speed (a sprint jump carries you much further) and can steer a little, but you can't speed up in mid-air.
+- **Coyote time and jump buffer:** a jump pressed up to 0.12 s after walking off a ledge still works, and a jump pressed up to 0.12 s before landing happens the moment you land. No double jumps.
+- **Steps up to 35 cm** (door sills, foundation edges, a landing pad, low lips) are walked up without jumping. Walls, chests (72 cm), 50 cm blocks and mutants still stop you, and ramps and dunes are walked, not "stepped".
+- **The view glides over steps:** after a step up (or the capsule rolling over a lip) the view starts at the old height and glides up on a soft spring instead of popping.
+- **Same speed on ramps and dunes:** going up stairs and ramps no longer slows you (4.1 to 4.8 m/s along the stairs).
+- **Landing dip:** a hard landing sinks the view and nods it down a little, then it springs back with a small bounce. The harder the fall, the deeper. Small hops don't dip.
+- **Head bob tied to your real speed:** it fades in and out as you speed up and stop (a shove from a blast or a Brute doesn't bob it), is stronger when sprinting, softer when crouching, and the footstep sounds follow it. A slight lean into strafes.
+- **Measured first (`tools/move_probe.gd`, new, kept as the movement bench):**
+
+  | | before | after |
+  |---|---|---|
+  | up the stairs (speed along them) | 4.1 m/s | 4.8 m/s |
+  | up the ramp | 4.0 m/s | 4.5 m/s |
+  | view pop walking onto a landing pad / foundation edge (biggest jump in one frame) | 0.041 / 0.041 m | 0.014 / 0.011 m |
+  | walk over a 0.3 m block | no (stuck) | yes, view moves at most 0.029 m a frame |
+  | 0.5 m block, chest | blocked | still blocked |
+  | to 90% walking speed / stopping distance | 0.22 s / 0.42 m | 0.12 s / 0.35 m |
+  | jump 0.1 s after walking off the stairs' top | no | yes |
+
+  The stairs never jittered in the bench (no frames off the floor, before or after). The probe's "jitter" number on the way up went from 0.038 to 0.077 because the view now eases into the slope at the bottom of the stairs instead of tilting at once; going down it went from 0.146 to 0.044.
+- **Decisions:**
+  - All of it is in `player.gd` (no main.gd change). `approach()` is a static function so the tests can check it without physics.
+  - Steps: a test move ahead finds the edge, a ray down finds its top (flat, 5-35 cm), then head room and the way ahead are checked before lifting you. The floor snap is off on that one frame so it doesn't pull you back down.
+  - The view smoothing lives on the camera (step glide, landing dip, bob, lean), not the head, so aiming, interact rays and the crouch height are as before.
+  - No Settings option for head bob: the M11 rules say no new menus unless the item asks for one. If the bob or the landing dip is too much, write it under Player feedback and the next run can add a toggle.
+  - Nothing saved changed.
+- **Tests (1 new group, 19 checks):** speeds up over a moment and reaches walking speed in 0.2 s; stops quickly but not dead; stopping a sprint slows smoothly; a running jump keeps its speed; air steering without gaining speed; small hops don't dip; a hard landing dips and nods, then comes back; the step glide starts gently and never overshoots; walking up a 0.3 m step, the view gliding, the head bob while walking; a 0.5 m block still stops you; walking off the top of the stairs, a coyote-time jump 0.1 s later, and its landing dip. All tests passed with no Godot errors; the flow test passed. The screenshots are unchanged (this is all motion; a still picture doesn't show it).
+
+**Try:** sprint and let go, and feel the short slide to a stop. Sprint-jump across a trench. Walk off the top of your stairs and jump a moment late: it still works. Walk onto a low foundation edge or a landing pad without jumping, and jump down from a roof to feel the landing dip.
+**Next:** v2.13 Mutant groups (spreading out round you, Runners flanking, Spitters keeping a clear line of fire).
 ## v2.11 (2026-11-29): Light and sky
 Roadmap M11, v2.11 (the Player feedback list only holds the screenshot-freeze note, which didn't show up again this run). Also the standing brief: visuals polish.
 - **Sky and sun through the day:** 13 colour stops instead of 9. A pink-violet pre-dawn (05:30), an orange sunrise, a **deeper blue midday sky** (it used to look washed-out lavender), a **golden hour** from about 17:30 with a low orange sun, then a red sunset and a short blue hour before full dark.

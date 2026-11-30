@@ -2,7 +2,7 @@
 
 A 3D low-poly survival and fortress-defence game for Linux, made with Godot 4.5. Scavenge the desert by day, build and arm a fortress around the flag, and survive a bigger mutant wave every night. Each night pays cash you spend at the shop terminal on supplies, weapons, drone deliveries and base upgrades. Now also: turning the desert green from a main well at the centre, farming it and selling the harvest at the market, and hunting the animals the green land draws in (by night the water draws the mutants); claiming hidden oases as outposts, and green milestones that end with the rain coming back (then free play). A peaceful mode leaves out the mutants altogether.
 
-**Current version: v2.11.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
+**Current version: v2.12.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
 
 ## Play (Linux Mint)
 
@@ -147,9 +147,9 @@ Dropped bags (**Q**) are tossed a step ahead, fall and roll, and blasts throw th
 
 | Key | Action |
 |---|---|
-| W A S D / arrows | Move |
+| W A S D / arrows | Move (you speed up and stop over a moment; low steps up to about 35 cm, like a floor edge or a door sill, are walked up without jumping) |
 | Shift | Sprint (uses stamina; not when carrying too much) |
-| Space | Jump |
+| Space | Jump (still works for a moment after you walk off a ledge, and a press just before landing jumps again as you land) |
 | Ctrl / C | Crouch (quieter) |
 | Mouse | Look |
 | Left click | Swing, shoot, throw (hold to throw further), build (hold and drag for a line), use the hammer, dig with the shovel, pour the watering can, or plant seeds |

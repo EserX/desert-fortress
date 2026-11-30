@@ -3449,6 +3449,8 @@ func _process(_delta: float) -> bool:
 		phys.near_top = maxf(phys.near_top, phys.near.global_position.y)
 	if frame > 720 and frame < 811:
 		ramp_top = maxf(ramp_top, player.position.y - ramp_base)
+	if frame > 4290 and frame < 4600:
+		_track_move_feel()
 	match frame:
 		2:
 			check(main.has_method("collect_save_data") and player != null, "game scripts compiled and the world was built")
@@ -3739,6 +3741,17 @@ func _process(_delta: float) -> bool:
 		4286:
 			_check_object_anim()
 		4290:
+			_test_move_feel()
+			_start_step(0.3)
+		4380:
+			_check_step(0.3)
+			_start_step(0.5)
+		4450:
+			_check_step(0.5)
+			_start_coyote()
+		4590:
+			_check_coyote()
+		4600:
 			_test_quiet_quit()
 			for e in catcher.errors:
 				print("  ERROR ", e)
@@ -3750,6 +3763,158 @@ func _process(_delta: float) -> bool:
 			# Sounds still playing at quit were reported as leaked objects.
 			game.quiet_then_quit(self, 0 if failures.is_empty() else 1)
 	return false
+
+## v2.12: speeding up and stopping, the air, the landing dip and the step glide
+## (the parts that need no physics frames).
+func _test_move_feel() -> void:
+	var player = main.player
+	var P = load("res://scripts/player.gd")
+	var dt := 1.0 / 60.0
+	var v := Vector2.ZERO
+	for i in 6:
+		v = P.approach(v, Vector2(0, -5), true, dt)
+	check(v.length() > 3.0 and v.length() < 4.9, "walking speeds up over a moment, not at once (%.2f m/s after 0.1 s)" % v.length())
+	for i in 6:
+		v = P.approach(v, Vector2(0, -5), true, dt)
+	check(absf(v.length() - 5.0) < 0.01, "and reaches walking speed within 0.2 s (%.2f)" % v.length())
+	var stop_t := 0.0
+	var dist := 0.0
+	while v.length() > 0.0 and stop_t < 2.0:
+		v = P.approach(v, Vector2.ZERO, true, dt)
+		dist += v.length() * dt
+		stop_t += dt
+	check(stop_t > 0.08 and stop_t < 0.3 and dist < 0.6, "letting go stops you quickly but not dead (%.2f s, %.2f m)" % [stop_t, dist])
+	var sv := Vector2(8.5, 0)
+	sv = P.approach(sv, Vector2(5, 0), true, dt)
+	check(sv.x < 8.5 and sv.x > 7.5, "stopping a sprint slows you down smoothly (%.2f m/s)" % sv.x)
+	var air := Vector2(8.5, 0)
+	for i in 60:
+		air = P.approach(air, Vector2.ZERO, false, dt)
+	check(air.length() > 7.0, "a running jump keeps its speed in the air (%.1f m/s after 1 s)" % air.length())
+	var steer: Vector2 = P.approach(Vector2(5, 0), Vector2(0, 5), false, 0.1)
+	check(steer.y > 0.3 and steer.length() <= 5.001, "you can steer a little in the air, without gaining speed (%s)" % str(steer))
+	# Landing dip: a hard landing sinks the view and it springs back.
+	player.land_dip = 0.0
+	player._dip_speed = 0.0
+	player._dip_on_landing(1.5)
+	check(player._dip_speed == 0.0, "a small hop doesn't dip the view")
+	player._dip_on_landing(10.0)
+	var lowest := 0.0
+	for i in 12:
+		player._update_view(dt, 0.0)
+		lowest = minf(lowest, player.land_dip)
+	check(lowest < -0.05, "a hard landing dips the view (%.2f m)" % lowest)
+	check(player.camera.rotation.x < 0.0 or player.land_dip > -0.01, "and nods it down a little")
+	for i in 60:
+		player._update_view(dt, 0.0)
+	check(absf(player.land_dip) < 0.01, "then the view comes back up (%.3f)" % player.land_dip)
+	# Step glide: the view starts low after a step up and glides up without a jump.
+	player.step_offset = -0.3
+	player._step_speed = 0.0
+	player._update_view(dt, 0.0)
+	var first: float = player.step_offset + 0.3
+	var above := false
+	for i in 40:
+		player._update_view(dt, 0.0)
+		above = above or player.step_offset > 0.0
+	check(first < 0.03, "after a step up the view starts gently (%.3f m in the first frame)" % first)
+	check(player.step_offset > -0.01 and not above, "and glides up to eye height without overshooting (%.3f)" % player.step_offset)
+	player.step_offset = 0.0
+	player._step_speed = 0.0
+	player.land_dip = 0.0
+	player._dip_speed = 0.0
+
+
+var move := {}
+
+
+## A plain box `h` high across the path, and the player walking at it.
+func _start_step(h: float) -> void:
+	var player = main.player
+	main.building.load_data([])
+	main.mutants.clear()
+	if main.has_node("TestStep"):
+		main.get_node("TestStep").free()
+	var body := StaticBody3D.new()
+	body.name = "TestStep"
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(3.0, h, 3.0)
+	col.shape = box
+	body.add_child(col)
+	main.add_child(body)
+	var gy: float = main.terrain.surface_height(7, 8.5)
+	body.global_position = Vector3(7, gy + h * 0.5, 8.5)
+	player.position = Vector3(7, main.terrain.surface_height(7, 12.5) + 0.05, 12.5)
+	player.velocity = Vector3.ZERO
+	player.rotation.y = 0.0
+	player.head.rotation.x = 0.0
+	move = {"kind": "step", "ground": gy, "eye": [], "bob": 0.0}
+	Input.action_press("move_forward")
+
+
+func _track_move_feel() -> void:
+	var player = main.player
+	match move.get("kind", ""):
+		"step":
+			move.eye.append(player.head.global_position.y + player.step_offset)
+			move.bob = maxf(move.bob, player.bob_amount)
+			move.top = maxf(move.get("top", -INF), player.position.y)
+		"coyote":
+			if not move.has("left") and not player.is_on_floor():
+				move.left = frame
+			if move.has("left") and frame == move.left + 6:
+				Input.action_press("jump")
+			if move.has("left") and frame == move.left + 8:
+				Input.action_release("jump")
+			if move.has("left") and frame > move.left + 6:
+				move.up = maxf(move.get("up", 0.0), player.velocity.y)
+			move.dip = minf(move.get("dip", 0.0), player.land_dip)
+
+
+func _check_step(h: float) -> void:
+	Input.action_release("move_forward")
+	var player = main.player
+	var eye: Array = move.eye
+	var biggest := 0.0
+	for i in range(10, eye.size()):
+		biggest = maxf(biggest, eye[i] - eye[i - 1])
+	var over: bool = player.position.z < 7.0
+	if h < player.STEP_HEIGHT:
+		check(over and move.top > move.ground + h - 0.05, "you walk up a %.1f m step without jumping (z %.2f, up to %.2f m)" % [h, player.position.z, move.top - move.ground])
+		check(biggest < 0.04, "and the view glides up instead of popping (biggest jump %.3f m a frame)" % biggest)
+		check(move.bob > 0.6, "the head bobs while you walk (%.2f)" % move.bob)
+	else:
+		check(not over, "a %.1f m block still stops you (z %.2f)" % [h, player.position.z])
+	main.get_node("TestStep").free()
+
+
+## Walk off the top of a flight of stairs and jump 0.1 s after leaving it.
+func _start_coyote() -> void:
+	var b = main.building
+	var player = main.player
+	var slot := {"kind": "cell", "cx": 3, "cz": 4, "dir": 0, "level": 0}
+	var ev: Dictionary = b.evaluate("stairs", slot)
+	b.place("stairs", slot, ev.y)
+	player.position = Vector3(7, ev.y + 2.0, 6.8)
+	player.velocity = Vector3.ZERO
+	player.rotation.y = 0.0
+	move = {"kind": "coyote"}
+	Input.action_press("move_forward")
+
+
+func _check_coyote() -> void:
+	Input.action_release("move_forward")
+	Input.action_release("jump")
+	var player = main.player
+	check(move.has("left"), "you walk off the top of the stairs")
+	check(move.get("up", 0.0) > 3.0, "a jump pressed 0.1 s after the edge still works (coyote time, %.1f m/s up)" % move.get("up", 0.0))
+	check(move.get("dip", 0.0) < -0.03, "landing from the jump dips the view (%.2f m)" % move.get("dip", 0.0))
+	move = {}
+	main.building.load_data([])
+	player.position = player.spawn_point
+	player.velocity = Vector3.ZERO
+
 
 ## v2.9.1: quitting stops every sound first, so none is left held at exit.
 func _test_quiet_quit() -> void:

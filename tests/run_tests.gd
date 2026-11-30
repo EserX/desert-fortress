@@ -3464,6 +3464,8 @@ func _process(_delta: float) -> bool:
 		_track_crowd()
 	if frame > 5730 and frame < 6495:
 		_track_attacks()
+	if frame > 6940 and frame < 7900:
+		main.survival.health = main.survival.MAX  # the pocket walker: only its way there matters
 	match frame:
 		2:
 			check(main.has_method("collect_save_data") and player != null, "game scripts compiled and the world was built")
@@ -3822,7 +3824,12 @@ func _process(_delta: float) -> bool:
 			_check_rubble()
 		6940:
 			_check_crush()
-		6945:
+			_test_unstuck_maths()
+			_test_nav_blocks()
+			_start_pocket()
+		7900:
+			_check_pocket()
+		7905:
 			_test_quiet_quit()
 			for e in catcher.errors:
 				print("  ERROR ", e)
@@ -10213,5 +10220,160 @@ func _check_crush() -> void:
 	d.clear()
 	d.quality = -1
 	b.load_data([])
+	main.mutants.clear()
+	main.survival.health = 100.0
+
+
+## v2.17: the stuck check and the wall following (no physics: a fake probe).
+func _test_unstuck_maths() -> void:
+	var U = load("res://scripts/unstuck.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	# A wall along x = 1 (east of the mutant at 0,0): anything with x > 0.4 is blocked.
+	var wall_east := func(d: Vector3, dist: float) -> bool: return d.normalized().x * dist < 0.4
+	var h: Vector3 = U.sweep(Vector3(0, 0, -1), -1.0, wall_east)
+	check(h.x <= 0.01 and h.z < -0.4, "wall following with the wall on its right walks along it, not into it (%s)" % str(h.snapped(Vector3.ONE * 0.01)))
+	var boxed := func(_d: Vector3, _dist: float) -> bool: return false
+	check(U.sweep(Vector3(0, 0, -1), 1.0, boxed).is_equal_approx(Vector3(0, 0, 1)), "boxed in all round: it backs out")
+	var open := func(_d: Vector3, _dist: float) -> bool: return true
+	var bend: Vector3 = U.sweep(Vector3(0, 0, -1), 1.0, open)
+	check(absf(bend.angle_to(Vector3(0, 0, -1)) - PI / 4.0) < 0.01, "round the end of a wall it bends 45 deg, it doesn't spin on the spot")
+	# Pushing into something with the goal straight ahead: a detour after about 1.25 s.
+	var u = U.new()
+	var blocked_ahead := func(d: Vector3, _dist: float) -> bool: return d.normalized().z > -0.5
+	var goal := Vector3(0, 0, -10)
+	var t := 0.0
+	var dir := Vector3(0, 0, -1)
+	while not u.active and t < 3.0:
+		dir = u.steer(0.05, Vector3.ZERO, Vector3(0, 0, -1), goal, INF, blocked_ahead, rng)
+		t += 0.05
+	check(u.active and t > 1.0 and t < 1.8, "no closer with something in front: it starts walking round it (after %.2f s)" % t)
+	check(dir.z > -0.5, "and heads off along it, not into it (%s)" % str(dir.snapped(Vector3.ONE * 0.01)))
+	# Closer than where it got stuck and the way is open: back to its own way.
+	var back: Vector3 = u.steer(0.05, Vector3(0, 0, -5), Vector3(0, 0, -1), goal, INF, open, rng)
+	check(not u.active and back.is_equal_approx(Vector3(0, 0, -1)), "past it and closer to its goal, it leaves the wall")
+	# Walking freely (getting closer) never starts a detour, even next to a wall.
+	var u2 = U.new()
+	var pos := Vector3.ZERO
+	for i in 80:
+		u2.steer(0.05, pos, Vector3(0, 0, -1), goal, INF, blocked_ahead, rng)
+		pos.z -= 0.05
+	check(u2.detours == 0, "a mutant that keeps getting closer is never taken for stuck")
+	# Not getting closer but nothing in front (you walked away from it): no detour.
+	var u3 = U.new()
+	for i in 80:
+		u3.steer(0.05, Vector3.ZERO, Vector3(0, 0, -1), goal, INF, open, rng)
+	check(u3.detours == 0, "no closer with the way open (its goal moved) is not stuck")
+	# On a nav path: first it asks the nav to lead round the spot (twice), then it walks round.
+	var u4 = U.new()
+	var asks := 0
+	t = 0.0
+	while not u4.active and t < 10.0:
+		u4.steer(0.05, Vector3.ZERO, Vector3(0, 0, -1), goal, 12.0, blocked_ahead, rng)
+		if u4.block_ahead:
+			u4.block_ahead = false
+			asks += 1
+		t += 0.05
+	check(asks == U.PATH_TRIES and u4.active, "on a nav path it asks for a way round %d times, then walks round (%d asks, %.1f s)" % [U.PATH_TRIES, asks, t])
+	# Both sides tried and still stuck: it rests from detours for a while.
+	var u5 = U.new()
+	t = 0.0
+	while t < 30.0 and u5._rest <= 0.0:
+		u5.steer(0.05, Vector3.ZERO, Vector3(0, 0, -1), goal, INF, blocked_ahead, rng)
+		t += 0.05
+	check(not u5.active and u5._rest > 0.0 and t > U.DETOUR_MAX * 2.0, "a detour that gets nowhere on either side gives up for a while (after %.0f s)" % t)
+
+
+## v2.17: the nav learns where mutants got stuck, and keeps clear of an open gate's leaf.
+func _test_nav_blocks() -> void:
+	var nav = main.nav
+	var b = main.building
+	b.load_data([])
+	nav.blocked.clear()
+	nav.rebuild_map()
+	var c: Vector2i = nav.cell_of(4.5, 7.5)
+	var ci: int = c.y * nav.n + c.x
+	var before: float = nav.cell_cost[ci]
+	check(nav.block(Vector3(4.5, 0, 7.5)) and nav.map_stale(), "a stuck spot is marked on the nav map and the map is redone")
+	nav.rebuild_map()
+	check(nav.cell_cost[ci] >= before + nav.BLOCK_COST - 0.01, "that cell costs more, so paths go round it (%.0f)" % nav.cell_cost[ci])
+	check(not nav.block(Vector3(5000, 0, 5000)), "a spot outside the nav grid isn't marked")
+	nav.blocked[ci] = 0.01
+	nav._physics_process(0.02)
+	nav.rebuild_map()
+	check(not nav.blocked.has(ci) and is_equal_approx(nav.cell_cost[ci], before), "the mark wears off after a while")
+	for i in nav.BLOCK_MAX + 5:
+		nav.block(Vector3(-20.5 + (i % 40), 0, -20.5 + int(i / 40)))
+	check(nav.blocked.size() == nav.BLOCK_MAX, "at most %d marks at once (%d)" % [nav.BLOCK_MAX, nav.blocked.size()])
+	nav.blocked.clear()
+	# An open gate: the leaf swings out in front of the doorway's hinge side.
+	for t in b.PIECES:
+		main.shop.unlocked[t] = true
+	var slot := {"kind": "edge", "cx": 0, "cz": 3, "dir": 0, "level": 0}
+	var gk: String = b.place("doorway", slot, b.evaluate("doorway", slot).y, true)
+	nav.rebuild_map()
+	var leaf: Vector3 = b.pieces[gk].hinge.global_position
+	var out: Vector3 = b.pieces[gk].node.global_transform.basis.z.normalized()
+	var lc: Vector2i = nav.cell_of(leaf.x + out.x * 0.6, leaf.z + out.z * 0.6)
+	var mid: Vector3 = b.slot_center(slot) + out * 0.6
+	var mc: Vector2i = nav.cell_of(mid.x + 0.3, mid.z)
+	check(nav.cell_cost[lc.y * nav.n + lc.x] > 0.0, "the cells the open leaf stands in are dear")
+	check(nav.cell_cost[mc.y * nav.n + mc.x] == 0.0, "the way in through the open half of the doorway is not")
+	b.set_gate(gk, false)
+	nav.rebuild_map()
+	check(nav.cell_cost[lc.y * nav.n + lc.x] == 0.0, "a shut gate has no leaf sticking out")
+	b.load_data([])
+	nav.rebuild_map()
+
+
+## v2.17: a wave walker comes at you out in the desert, behind a U of rock slabs
+## that opens towards it, so it walks into the pocket. Before v2.17 it pushed
+## into the back of the U for good.
+func _start_pocket() -> void:
+	var player = main.player
+	main.mutants.clear()
+	var c := _crowd_spot(80, 80)
+	var slabs: Array = []
+	for d in [[Vector3(0, 0, 2), Vector3(5, 2.6, 0.6)], [Vector3(-2.2, 0, 3.6), Vector3(0.6, 2.6, 3.4)], [Vector3(2.2, 0, 3.6), Vector3(0.6, 2.6, 3.4)]]:
+		var body := StaticBody3D.new()
+		var col := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = d[1]
+		col.shape = box
+		body.add_child(col)
+		main.add_child(body)
+		body.global_position = c + d[0] + Vector3(0, d[1].y * 0.5 - 0.3, 0)
+		slabs.append(body)
+	player.position = c + Vector3(0, 0.2, 0)
+	player.velocity = Vector3.ZERO
+	var w = main.mutants.spawn("walker", c + Vector3(0.3, 0, 12))
+	w.make_hunter(player.position, player.position)
+	# A Brute standing at the outside corner of two walls (checked with the pocket).
+	var b = main.building
+	b.load_data([])
+	for t2 in b.PIECES:
+		main.shop.unlocked[t2] = true
+	var ws := {"kind": "edge", "cx": 4, "cz": 4, "dir": 0, "level": 0}
+	var wk: String = b.place("wall", ws, b.evaluate("wall", ws).y)
+	var ws2 := {"kind": "edge", "cx": 4, "cz": 4, "dir": 1, "level": 0}
+	b.place("wall", ws2, b.evaluate("wall", ws2).y)
+	var brute = main.mutants.spawn("brute", Vector3(7.3, 0, 7.3))
+	brute.set_physics_process(false)
+	crowd = {"kind": "pocket", "walker": w, "slabs": slabs, "brute": brute, "wall": wk}
+
+
+func _check_pocket() -> void:
+	var w = crowd.walker
+	var p: Vector3 = main.player.global_position
+	var d := Vector2(p.x - w.global_position.x, p.z - w.global_position.z).length()
+	check(is_instance_valid(w) and w.swings > 0, "a walker that walks into a dead end of rocks finds its way round to you (%.1f m from you after 16 s, %d swings, %d detours)" % [d, w.swings, w.unstuck.detours])
+	check(w.unstuck.detours >= 1, "it noticed it was stuck and went round")
+	# A Brute stuck at a corner (no path to follow) finds the piece in front of it to wreck.
+	var key: String = crowd.brute._piece_near(Vector3(1, 0, 1).normalized())
+	check(key != "" and main.building.pieces.has(key), "a Brute stuck at the corner of two walls finds a wall right in front of it to wreck (%s)" % key)
+	check(crowd.brute._piece_near(Vector3(-1, 0, -1).normalized()) == "", "but not behind it")
+	main.building.load_data([])
+	for sl in crowd.slabs:
+		sl.queue_free()
 	main.mutants.clear()
 	main.survival.health = 100.0

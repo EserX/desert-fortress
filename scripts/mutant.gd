@@ -22,11 +22,15 @@ extends CharacterBody3D
 ## v2.18 looks and motion (mutant_body.gd): jointed low-poly bodies per type,
 ## walk and run cycles by speed, a flinch away from each hit with a white
 ## flash, and a death fall that follows the blow.
+## v2.17 stuck mutants (unstuck.gd): one that gets no closer to where it is
+## going with something in front of it walks round it, keeping it on one side,
+## instead of pushing into it.
 
 const LowPoly = preload("res://scripts/lowpoly.gd")
 const Senses = preload("res://scripts/senses.gd")
 const Attacks = preload("res://scripts/attacks.gd")
 const MutantBody = preload("res://scripts/mutant_body.gd")
+const Unstuck = preload("res://scripts/unstuck.gd")
 
 enum State { WANDER, CHASE, ATTACK, DEAD, BREAK, SPIT, SEARCH, CHARGE }
 
@@ -217,6 +221,9 @@ var _dead_t := 0.0
 var _rest_check := 0.0        # dead: seconds to the next "is anything still under it?" check
 var _sliding_off := false     # dead: the ground went from under it, it is falling again
 var _stuck_t := 0.0
+var unstuck := Unstuck.new()  # v2.17: walks it round what it is stuck on
+var walking := false          # on its way somewhere this frame, not shuffling about facing you (benches)
+var _probe: PhysicsShapeQueryParameters3D
 var _side_t := 0.0
 var _side := 1.0
 var _last_pos := Vector3.ZERO
@@ -335,7 +342,7 @@ func search_at(pos: Vector3) -> void:
 func debug_line() -> String:
 	var names := ["WANDER", "CHASE", "ATTACK", "DEAD", "BREAK", "SPIT", "SEARCH", "CHARGE"]
 	var last := "-" if last_known == Vector3.INF else "(%d, %d)" % [roundi(last_known.x), roundi(last_known.z)]
-	return "%s %s light %.2f sight %.1f m hear %.1f m at %.1f m (%s) last %s" % [stats.name, names[state], sense.light, sense.sight, sense.hear, sense.d, sense.how if sense.how != "" else "nothing", last]
+	return "%s %s light %.2f sight %.1f m hear %.1f m at %.1f m (%s) last %s%s" % [stats.name, names[state], sense.light, sense.sight, sense.hear, sense.d, sense.how if sense.how != "" else "nothing", last, " detour" if unstuck.active else ""]
 
 
 func is_dead() -> bool:
@@ -766,6 +773,7 @@ func _physics_process(delta: float) -> void:
 	var want := Vector3.ZERO
 	var speed: float = stats.walk
 	var face_player := false  # keeps its face to you while it steps sideways
+	var backing := false      # a Spitter stepping back from you
 	var reeling := stagger_t > 0.0
 	stagger_t = maxf(stagger_t - delta, 0.0)
 	match (state if not reeling else -1):
@@ -829,6 +837,7 @@ func _physics_process(delta: float) -> void:
 				elif _los and d < sp.keep:
 					want = -direct
 					speed = stats.walk
+					backing = true  # against a wall it just stands its ground, it isn't stuck
 				elif _los and d < sp.range * 0.85:
 					want = Vector3.ZERO
 					_face(to, delta * 5.0)
@@ -898,6 +907,30 @@ func _physics_process(delta: float) -> void:
 			speed = Attacks.CHARGE_SPEED if charge_phase == 2 else 0.0
 	if state != State.CHASE and not (state == State.WANDER and hunter):
 		nav_field = ""
+	# v2.17: no closer for a while with something in front: walk round it.
+	var detour_ok := want != Vector3.ZERO and not reeling and not face_player and not backing and state in [State.WANDER, State.CHASE, State.SEARCH]
+	if detour_ok:
+		var left: float = nav.distance(nav_field, global_position) if nav_field != "" else INF
+		var was_detouring := unstuck.active
+		var own_way := want
+		want = unstuck.steer(delta, global_position, want, _goal_point(), left, _free_way, _rng)
+		if unstuck.active and not was_detouring and hunter and nav_field == "" and building:
+			# A wave or raid mutant with no path to follow (a Brute, an outpost)
+			# stuck on a building, say in a corner its claws missed: wreck it.
+			var key := _piece_near(own_way)
+			if key != "":
+				unstuck.reset()
+				break_key = key
+				_attack_t = -1.0
+				state = State.BREAK
+		if unstuck.block_ahead:
+			unstuck.block_ahead = false
+			_blocked_t = 0.0  # give the new way round a chance before tearing at a wall
+			for d in [0.7, 1.3]:
+				nav.block(global_position + want * d)
+	elif unstuck.active or want == Vector3.ZERO:
+		unstuck.reset()
+	walking = want != Vector3.ZERO and not backing and not face_player  # on its way somewhere
 	speed *= slow_mult
 	slow_mult = move_toward(slow_mult, 1.0, delta * 2.0)
 	# Keep out of friends' way (not while swinging or tearing at a wall).
@@ -911,7 +944,7 @@ func _physics_process(delta: float) -> void:
 				want = sep.normalized()
 				speed = stats.walk * minf(sep.length(), 1.0)
 	# Walk around whatever is in the way: sidestep for a moment when stuck.
-	if want != Vector3.ZERO and _side_t > 0.0 and state != State.CHARGE:
+	if want != Vector3.ZERO and _side_t > 0.0 and state != State.CHARGE and not unstuck.active:
 		_side_t -= delta
 		want = (want + want.cross(Vector3.UP) * _side * 1.4).normalized()
 	if face_player and target:
@@ -991,6 +1024,60 @@ func _physics_process(delta: float) -> void:
 	if _groan_t <= 0.0:
 		_groan_t = _rng.randf_range(5.0, 12.0) * (0.5 if state != State.WANDER else 1.0)
 		_play("groan", _rng.randf_range(0.85, 1.05))
+
+
+## Where it is walking to, for unstuck.gd: you, the spot it searches, or where it wanders.
+func _goal_point() -> Vector3:
+	match state:
+		State.CHASE:
+			return target.global_position if target else _wander_to
+		State.SEARCH:
+			return _search_to
+	return _wander_to
+
+
+## True if it could walk dist metres in direction dir: two balls its width,
+## one at knee and one at chest height, swept along the lie of the sand
+## (crates, rocks, wrecks, pieces and walls of sand stop it; other mutants
+## don't). Only asked while it is stuck, a few times a second.
+func _free_way(dir: Vector3, dist: float) -> bool:
+	if _probe == null:
+		_probe = PhysicsShapeQueryParameters3D.new()
+		var ball := SphereShape3D.new()
+		ball.radius = (_shape.shape as CapsuleShape3D).radius * 0.85
+		_probe.shape = ball
+		_probe.collision_mask = 1
+		_probe.exclude = [get_rid()]
+	var r: float = (_probe.shape as SphereShape3D).radius
+	var move := Vector3(dir.x, 0, dir.z).normalized() * dist
+	if terrain:
+		var p := global_position
+		move.y = terrain.surface_height(p.x + move.x, p.z + move.z) - terrain.surface_height(p.x, p.z)
+	var space := get_world_3d().direct_space_state
+	for h in [r + 0.25, maxf(1.1 * float(stats.scale.y), r + 0.6)]:
+		_probe.transform = Transform3D(Basis(), global_position + Vector3(0, h, 0))
+		_probe.motion = move
+		var res: PackedFloat32Array = space.cast_motion(_probe)
+		if res.size() == 0 or res[0] < 0.999:
+			return false
+	return true
+
+
+## The building piece right in front of it, a ball's reach round
+## where it is walking, or "". Only asked when it gets stuck.
+func _piece_near(dir: Vector3) -> String:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = (_shape.shape as CapsuleShape3D).radius + 0.45
+	q.shape = ball
+	q.collision_mask = 1
+	q.exclude = [get_rid()]
+	q.transform = Transform3D(Basis(), global_position + Vector3(0, 1.0, 0) + Vector3(dir.x, 0, dir.z).normalized() * 0.4)
+	for hit in get_world_3d().direct_space_state.intersect_shape(q, 8):
+		var key: String = building.piece_key_of(hit.collider)
+		if key != "":
+			return key
+	return ""
 
 
 ## After moving: knock stops against walls, and a hard landing hurts.

@@ -29,6 +29,9 @@ const REDO_GAP := 0.4       # seconds between rebuilds of the map
 const GOAL_MOVE := 2.0      # the player's field is redone when they move this far
 const NEAR_GOAL := 1.6      # this close, mutants go straight for it
 const LOOKAHEAD := 4        # cells ahead a mutant aims along a straight stretch
+const BLOCK_COST := 25.0    # v2.17: a cell a mutant got stuck in (a crate, a rock, the well) costs this...
+const BLOCK_SECONDS := 60.0 # ...for this long, so the paths lead round it
+const BLOCK_MAX := 64       # at most this many such cells at once (the oldest go first)
 
 ## Cost per cell of things standing in it (level 0 objects); anything else that
 ## blocks costs OBJ_DEFAULT. Landmines and ladders cost nothing (they don't know).
@@ -59,6 +62,10 @@ var steps := PackedFloat32Array()
 var gates := {}
 ## Crossings -> the piece key in the way.
 var cross_piece := {}
+## v2.17: cells mutants got stuck in that the map doesn't know are blocked
+## (crates, props, the well) -> seconds left. Not saved: learned again.
+var blocked := {}
+var _blocks_changed := false
 var map_version := 0
 var _map_ok := false
 var _build_rev := -1
@@ -166,7 +173,7 @@ func map_stale() -> bool:
 		return true
 	if terrain and terrain.revision != _terrain_rev:
 		return true
-	return not _dirty_rects.is_empty()
+	return _blocks_changed or not _dirty_rects.is_empty()
 
 
 ## Makes the cost map again from the ground and the pieces at ground level.
@@ -204,6 +211,10 @@ func rebuild_map() -> void:
 	if building:
 		_build_rev = building.revision
 		_add_pieces()
+	for ci in blocked:
+		if ci < n * n:
+			cell_cost[ci] += BLOCK_COST
+	_blocks_changed = false
 	if full or steps.size() != n * n * 8:
 		steps.resize(n * n * 8)
 		for i in n * n:
@@ -248,6 +259,8 @@ func _add_pieces() -> void:
 		match slot.kind:
 			"edge":
 				var cost := piece_cost(rec)
+				if cost <= 0.0 and rec.has("hinge") and is_instance_valid(rec.node):
+					_add_leaf(rec)
 				for k in per:
 					var c := Vector2i(ox + k, oz) if slot.dir == 0 else Vector2i(ox, oz + k)
 					if not in_grid(c):
@@ -283,6 +296,21 @@ func _add_pieces() -> void:
 							if in_grid(c):
 								var idx := c.y * n + c.x
 								cell_cost[idx] = maxf(cell_cost[idx], extra)
+
+
+## v2.17: an open gate's leaf stands out from its hinge across the cells in
+## front of the doorway; make those cells dear so paths come at the opening
+## from the open side instead of squeezing in between the leaf and the wall.
+## Uses the leaf's opened angle, not where it is mid-swing.
+func _add_leaf(rec: Dictionary) -> void:
+	var t: Transform3D = rec.node.global_transform
+	var hinge: Vector3 = t * Vector3(-building.DOOR_W * 0.5, 0, 0)
+	var along: Vector3 = (t.basis * Vector3(0, 0, 1)).normalized()
+	for d in [0.3, 0.6, 0.9]:
+		var p: Vector3 = hinge + along * d
+		var c := cell_of(p.x, p.z)
+		if in_grid(c):
+			cell_cost[c.y * n + c.x] = maxf(cell_cost[c.y * n + c.x], OBJ_DEFAULT)
 
 
 ## What it costs a mutant to get past an edge piece (0: an open gate).
@@ -419,6 +447,12 @@ func _player_goal() -> Variant:
 func _physics_process(delta: float) -> void:
 	_clock += delta
 	_redo_t -= delta
+	# Stuck spots wear off (a few dozen at most, every frame).
+	for ci in blocked.keys():
+		blocked[ci] -= delta
+		if blocked[ci] <= 0.0:
+			blocked.erase(ci)
+			_blocks_changed = true
 	var any := false
 	for name in fields:
 		if _clock - fields[name].wanted < WANT_SECONDS:
@@ -512,6 +546,38 @@ func _gate_between(a: Vector2i, b: Vector2i) -> Vector2:
 	else:
 		ck = (maxi(a.y, b.y) * n + a.x) * 2
 	return gates.get(ck, Vector2.INF)
+
+
+## Walking distance left from pos to the goal along field `name` (metres of
+## cost), or INF when there is no path or the field isn't ready (v2.17: a
+## mutant on a path that doesn't get this lower is stuck).
+func distance(name: String, pos: Vector3) -> float:
+	var f: Field = fields.get(name)
+	if f == null or not f.ready or f.dist.size() != n * n:
+		return INF
+	var c := cell_of(pos.x, pos.z)
+	if not in_grid(c):
+		return INF
+	return f.dist[c.y * n + c.x]
+
+
+## v2.17: a mutant got stuck walking into the cell at pos on something the
+## map doesn't know about: make that cell dear for a while, so the fields
+## lead round it. Returns false outside the grid.
+func block(pos: Vector3) -> bool:
+	var c := cell_of(pos.x, pos.z)
+	if n == 0 or not in_grid(c):
+		return false
+	var ci := c.y * n + c.x
+	if not blocked.has(ci) and blocked.size() >= BLOCK_MAX:
+		var oldest: int = blocked.keys()[0]
+		for k in blocked:
+			if blocked[k] < blocked[oldest]:
+				oldest = k
+		blocked.erase(oldest)
+	blocked[ci] = BLOCK_SECONDS
+	_blocks_changed = true
+	return true
 
 
 ## True if the next step from pos along field `name` is open (no wall to tear

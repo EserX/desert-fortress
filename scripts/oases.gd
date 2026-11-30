@@ -14,6 +14,7 @@ extends Node3D
 const LowPoly = preload("res://scripts/lowpoly.gd")
 const Water = preload("res://scripts/water.gd")
 const Items = preload("res://scripts/items.gd")
+const NatureLook = preload("res://scripts/nature_look.gd")
 const BaseZone = preload("res://scripts/base_zone.gd")
 
 const MIN_R := 85.0           # oases lie this far from the base...
@@ -53,6 +54,7 @@ var water  # Water (the spring greens the land, the nest kills it)
 var building  # Building (outposts' build zones)
 var mutants  # Mutants (the guards)
 var inventory  # Inventory
+var look  # NatureLook (props'), v2.16.2: patterned stones, reeds and palms; plain without it
 var survival  # Survival (drinking at the spring)
 var player: Node3D
 var player_dead := func(): return false
@@ -563,6 +565,13 @@ func _area(parent: Node3D, id: String, size: Vector3, pos: Vector3) -> Area3D:
 	return area
 
 
+## v2.16.2: the nature material for a look kind (NatureLook.Kind), or the plain one without a look.
+func _nature(key: String, col: Color, kind: int, cracked := false) -> Material:
+	if look == null:
+		return _mat(key, col)
+	return look.material(kind, col, 0, false, cracked)
+
+
 func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var m := BoxMesh.new()
@@ -658,7 +667,7 @@ func _build(i: int, rng: RandomNumberGenerator) -> Dictionary:
 	for k in 7:  # stones round the spring
 		var a := TAU * k / 7.0 + rng.randf() * 0.4
 		var sp := _on_ground(c, a, POND_R + 0.2)
-		_blob(root, Vector3(0.6, 0.35, 0.5) * rng.randf_range(0.7, 1.2), sp, _mat("stone", Color(0.55, 0.5, 0.45)))
+		_blob(root, Vector3(0.6, 0.35, 0.5) * rng.randf_range(0.7, 1.2), sp, _nature("stone", Color(0.55, 0.5, 0.45), NatureLook.Kind.ROCK))
 	# Reeds: thin stalks in a clump at the water's edge (fewer once cut).
 	var stalk := BoxMesh.new()
 	stalk.size = Vector3(0.05, 1.6, 0.05)
@@ -671,7 +680,7 @@ func _build(i: int, rng: RandomNumberGenerator) -> Dictionary:
 		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.2, 0.2))
 		xf.append(Transform3D(b.scaled(Vector3(1, h, 1)), p + Vector3(0, 0.8 * h, 0)))
 	xf.shuffle()
-	var reeds := _multi(stalk, _mat("reed", Color(0.45, 0.55, 0.25)), xf)
+	var reeds := _multi(stalk, _nature("reed", Color(0.45, 0.55, 0.25), NatureLook.Kind.SHRUB), xf)
 	root.add_child(reeds)
 	n.reeds = reeds
 	n.reed_mm = reeds.multimesh
@@ -713,12 +722,12 @@ func _build(i: int, rng: RandomNumberGenerator) -> Dictionary:
 		palms.add_child(palm)
 		palm.position = p
 		palm.rotation = Vector3(lean, rng.randf() * TAU, 0)
-		_box(palm, Vector3(0.28, h, 0.28), Vector3(0, h * 0.5, 0), _mat("trunk", Color(0.48, 0.36, 0.22)))
+		_box(palm, Vector3(0.28, h, 0.28), Vector3(0, h * 0.5, 0), _nature("trunk", Color(0.48, 0.36, 0.22), NatureLook.Kind.BARK))
 		for f in 7:
 			var fa := f * TAU / 7.0
-			var leaf := _box(palm, Vector3(0.35, 0.06, 1.7), Vector3(cos(fa) * 0.75, h - 0.15, sin(fa) * 0.75), _mat("leaf", Color(0.3, 0.5, 0.2)))
+			var leaf := _box(palm, Vector3(0.35, 0.06, 1.7), Vector3(cos(fa) * 0.75, h - 0.15, sin(fa) * 0.75), _nature("leaf", Color(0.3, 0.5, 0.2), NatureLook.Kind.LEAF))
 			leaf.rotation = Vector3(0.35, -fa + PI * 0.5, 0)
-		var stump := _box(stumps, Vector3(0.3, 1.1, 0.3), p + Vector3(0, 0.5, 0), _mat("deadwood", Color(0.35, 0.32, 0.3)), Vector3(lean * 2.0, 0, 0.1))
+		var stump := _box(stumps, Vector3(0.3, 1.1, 0.3), p + Vector3(0, 0.5, 0), _nature("deadwood", Color(0.35, 0.32, 0.3), NatureLook.Kind.BARK, true), Vector3(lean * 2.0, 0, 0.1))
 		stump.name = "Stump%d" % k
 	n.palms = palms
 	n.stumps = stumps

@@ -3758,6 +3758,7 @@ func _process(_delta: float) -> bool:
 			_test_crowd_maths()
 			_test_ground_look()
 			_test_piece_look()
+			_test_nature_look()
 			_start_pack()
 		5070:
 			_check_pack()
@@ -9083,3 +9084,62 @@ func _test_piece_look() -> void:
 	for k in keys:
 		b.remove(k, false)
 
+
+
+## v2.16.2: rocks, cacti, shrubs, stones and trees wear the nature shader, with
+## colour variants per tree and per shrub/stone, shared materials, off on Low.
+func _test_nature_look() -> void:
+	var NL = load("res://scripts/nature_look.gd")
+	var props = main.props
+	var st = root.get_node("Settings")
+	var q: int = st.quality
+	st.quality = 2
+	st.changed.emit()
+	var rock_m = (props.rocks[0].node.get_child(0) as MeshInstance3D).material_override
+	check(rock_m is ShaderMaterial and int(rock_m.get_shader_parameter("kind")) == NL.Kind.ROCK and float(rock_m.get_shader_parameter("detail")) == 1.0,
+		"rocks wear the rock pattern")
+	var kinds := {}
+	var variants := {}
+	for t in props.trees:  # about 110 trees, once
+		var parts: Array = []
+		for c in t.node.get_children():
+			if c is MeshInstance3D:
+				parts.append(c)
+		var trunk_m = parts[0].material_override
+		var top_m = parts[parts.size() - 1].material_override
+		kinds["%s:%d:%d" % [t.kind, int(trunk_m.get_shader_parameter("kind")), int(top_m.get_shader_parameter("kind"))]] = true
+		variants[NL.variant_at(t.node.position)] = true
+	check(kinds.has("palm:%d:%d" % [NL.Kind.BARK, NL.Kind.LEAF]) and kinds.has("acacia:%d:%d" % [NL.Kind.BARK, NL.Kind.CANOPY]) and kinds.size() == 2,
+		"palms have ringed bark and fronds, acacias cracked bark and a leafy crown (%s)" % str(kinds.keys()))
+	check(variants.size() == NL.VARIANTS, "trees spread over all %d colour sets (%d)" % [NL.VARIANTS, variants.size()])
+	var acacia_bark = null
+	var palm_bark = null
+	for t in props.trees:
+		var m = (t.node.get_child(0) as MeshInstance3D).material_override
+		if t.kind == "acacia" and acacia_bark == null:
+			acacia_bark = m
+		if t.kind == "palm" and palm_bark == null:
+			palm_bark = m
+	check(float(acacia_bark.get_shader_parameter("dry")) == 1.0 and float(palm_bark.get_shader_parameter("dry")) == 0.0, "acacia bark is cracked, palm bark ringed")
+	var p := Vector3(12.3, 0, -40.7)
+	check(NL.variant_at(p) == NL.variant_at(p) and NL.pebble_color(p) == NL.pebble_color(p) and NL.shrub_color(p, 0.5) == NL.shrub_color(p, 0.5),
+		"colours come from the spot, the same every time")
+	var shr := {}
+	var peb := {}
+	for i in 200:
+		var at := Vector3(i * 3.7 - 300.0, 0, i * 1.9 - 150.0)
+		shr[NL.shrub_color(at, 0.5).to_html(false)] = true
+		peb[NL.pebble_color(at).to_html(false)] = true
+	check(shr.size() >= 4 and peb.size() >= 4, "shrubs (%d shades) and stones (%d) vary" % [shr.size(), peb.size()])
+	check(props.look.cache_size() <= 3 + 1 + 2 + 4 * 4 + 5, "the whole desert shares %d materials" % props.look.cache_size())
+	check(main.oases.look == props.look, "the oases' stones, reeds and palms share the desert's materials")
+	var mm: MultiMesh = props.pebble_mm
+	check(mm.use_colors, "loose stones are coloured one by one")
+	st.quality = 0
+	st.changed.emit()
+	check(float(rock_m.get_shader_parameter("detail")) == 0.0 and float(palm_bark.get_shader_parameter("detail")) == 0.0, "Low turns the patterns off")
+	st.quality = 2
+	st.changed.emit()
+	check(float(rock_m.get_shader_parameter("detail")) == 1.0, "and they come back with the quality")
+	st.quality = q
+	st.changed.emit()

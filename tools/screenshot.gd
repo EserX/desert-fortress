@@ -93,6 +93,8 @@ var shots := [
 	{"name": "50_horde", "pos": Vector3(-1.4, 0, 8.9), "yaw": 1.5, "pitch": -0.35, "hour": 12.0, "horde": true},
 	{"name": "51_nav", "pos": Vector3(13, 22, 30), "yaw": 0.0, "pitch": -0.95, "hour": 15.0, "nav": true},
 	{"name": "52_trees", "pos": Vector3(0, 0, 0), "yaw": 0.0, "pitch": 0.05, "hour": 9.5, "trees": true},
+	{"name": "52b_grove_close", "pos": Vector3(0, 0, 0), "yaw": 0.0, "pitch": 0.12, "hour": 17.4, "trees": true, "trees_dist": 9.0},  # v2.16.2
+	{"name": "52c_rocks", "pos": Vector3(0, 0, 0), "yaw": 0.0, "pitch": -0.32, "hour": 16.0, "rocks": true},
 	{"name": "53b_oil_seep", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 9.0, "oil": "seep"},  # v2.10.7 (camera set by the sample)
 	{"name": "53c_pumpjack", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 15.5, "oil": "pump"},
 	{"name": "53d_pumpjack_dusk", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 18.6, "oil": "pump_far"},
@@ -309,7 +311,7 @@ func _process(_d: float) -> bool:
 					best_n = n
 					best = i
 			var c: Vector3 = props.trees[best].node.position
-			var from := c + (Vector3.ZERO - c).normalized() * 22.0
+			var from := c + (Vector3.ZERO - c).normalized() * float(s.get("trees_dist", 22.0))
 			from.y = main.terrain.surface_height(from.x, from.z)
 			p.position = from
 			var d := c - from
@@ -317,6 +319,8 @@ func _process(_d: float) -> bool:
 			main.inventory.load_data({})
 			main.inventory.add("axe", 1)
 			main.inventory.selected = 0
+		if s.get("rocks", false):
+			_rocks_sample(p)
 		if s.get("machines", false):
 			_machines_sample(p if s.get("feed", false) else null)
 		if s.has("oil"):
@@ -2130,3 +2134,33 @@ func _event_sample(p: Node3D, kind: String) -> void:
 		w.set_physics_process(false)
 		w._animate(0.0, 1.2)
 		main.hud.show_banner("The ground shakes. A Behemoth walks with tonight's wave!")
+
+
+## v2.16.2: stand a few metres from the nearest big rock that has others round it,
+## to show the rock and cactus patterns and their per-instance shades.
+func _rocks_sample(p: Node3D) -> void:
+	var props = main.props
+	var best := -1
+	var best_score := -1.0e9
+	for i in props.rocks.size():  # 260 rocks, once for this shot
+		var r: Node3D = props.rocks[i].node
+		if (r.get_child(0) as Node3D).scale.y < 1.6:
+			continue
+		var near := 0
+		for o in props.rocks:
+			if o.node.position.distance_to(r.position) < 18.0:
+				near += 1
+		var score := near * 10.0 - r.position.length() * 0.1
+		if score > best_score:
+			best_score = score
+			best = i
+	if best < 0:
+		return
+	var c: Vector3 = props.rocks[best].node.position
+	var size: float = (props.rocks[best].node.get_child(0) as Node3D).scale.x
+	var from := c + (Vector3.ZERO - c).normalized() * (size * 0.5 + 1.6)
+	from.y = main.terrain.surface_height(from.x, from.z)
+	p.position = from
+	var d := c - from
+	p.rotation.y = atan2(-d.x, -d.z)
+	main.inventory.load_data({})

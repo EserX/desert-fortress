@@ -1966,6 +1966,7 @@ func _setup_oases() -> void:
 	oases.has_cost = has_near
 	oases.world_seed = world_seed
 	oases.peaceful = Game.is_peaceful()
+	oases.look = props.look  # v2.16.2: the pond's stones, reeds and palms share the desert's materials
 	add_child(oases)
 	var avoid: Array = []
 	for c in props.get_children():  # once per world: every prop (a few hundred)

@@ -2,6 +2,25 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.16.2 (2026-11-30): Materials, step 2: rocks, cacti, shrubs, stones and trees
+Roadmap M11, v2.16, second step (the Player feedback list only holds the screenshot-freeze note; it didn't show up this run). The rest of the item is split once more: this run does the desert's natural props; **v2.16.3** does the water shader (well, ponds, sprinkler spray), and then v2.16 is ticked. Standing brief: UI/UX and visual polish.
+- **No two rocks alike.** Every rock, cactus, shrub and loose stone now gets its own small shift of shade and warmth, taken from where it stands. Shrubs come in four looks (dry gold-brown, still a little green, grey and sun-bleached, reddish twigs) and loose stones in five rock colours instead of all one.
+- **Weathered rocks.** Mottled surfaces with rusty iron-red patches, sun-bleached tops with a dusting of sand in the hollows, dark desert-varnish streaks running down the steep sides, faint strata bands, and a darker, sand-dusted foot where they meet the ground.
+- **Cacti** have lighter and darker ribs, a browner foot, a fresher green crown and tiny pale spines up close.
+- **Trees:** each tree picks one of four colour sets from its spot (as it was, deeper and lusher, sun-baked and yellowing, dusty olive), so a grove isn't one green. Palm trunks are ringed with leaf scars; fronds are dark at the stem and lighter at the tip with a pale midrib and leaflet lines, and on the drier trees the tips go brown. Acacias have cracked bark and crowns in leafy clumps, sunlit on top and dark underneath.
+- **Oases:** the pond's stones, reeds, palms and dead stumps use the same looks.
+- **Settings:** on **Low** the patterns are off; only the per-rock shade is left (it costs nothing). The quality buttons' text says so.
+- **Before and after** (`02_dunes`, `06_wreck`, `52_trees`, new `52b_grove_close` and `52c_rocks`): rocks went from one of three flat browns to weathered stone with lit tops, streaked sides and a foot; acacia crowns from one flat olive disc to clumps of light and shade; palms from flat green fronds on a plain pole to ringed trunks and fronds that fade from stem to tip; shrubs from one gold-olive to a mix of colours. From far away the change is gentle (the props are small); it shows when you walk among them.
+- **Decisions:**
+  - One shader in a new `scripts/nature_look.gd` (like `piece_look.gd`), with a `kind` per prop. The meshes, collisions and saving are unchanged.
+  - Rocks, cacti, shrubs and stones take their shade from a hash of where each one stands, worked out in the shader, so it needs no extra materials. Trees don't (their parts sit at different spots, and a falling tree would flicker), so they pick a colour set instead. Palm rings and acacia cracks are measured along the trunk, so they don't slide as a felled tree falls.
+  - Colour sets and colours come from a hash of the spot, not from the world's random number generator, so every world keeps exactly the rocks, trees and stones it had (drawing extra numbers would have moved everything after them).
+  - The whole desert shares 27 materials. Low just sets one uniform on them (no swapping of materials on hundreds of props).
+  - main.gd only gets one line: the oases use the props' materials.
+- **Tests (1 new group, 12 checks):** rocks wear the rock pattern; palms have ringed bark and fronds, acacias cracked bark and a leafy crown; trees spread over all four colour sets; colours come from the spot and are the same every time; shrubs and stones vary; the desert shares its materials; the oases share them; loose stones are coloured one by one; Low turns the patterns off and they come back. All tests passed with no Godot errors.
+
+**Try:** walk out to a grove in the late afternoon and look at the palms and acacias up close, then at a big rock in the sand. Compare a few rocks side by side. Switch Settings > Graphics to Low and back.
+**Next:** v2.16.3: a water shader for the main well, the oasis ponds and the sprinkler spray (then v2.16 is done), then v2.17 stuck mutants and paths.
 ## v2.16.1 (2026-11-30): Materials, step 1: pieces that look like what they are made of
 Roadmap M11, v2.16, first step (the Player feedback list only holds the screenshot-freeze note; it didn't show up this run). The item is big, so it is split: this run does the building pieces; **v2.16.2** does colour variation for rocks, plants and trees and the water shader. Standing brief: UI/UX and visual polish.
 - **Wood** pieces are now boards: 20 cm planks with dark seams, butt joints staggered from row to row, grain, the odd knot, and nail heads near each joint. Floors and foundations have boards running along their long side, posts have upright grain.

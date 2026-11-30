@@ -4,6 +4,7 @@ extends Node3D
 
 const LowPoly = preload("res://scripts/lowpoly.gd")
 const Terrain = preload("res://scripts/terrain.gd")
+const NatureLook = preload("res://scripts/nature_look.gd")
 
 var rng := RandomNumberGenerator.new()
 var terrain: Terrain
@@ -19,6 +20,9 @@ var concrete_mat: StandardMaterial3D
 var wood_mat: StandardMaterial3D
 var cloth_mat: StandardMaterial3D
 var crate_lid_mat: StandardMaterial3D
+## v2.16.2: rocks, cacti, shrubs, stones and trees wear these patterned materials.
+var look := NatureLook.new()
+var rock_looks: Array[ShaderMaterial] = []
 
 ## Spots other systems may want later (loot, mutant spawns...).
 var wreck_positions: Array[Vector3] = []
@@ -50,6 +54,11 @@ func populate(terrain_node: Terrain, seed_value: int) -> void:
 	terrain = terrain_node
 	rng.seed = seed_value * 7 + 3
 	crate_rng.seed = seed_value * 13 + 5
+	var settings := get_node_or_null("/root/Settings")
+	if settings:
+		look.set_quality(int(settings.quality))
+		if not settings.changed.is_connected(_on_settings_changed):
+			settings.changed.connect(_on_settings_changed)
 	_build_shared()
 	_place_base_marker()
 	for i in 260:
@@ -87,6 +96,7 @@ func _build_shared() -> void:
 	arm_mesh = LowPoly.flat(arm)
 	for c in [Color(0.52, 0.40, 0.31), Color(0.60, 0.47, 0.36), Color(0.45, 0.33, 0.26)]:
 		rock_mats.append(LowPoly.material(c))
+		rock_looks.append(look.material(NatureLook.Kind.ROCK, c))
 	cactus_mat = LowPoly.material(Color(0.36, 0.52, 0.27))
 	for c in [Color(0.48, 0.24, 0.12), Color(0.38, 0.22, 0.14), Color(0.55, 0.33, 0.18)]:
 		rust_mats.append(LowPoly.material(c, 0.8))
@@ -94,6 +104,11 @@ func _build_shared() -> void:
 	wood_mat = LowPoly.material(Color(0.45, 0.31, 0.19))
 	cloth_mat = LowPoly.material(Color(0.75, 0.18, 0.12))
 	crate_lid_mat = LowPoly.material(Color(0.36, 0.25, 0.15))
+
+
+## v2.16.2: the patterns on rocks and plants are off on Low.
+func _on_settings_changed() -> void:
+	look.set_quality(int(get_node("/root/Settings").quality))
 
 
 ## Random point on the dunes, outside the base clearing and inside the mountains.
@@ -141,7 +156,7 @@ func _place_rock() -> void:
 		s *= 2.2  # the odd boulder
 	var scl := Vector3(s * rng.randf_range(0.8, 1.4), s * rng.randf_range(0.5, 0.9), s * rng.randf_range(0.8, 1.4))
 	var body := _body_at(p - Vector3(0, s * 0.25, 0), rng.randf() * TAU)
-	_mesh(body, rock_mesh, rock_mats[rng.randi() % rock_mats.size()], Vector3.ZERO, scl,
+	_mesh(body, rock_mesh, rock_looks[rng.randi() % rock_looks.size()], Vector3.ZERO, scl,
 		Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2)))
 	var col := CollisionShape3D.new()
 	var shape := SphereShape3D.new()
@@ -166,14 +181,15 @@ func _place_cactus() -> void:
 	var s := rng.randf_range(0.7, 1.4)
 	var body := _body_at(p - Vector3(0, 0.1, 0), rng.randf() * TAU)
 	body.scale = Vector3.ONE * s
-	_mesh(body, trunk_mesh, cactus_mat, Vector3(0, 1.5, 0))
+	var cmat := look.material(NatureLook.Kind.CACTUS, cactus_mat.albedo_color)
+	_mesh(body, trunk_mesh, cmat, Vector3(0, 1.5, 0))
 	var arms := rng.randi_range(0, 2)
 	for i in arms:
 		var side := -1.0 if i == 0 else 1.0
 		var y := rng.randf_range(1.1, 1.9)
 		# horizontal stub then vertical arm
-		_mesh(body, arm_mesh, cactus_mat, Vector3(side * 0.45, y, 0), Vector3(1, 0.55, 1), Vector3(0, 0, PI / 2))
-		_mesh(body, arm_mesh, cactus_mat, Vector3(side * 0.78, y + 0.5, 0))
+		_mesh(body, arm_mesh, cmat, Vector3(side * 0.45, y, 0), Vector3(1, 0.55, 1), Vector3(0, 0, PI / 2))
+		_mesh(body, arm_mesh, cmat, Vector3(side * 0.78, y + 0.5, 0))
 	var col := CollisionShape3D.new()
 	var shape := CylinderShape3D.new()
 	shape.radius = 0.3
@@ -198,15 +214,11 @@ func _place_shrubs(count: int) -> void:
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * 1.3, s * 0.6, s * 1.3))
 		mm.set_instance_transform(i, Transform3D(b, p + Vector3(0, s * 0.1, 0)))
 		var t := rng.randf()
-		mm.set_instance_color(i, Color(0.50, 0.45, 0.25).lerp(Color(0.62, 0.52, 0.30), t))
+		mm.set_instance_color(i, NatureLook.shrub_color(p, t))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Shrubs"
 	mmi.multimesh = mm
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = 1.0
-	mmi.material_override = mat
+	mmi.material_override = look.material(NatureLook.Kind.SHRUB, Color.WHITE, 0, true)
 	add_child(mmi)
 
 
@@ -369,10 +381,10 @@ func _place_trees() -> void:
 	canopy.radial_segments = 7
 	canopy.rings = 3
 	var canopy_m := LowPoly.flat(canopy)
-	var bark := LowPoly.material(Color(0.42, 0.31, 0.2))
-	var bark_dry := LowPoly.material(Color(0.5, 0.42, 0.32))
-	var leaf := LowPoly.material(Color(0.32, 0.47, 0.2))
-	var leaf_dry := LowPoly.material(Color(0.45, 0.48, 0.24))
+	var bark_c := Color(0.42, 0.31, 0.2)
+	var bark_dry_c := Color(0.5, 0.42, 0.32)
+	var leaf_c := Color(0.32, 0.47, 0.2)
+	var leaf_dry_c := Color(0.45, 0.48, 0.24)
 	var spots: Array = []
 	for g in 7:
 		var c := _nature_spot(62.0, 195.0)  # clear of the biggest build zone
@@ -388,6 +400,11 @@ func _place_trees() -> void:
 		var s := nature_rng.randf_range(0.8, 1.3)
 		var body := _body_at(p, nature_rng.randf() * TAU)
 		body.scale = Vector3.ONE * s
+		var v := NatureLook.variant_at(p)  # v2.16.2: each tree its own colour set
+		var bark := look.material(NatureLook.Kind.BARK, bark_c, v)
+		var bark_dry := look.acacia_bark(bark_dry_c, v)
+		var leaf := look.material(NatureLook.Kind.LEAF, leaf_c, v)
+		var leaf_dry := look.material(NatureLook.Kind.CANOPY, leaf_dry_c, v)
 		var h: float
 		if sp[1] == "palm":
 			h = nature_rng.randf_range(4.0, 6.0)
@@ -443,6 +460,7 @@ func _place_pebbles(count: int) -> void:
 	sphere.rings = 3
 	pebble_mm = MultiMesh.new()
 	pebble_mm.transform_format = MultiMesh.TRANSFORM_3D
+	pebble_mm.use_colors = true
 	pebble_mm.mesh = LowPoly.flat(sphere)
 	pebble_mm.instance_count = count
 	for i in count:
@@ -457,6 +475,7 @@ func _place_pebbles(count: int) -> void:
 		var s := nature_rng.randf_range(0.22, 0.34)
 		var xf := Transform3D(Basis(Vector3.UP, nature_rng.randf() * TAU).scaled(Vector3(s * 1.3, s * 0.7, s)), p)
 		pebble_mm.set_instance_transform(i, xf)
+		pebble_mm.set_instance_color(i, NatureLook.pebble_color(p))
 		_pebble_xf.append(xf)
 		var area := Area3D.new()
 		area.collision_layer = 1 << (INTERACT_LAYER - 1)
@@ -471,7 +490,7 @@ func _place_pebbles(count: int) -> void:
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Pebbles"
 	mmi.multimesh = pebble_mm
-	mmi.material_override = rock_mats[1]
+	mmi.material_override = look.material(NatureLook.Kind.PEBBLE, Color.WHITE, 0, true)
 	add_child(mmi)
 
 

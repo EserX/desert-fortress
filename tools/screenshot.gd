@@ -47,7 +47,7 @@ var shots := [
 	{"name": "19_walker_night", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.02, "hour": 22.5, "walker": true},
 	{"name": "20_wave", "pos": Vector3(2, 0, 14), "yaw": 0.3, "pitch": -0.04, "hour": 21.2, "wave": true},
 	{"name": "21_summary", "pos": Vector3(2, 0, 14), "yaw": 0.3, "pitch": -0.04, "hour": 6.4, "summary": true},
-	{"name": "22_breakin", "pos": Vector3(3.0, 0, -0.5), "yaw": 0.25, "pitch": -0.1, "hour": 19.4, "breakin": true},
+	{"name": "22_breakin", "pos": Vector3(-5.0, 0, -0.5), "yaw": 0.25, "pitch": -0.1, "hour": 19.4, "breakin": true},
 	{"name": "23b_pack", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.5, "hour": 16.5, "pack": true},  # v2.13: mutant groups
 	{"name": "23_types", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 16.5, "types": true},
 	{"name": "24_pistol", "pos": Vector3(60, 0, 60), "yaw": 0.4, "pitch": -0.03, "hour": 10.5, "gun": "pistol", "aim": false},
@@ -801,20 +801,23 @@ func _wave_sample(p: Node3D) -> void:
 	main.melee.set_item("pipe")
 
 
-## Walkers tearing at a wall line north of the flag; one wall just gave way (v0.15).
+## Walkers tearing at a wall line north-west of the flag; one wall just gave way (v0.15).
+## Kept 8 m west of the main well (v2.13.1) so its frame doesn't fill the view.
 func _breakin_sample(p: Node3D) -> void:
 	var b = main.building
 	var ms = main.mutants
+	main.waves.active = false  # (v2.14) the wave from 20_wave would "clear" and cover the view with its summary
+	main.hud._summary_time = 0.0
 	b.load_data([])
 	ms.clear()
 	var keys := []
-	for cx in [-2, -1, 0, 1, 2]:
+	for cx in [-6, -5, -4, -3, -2]:
 		var slot := {"kind": "edge", "cx": cx, "cz": -5, "dir": 0, "level": 0}
-		keys.append(b.place("wall", slot, b.evaluate("wall", slot).y, false, 1 if cx == 2 else 0))
+		keys.append(b.place("wall", slot, b.evaluate("wall", slot).y, false, 1 if cx == -2 else 0))
 	b.damage(keys[1], 190.0)
 	b.damage(keys[3], 120.0)
 	for i in 3:
-		var w = ms.spawn("walker", [Vector3(1.2, 0, -10.8 + 4.0), Vector3(-2.5, 0, -10.5), Vector3(4.5, 0, -10.8)][i])
+		var w = ms.spawn("walker", [Vector3(-6.8, 0, -10.8 + 4.0), Vector3(-10.5, 0, -10.5), Vector3(-3.5, 0, -10.8)][i])
 		w.rotation.y = PI
 		w.set_physics_process(false)
 		w._anim_t = i * 2.0

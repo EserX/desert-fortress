@@ -10,6 +10,7 @@ extends Node3D
 
 const LowPoly = preload("res://scripts/lowpoly.gd")
 const ObjectAnim = preload("res://scripts/object_anim.gd")
+const GroundLook = preload("res://scripts/ground_look.gd")
 
 const WELL_POS := Vector2(3.2, -2.8)   # next to the flag, between it and the crates
 const WELL_R := 1.2
@@ -72,7 +73,10 @@ var bucket: MeshInstance3D
 var _rope: MeshInstance3D
 var _crank: MeshInstance3D
 var _soil: MeshInstance3D
-var _soil_mat: StandardMaterial3D
+var _soil_mat: ShaderMaterial
+## v2.14: the see-through soft rim of the watered patches (blended, drawn after the ground).
+var _soil_edge: MeshInstance3D
+var _soil_edge_mat: ShaderMaterial
 var _grass: MultiMeshInstance3D
 var _plants: MultiMeshInstance3D
 var _pipe_root: Node3D
@@ -85,14 +89,21 @@ var _last_pour := -100000
 
 func _ready() -> void:
 	_build_well()
-	_soil_mat = StandardMaterial3D.new()
-	_soil_mat.vertex_color_use_as_albedo = true
-	_soil_mat.roughness = 1.0
+	# v2.14: a shader gives the watered ground clods and a wet shine, and the
+	# patches fade softly into the sand at their edges.
+	_soil_mat = GroundLook.soil_material(false)
 	_soil = MeshInstance3D.new()
 	_soil.name = "Soil"
 	_soil.material_override = _soil_mat
 	_soil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_soil)
+	_soil_edge_mat = GroundLook.soil_material(true)
+	_soil_edge = MeshInstance3D.new()
+	_soil_edge.name = "SoilEdge"
+	_soil_edge.material_override = _soil_edge_mat
+	_soil_edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_soil_edge)
+	Settings.changed.connect(_apply_quality)
 	_grass = _multimesh(_tuft_mesh())
 	_grass.name = "Grass"
 	_plants = _multimesh(LowPoly.flat(_bush_mesh()))
@@ -118,6 +129,8 @@ func _build_well() -> void:
 	well = StaticBody3D.new()
 	well.name = "MainWell"
 	well.position = Vector3(WELL_POS.x, y, WELL_POS.y)
+	if terrain and terrain.has_method("set_wet_spot"):
+		terrain.set_wet_spot("main_well", WELL_POS, WELL_R + 0.2, WELL_R + 2.4)  # v2.14: damp sand round it
 	well.set_meta("interact_id", "mainwell")
 	add_child(well)
 	var stone := LowPoly.material(Color(0.52, 0.47, 0.41))
@@ -906,39 +919,81 @@ func redraw() -> void:
 	_redraw_wait = 0.5
 	if terrain == null:
 		return
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var solid := _SoilMesh.new()
+	var edge := _SoilMesh.new()
+	var soft := GroundLook.detail_for(Settings.quality) > 0.0
 	var grass: Array = []
 	var plants: Array = []
-	var n := 0
+	# Each square's colour (alpha = wetness 0..1) once; corners blend them from the
+	# squares round them (v2.14), and corners shared by squares are worked out once.
+	var looks := {}
+	for c in cells:
+		looks[c] = _cell_look(cells[c])
+	var corners := {}  # Vector2i corner -> Vector3 position
+	var corner_looks := {}  # Vector2i corner -> Color (alpha = wetness)
+	var pos := PackedVector3Array()
+	pos.resize(25)
+	var cols := PackedColorArray()
+	cols.resize(25)
+	var wets := PackedFloat32Array()
+	wets.resize(25)
 	# Every watered square, 32 triangles and up to 17 plants each; at most twice a
-	# second, and only after something changed.
+	# second, and only after something changed (tools/ground_bench.gd times it).
 	for c in cells:
 		var e: Dictionary = cells[c]
-		var col := _cell_color(e)
-		var x0: float = c.x * CELL
-		var z0: float = c.y * CELL
+		var col: Color = looks[c]
+		var ix0: int = c.x * int(CELL)
+		var iz0: int = c.y * int(CELL)
+		var x0 := float(ix0)
+		var z0 := float(iz0)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(c)
-		for i in 4:
-			for j in 4:
-				var x := x0 + i
-				var z := z0 + j
-				var p00 := _ground(x, z)
-				var p10 := _ground(x + 1, z)
-				var p01 := _ground(x, z + 1)
-				var p11 := _ground(x + 1, z + 1)
-				var shade := 1.0 + rng.randf_range(-0.05, 0.05)
-				var c1 := Color(col.r * shade, col.g * shade, col.b * shade)
-				shade = 1.0 + rng.randf_range(-0.05, 0.05)
-				var c2 := Color(col.r * shade, col.g * shade, col.b * shade)
-				if posmod(int(x) + int(z), 2) == 0:
-					_tri(st, p00, p11, p10, c1)
-					_tri(st, p00, p01, p11, c2)
+		var mask := 255
+		if soft:
+			mask = 0
+			for k in 8:
+				if cells.has(c + GroundLook.NEIGHBOURS[k]):
+					mask |= 1 << k
+		# The 5 x 5 corners of the 1 m squares: position and colour (alpha: how solid).
+		for j in 5:
+			for i in 5:
+				var key := Vector2i(ix0 + i, iz0 + j)
+				var p: Vector3
+				if corners.has(key):
+					p = corners[key]
 				else:
-					_tri(st, p00, p01, p10, c1)
-					_tri(st, p10, p01, p11, c2)
-		n += 1
+					p = _ground(key.x, key.y)
+					corners[key] = p
+				pos[j * 5 + i] = p
+				if soft:
+					var lk: Color
+					if corner_looks.has(key):
+						lk = corner_looks[key]
+					else:
+						lk = _corner_look(looks, key.x, key.y)
+						corner_looks[key] = lk
+					cols[j * 5 + i] = Color(lk.r, lk.g, lk.b, GroundLook.edge_alpha(i, j, int(CELL), mask))
+					wets[j * 5 + i] = lk.a
+				else:
+					cols[j * 5 + i] = Color(col.r, col.g, col.b, 1.0)
+					wets[j * 5 + i] = 0.0  # no wet shine on Low
+		for j in 4:
+			for i in 4:
+				var k00 := j * 5 + i
+				var k10 := k00 + 1
+				var k01 := k00 + 5
+				var k11 := k00 + 6
+				var shade := 1.0 + rng.randf_range(-0.05, 0.05)
+				var shade2 := 1.0 + rng.randf_range(-0.05, 0.05)
+				var to: _SoilMesh = solid
+				if minf(minf(cols[k00].a, cols[k10].a), minf(cols[k01].a, cols[k11].a)) < 0.999:
+					to = edge
+				if posmod(ix0 + i + iz0 + j, 2) == 0:
+					to.tri(pos[k00], pos[k11], pos[k10], cols[k00], cols[k11], cols[k10], wets[k00], wets[k11], wets[k10], shade)
+					to.tri(pos[k00], pos[k01], pos[k11], cols[k00], cols[k01], cols[k11], wets[k00], wets[k01], wets[k11], shade2)
+				else:
+					to.tri(pos[k00], pos[k01], pos[k10], cols[k00], cols[k01], cols[k10], wets[k00], wets[k01], wets[k10], shade)
+					to.tri(pos[k10], pos[k01], pos[k11], cols[k10], cols[k01], cols[k11], wets[k10], wets[k01], wets[k11], shade2)
 		var g: float = e.green
 		for k in int(round(g * MAX_GRASS)):
 			var px := x0 + rng.randf_range(0.2, CELL - 0.2)
@@ -952,12 +1007,60 @@ func redraw() -> void:
 			var pz := z0 + rng.randf_range(0.5, CELL - 0.5)
 			plants.append([Vector3(px, terrain.surface_height(px, pz), pz), rng.randf() * TAU, rng.randf_range(0.7, 1.2),
 				Color(0.26, 0.42, 0.16).lerp(Color(0.4, 0.5, 0.2), rng.randf())])
-	if n > 0:
-		_soil.mesh = st.commit()
-	else:
-		_soil.mesh = null
+	_soil.mesh = solid.commit()
+	_soil_edge.mesh = edge.commit()
 	_fill(_grass.multimesh, grass)
 	_fill(_plants.multimesh, plants)
+
+
+## v2.14: triangles of the watered ground gathered straight into arrays (faster
+## than a SurfaceTool for thousands of squares). UV.x carries the wetness.
+class _SoilMesh:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+
+	## One flat triangle facing up (Godot's front face is clockwise, normal (c - a) x (b - a)),
+	## its colours scaled by shade (a little variation per triangle).
+	func tri(a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color, wa: float, wb: float, wc: float, shade: float) -> void:
+		var n := (c - a).cross(b - a)
+		if n.y < 0.0:
+			var t := b
+			b = c
+			c = t
+			var tc := cb
+			cb = cc
+			cc = tc
+			var tw := wb
+			wb = wc
+			wc = tw
+			n = -n
+		n = n.normalized()
+		verts.append(a)
+		verts.append(b)
+		verts.append(c)
+		for k in 3:
+			normals.append(n)
+		colors.append(Color(ca.r * shade, ca.g * shade, ca.b * shade, ca.a))
+		colors.append(Color(cb.r * shade, cb.g * shade, cb.b * shade, cb.a))
+		colors.append(Color(cc.r * shade, cc.g * shade, cc.b * shade, cc.a))
+		uvs.append(Vector2(wa, 0.0))
+		uvs.append(Vector2(wb, 0.0))
+		uvs.append(Vector2(wc, 0.0))
+
+	func commit() -> ArrayMesh:
+		if verts.is_empty():
+			return null
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		return mesh
 
 
 func _ground(x: float, z: float) -> Vector3:
@@ -976,6 +1079,51 @@ static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color
 	st.set_color(col)
 	for v in [a, b, c]:
 		st.add_vertex(v)
+
+
+## v2.14: a square's colour, its alpha how wet it is (0..1).
+static func _cell_look(e: Dictionary) -> Color:
+	var c := _cell_color(e)
+	c.a = clampf(float(e.wet) / WET_MAX, 0.0, 1.0)
+	return c
+
+
+## v2.14: colour (alpha: wetness) at a corner (x, z), blended from the centres of
+## the four squares round it (a square that isn't watered takes the others'
+## average), so neighbouring squares fade into each other.
+static func _corner_look(looks: Dictionary, x: float, z: float) -> Color:
+	var u := x / CELL - 0.5
+	var v := z / CELL - 0.5
+	var cx := int(floor(u))
+	var cz := int(floor(v))
+	var fx := u - cx
+	var fz := v - cz
+	var k00 := Vector2i(cx, cz)
+	var k10 := Vector2i(cx + 1, cz)
+	var k01 := Vector2i(cx, cz + 1)
+	var k11 := Vector2i(cx + 1, cz + 1)
+	var sum := Color(0, 0, 0, 0)
+	var n := 0
+	for k in [k00, k10, k01, k11]:
+		if looks.has(k):
+			sum += looks[k]
+			n += 1
+	if n == 0:
+		return Color(0.5, 0.4, 0.3, 0.0)
+	var avg := sum / float(n)
+	var c00: Color = looks.get(k00, avg)
+	var c10: Color = looks.get(k10, avg)
+	var c01: Color = looks.get(k01, avg)
+	var c11: Color = looks.get(k11, avg)
+	return c00.lerp(c10, fx).lerp(c01.lerp(c11, fx), fz)
+
+
+## v2.14: shader detail and the soft edges follow the quality setting.
+func _apply_quality() -> void:
+	var d := GroundLook.detail_for(Settings.quality)
+	_soil_mat.set_shader_parameter("detail", d)
+	_soil_edge_mat.set_shader_parameter("detail", d)
+	_mark_dirty(0.0)
 
 
 ## Damp sand, soil, then greener with green; darker while wet.

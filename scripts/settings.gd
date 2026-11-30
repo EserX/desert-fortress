@@ -14,14 +14,15 @@ var fullscreen := false
 var quality := 2
 ## What each quality level changes: sun shadows (and how far), anti-aliasing, render scale,
 ## view distance, and (v2.11) glow round bright lights, low fog in the dune hollows and
-## SSAO (soft shadows in corners; Forward+ only). "about" is shown under the buttons.
+## SSAO (soft shadows in corners; Forward+ only); (v2.14) the ground detail is on from Medium
+## up (GroundLook.detail_for). "about" is shown under the buttons.
 const QUALITY := [
 	{"name": "Low", "shadows": false, "shadow_dist": 0.0, "msaa": 0, "scale": 0.75, "far": 450.0,
 		"glow": false, "height_fog": false, "ssao": false, "ssao_half": true,
-		"about": "No shadows, glow or haze, shorter view, lower resolution: for weak laptops."},
+		"about": "No shadows, glow or haze, plain sand, shorter view, lower resolution: for weak laptops."},
 	{"name": "Medium", "shadows": true, "shadow_dist": 90.0, "msaa": 0, "scale": 1.0, "far": 650.0,
 		"glow": true, "height_fog": true, "ssao": true, "ssao_half": true,
-		"about": "Sun shadows, glow round fires and lamps, haze in the hollows, soft corner shading."},
+		"about": "Shadows, glow round fires and lamps, haze in the hollows, soft corners, rippled sand."},
 	{"name": "High", "shadows": true, "shadow_dist": 160.0, "msaa": 2, "scale": 1.0, "far": 900.0,
 		"glow": true, "height_fog": true, "ssao": true, "ssao_half": false,
 		"about": "Everything on: longer shadows and view, smoother edges, full-detail corner shading."},

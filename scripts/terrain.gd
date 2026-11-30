@@ -12,6 +12,7 @@ const CELLS := 128           # grid resolution (4 m per cell -> chunky facets)
 const BASE_RADIUS := 28.0    # flat clearing for the fortress
 const BASE_HEIGHT := 2.0
 const PLAY_RADIUS := 225.0   # player cannot walk beyond this
+const GroundLook = preload("res://scripts/ground_look.gd")
 
 const SAND_LOW := Color(0.74, 0.50, 0.30)
 const SAND_HIGH := Color(0.88, 0.68, 0.45)
@@ -45,7 +46,9 @@ var delta := PackedFloat32Array()
 ## Places nothing may dig: [Vector2 centre, radius] (props, the flag, the shop...).
 var no_dig: Array = []
 var _chunks := {}  # Vector2i -> {"mesh": MeshInstance3D, "col": CollisionShape3D}
-var _mat: StandardMaterial3D
+var _mat: ShaderMaterial
+## v2.14: damp rings round water for the ground shader: name -> Vector4(x, z, inner, outer).
+var wet_spots := {}
 var _seed := 0
 ## Goes up when the whole dug ground is replaced (loading); single digs emit ground_changed.
 var revision := 0
@@ -175,11 +178,8 @@ func generate(seed_value: int) -> void:
 				_tri(st, p00, p10, p01, rng)
 				_tri(st, p10, p11, p01, rng)
 
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = 1.0
-	mat.metallic_specular = 0.15
+	# v2.14: a shader does the sand ripples, slope colour, damp rings and dug layers.
+	var mat := GroundLook.sand_material(DAMP_SAND, CLAY_COL, STONE_COL, BEDROCK_COL, SAND_DEPTH, CLAY_DEPTH, BEDROCK)
 	st.set_material(mat)
 	var mesh := st.commit()
 
@@ -194,6 +194,31 @@ func generate(seed_value: int) -> void:
 	_mat = mat
 	_seed = seed_value
 	_setup_fine()
+	if not Settings.changed.is_connected(_apply_quality):
+		Settings.changed.connect(_apply_quality)
+
+
+## v2.14: the ground shader's detail (ripples, noise, damp rings) follows the quality setting.
+func _apply_quality() -> void:
+	if _mat:
+		_mat.set_shader_parameter("detail", GroundLook.detail_for(Settings.quality))
+
+
+## v2.14: darker, damp ground round water (the main well, oasis ponds), fading
+## out between inner and outer metres from the centre. Setting a name again moves it.
+## Names starting with "oasis_" are cleared by clear_wet_spots("oasis_") when the oases are rebuilt.
+func set_wet_spot(spot_name: String, center: Vector2, inner: float, outer: float) -> void:
+	wet_spots[spot_name] = Vector4(center.x, center.y, inner, outer)
+	if _mat:
+		GroundLook.set_wet_spots(_mat, wet_spots.values())
+
+
+func clear_wet_spots(prefix: String) -> void:
+	for k in wet_spots.keys():
+		if String(k).begins_with(prefix):
+			wet_spots.erase(k)
+	if _mat:
+		GroundLook.set_wet_spots(_mat, wet_spots.values())
 
 
 # --- Diggable ground ------------------------------------------------------------
@@ -441,6 +466,8 @@ func _rebuild_chunk(k: Vector2i) -> void:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()  # x: the original ground height (the shader colours dug ground by depth)
+	var n := DIG_CELLS + 1
 	for iz in range(k.y * CHUNK, (k.y + 1) * CHUNK):
 		for ix in range(k.x * CHUNK, (k.x + 1) * CHUNK):
 			var x0 := ix - DIG_HALF
@@ -463,24 +490,22 @@ func _rebuild_chunk(k: Vector2i) -> void:
 					nrm = -nrm
 				nrm = nrm.normalized()
 				var col := _color_for(a, b, cc, nrm, rng)
-				if dug < -0.02:
-					var layer_col: Color = DAMP_SAND
-					if -dug > CLAY_DEPTH:
-						layer_col = STONE_COL.lerp(BEDROCK_COL, clampf((-dug - CLAY_DEPTH) / (BEDROCK - CLAY_DEPTH), 0.0, 1.0))
-					elif -dug > SAND_DEPTH:
-						layer_col = CLAY_COL
-					col = col.lerp(layer_col, clampf(-dug / 0.5, 0.3, 1.0)).darkened(0.12 * (1.0 - nrm.y) + 0.06)
-				elif dug > 0.02:
+				# Dug ground gets its layer colours in the shader (v2.14), per point.
+				if dug > 0.02:
 					col = col.lightened(0.06)
 				for v in [a, b, cc]:
 					verts.append(v)
 					normals.append(nrm)
 					colors.append(col)
+					var vx := int(round(v.x + DIG_HALF))
+					var vz := int(round(v.z + DIG_HALF))
+					uvs.append(Vector2(fine_base[vz * n + vx], 0.0))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, _mat)
@@ -538,9 +563,9 @@ func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, rng: RandomNumber
 	n = n.normalized()
 	st.set_normal(n)
 	st.set_color(_color_for(a, b, c, n, rng))
-	st.add_vertex(a)
-	st.add_vertex(b)
-	st.add_vertex(c)
+	for v in [a, b, c]:
+		st.set_uv(Vector2(v.y, 0.0))  # never dug: the original height is its own
+		st.add_vertex(v)
 
 
 func _color_for(a: Vector3, b: Vector3, c: Vector3, n: Vector3, rng: RandomNumberGenerator) -> Color:

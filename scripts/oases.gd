@@ -118,6 +118,8 @@ func setup(avoid: Array) -> void:
 	for n in _nodes:
 		n.root.queue_free()
 	_nodes = []
+	if terrain and terrain.has_method("clear_wet_spots"):
+		terrain.clear_wet_spots("oasis_")
 	list = []
 	var spots := find_spots(world_seed, terrain, avoid)
 	# Nearest first, so the first one you're likely to meet has no nest.
@@ -650,6 +652,8 @@ func _build(i: int, rng: RandomNumberGenerator) -> Dictionary:
 	var c: Vector3 = o.pos
 	# The pond and the spring: E anywhere on the water.
 	root.add_child(_ground_disc(c, POND_R, 0.07, Color(0.14, 0.42, 0.66)))
+	if terrain and terrain.has_method("set_wet_spot"):
+		terrain.set_wet_spot("oasis_%d" % i, Vector2(c.x, c.z), POND_R + 0.2, POND_R + 3.2)  # v2.14: damp bank
 	n.pond_area = _area(root, "oasis:spring:%d" % i, Vector3(POND_R * 1.5, 0.6, POND_R * 1.5), c + Vector3(0, 0.2, 0))
 	for k in 7:  # stones round the spring
 		var a := TAU * k / 7.0 + rng.randf() * 0.4

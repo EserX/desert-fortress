@@ -3754,6 +3754,7 @@ func _process(_delta: float) -> bool:
 		4590:
 			_check_coyote()
 			_test_crowd_maths()
+			_test_ground_look()
 			_start_pack()
 		5070:
 			_check_pack()
@@ -5502,7 +5503,7 @@ func _test_water() -> void:
 	w.pour(p2)
 	check(w.pour(p2).begins_with("The watering can is empty"), "an empty can says where to fill it")
 	w.redraw()
-	check(w._soil.mesh != null and w._grass.multimesh.instance_count == 0, "soil shows on the ground, no grass yet")
+	check((w._soil.mesh != null or w._soil_edge.mesh != null) and w._grass.multimesh.instance_count == 0, "soil shows on the ground, no grass yet")
 	main.day_night.day_started.emit(main.day_night.day)
 	check(is_equal_approx(w.green_of(c), W.GROW) and is_equal_approx(w.cell_info(c).wet, 0.0), "next morning the watered soil is greener (%.2f) and dry again" % w.green_of(c))
 	check(w.green_of(c2) == 0.0 and not w.is_soil(c2), "the damp sand next to it didn't green")
@@ -8574,6 +8575,81 @@ func _test_crowd_maths() -> void:
 	var fp: Vector3 = C.flank_point(Vector3.ZERO, Vector3(0, 0, -1), 1.0)
 	var off := rad_to_deg(Vector2(0, -1).angle_to(Vector2(fp.x, fp.z)))
 	check(absf(absf(off) - 110.0) < 1.0 and absf(fp.length() - 3.5) < 0.01, "a Runner's flank point is 110 deg off the way you face (%.0f)" % off)
+
+
+## v2.14 the ground: soft edges of the watered ground, dug layers by depth, damp rings, quality.
+func _test_ground_look() -> void:
+	var GL = load("res://scripts/ground_look.gd")
+	var all: int = GL.neighbour_mask(func(_o: Vector2i) -> bool: return true)
+	var none: int = GL.neighbour_mask(func(_o: Vector2i) -> bool: return false)
+	var full := true
+	for j in 5:
+		for i in 5:
+			full = full and is_equal_approx(GL.edge_alpha(i, j, 4, all), 1.0)
+	check(full, "a watered square with watered squares all round is solid everywhere")
+	check(GL.edge_alpha(0, 2, 4, none) == 0.0 and GL.edge_alpha(2, 2, 4, none) == 1.0 and is_equal_approx(GL.edge_alpha(1, 2, 4, none), 0.7) and GL.edge_alpha(4, 4, 4, none) == 0.0,
+		"a lone square fades out to its edges and corners and is solid in the middle")
+	var left_only: int = GL.neighbour_mask(func(o: Vector2i) -> bool: return o == Vector2i(-1, 0))
+	check(GL.edge_alpha(0, 2, 4, left_only) == 1.0 and GL.edge_alpha(4, 2, 4, left_only) == 0.0, "the side next to a watered square stays solid, the far side fades")
+	var W = load("res://scripts/water.gd")
+	var looks := {Vector2i(0, 0): Color(1, 0, 0, 0), Vector2i(1, 0): Color(0, 1, 0, 1)}
+	var mid: Color = W._corner_look(looks, 4.0, 2.0)
+	check(mid.is_equal_approx(Color(0.5, 0.5, 0, 0.5)), "colour and wetness blend between square centres (%s)" % str(mid))
+	var lone: Color = W._corner_look({Vector2i(0, 0): Color(0.2, 0.4, 0.1, 0.3)}, 0.0, 0.0)
+	check(lone.is_equal_approx(Color(0.2, 0.4, 0.1, 0.3)), "a missing square takes its neighbours' value")
+	check(GL.detail_for(0) == 0.0 and GL.detail_for(1) == 1.0 and GL.detail_for(2) == 1.0, "ground detail is off on Low, on for Medium and High")
+	# Dug ground: each vertex carries the original height, so the shader colours a pit wall by depth.
+	var t = main.terrain
+	var x := -30.5
+	var z := 30.5
+	for k in 8:
+		t.dig(x, z)
+	var c: Vector2i = t.dig_cell(x, z)
+	var ch: Dictionary = t._chunks[Vector2i(c.x / t.CHUNK, c.y / t.CHUNK)]
+	var arr: Array = ch.mesh.mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+	var deepest := 0.0
+	var match_base := true
+	for i in verts.size():
+		deepest = maxf(deepest, uvs[i].x - verts[i].y)
+		if absf(verts[i].x - x) > 3.0 or absf(verts[i].z - z) > 3.0:
+			match_base = match_base and absf(uvs[i].x - verts[i].y) < 0.001
+	check(uvs.size() == verts.size() and deepest > 1.9 and match_base, "dug ground knows how deep it is (%.2f m), the rest is at its own height" % deepest)
+	for k in 8:
+		t.fill(x, z)
+	check(t.depth_at(x, z) < 0.01, "(the test pit is filled in again)")
+	# Damp rings.
+	check(t.wet_spots.has("main_well") and t.wet_spots.keys().filter(func(k): return String(k).begins_with("oasis_")).size() == main.oases.list.size(),
+		"damp rings round the main well and every oasis pond (%d)" % t.wet_spots.size())
+	var saved: Dictionary = t.wet_spots.duplicate()
+	t.clear_wet_spots("oasis_")
+	var arr4: PackedVector4Array = t._mat.get_shader_parameter("wet_spots")
+	check(t.wet_spots.size() == 1 and int(t._mat.get_shader_parameter("wet_count")) == 1 and arr4.size() == GL.MAX_WET, "rebuilding the oases clears only their rings")
+	for k in saved:
+		var v: Vector4 = saved[k]
+		t.set_wet_spot(k, Vector2(v.x, v.y), v.z, v.w)
+	# Soft edges on the watered ground, and none on Low.
+	var w = main.water
+	var s = root.get_node("Settings")
+	var q: int = s.quality
+	var spot := Vector2i(-9, 9)
+	var had: bool = w.cells.has(spot)
+	if not had:
+		w.cells[spot] = {"wet": 4.0, "total": 8.0, "green": 0.5, "dry": 0}
+	s.quality = 1
+	s.changed.emit()
+	w.redraw()
+	check(w._soil_edge.mesh != null and float(w._soil_mat.get_shader_parameter("detail")) == 1.0, "watered ground gets a soft see-through rim on Medium")
+	s.quality = 0
+	s.changed.emit()
+	w.redraw()
+	check(w._soil_edge.mesh == null and w._soil.mesh != null and float(t._mat.get_shader_parameter("detail")) == 0.0, "and hard squares, flat sand, on Low")
+	s.quality = q
+	s.changed.emit()
+	if not had:
+		w.cells.erase(spot)
+	w.redraw()
 
 
 func _crowd_spot(x: float, z: float) -> Vector3:

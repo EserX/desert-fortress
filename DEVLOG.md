@@ -2,6 +2,29 @@
 
 Newest entries on top. Each development run adds one entry.
 
+## v2.14 (2026-11-30): The ground
+Roadmap M11, v2.14, after the Player feedback item from the v2.13 run (the `22_breakin` screenshot). The screenshot freeze didn't show up this run either (one full run, 129 shots). Standing brief: UI/UX and visual polish.
+- **Sand with wind ripples.** The desert floor now has fine wavy ripples running across the wind, bent by noise so they never look like stripes, lit as small bumps (they catch the low sun at dawn and dusk). They sit on gentle sand only: not on dune faces, rock, the mountains or dug ground, and they fade out in the distance before they could shimmer.
+- **Patches and slope colour.** Broad lighter and darker patches break up the flat sand colour, and steeper dune faces are a little deeper and redder.
+- **Damp ground round water.** The sand round the main well and round every oasis pond is darker and a little shiny, with a ragged edge.
+- **Watered ground fades into the sand.** Soil and grass squares no longer stop in hard 4 m squares: colours blend from square to square (sand to soil to grass), and the edge of a watered patch fades out over a metre. Wet ground (just watered, or under a sprinkler) has a soft shine, and fields have clods and patches instead of one flat colour.
+- **Dug walls show their layers.** A pit wall is coloured by the depth of each point, not one colour per square: damp sand at the top, a band of clay from 1.5 m, then grey stone from 2.75 m to bedrock, with wavy boundaries and fine strata. You can now read how deep a hole is from its sides.
+- **Settings:** all of it is on from Medium up. **Low** draws plain sand and hard-edged squares as before (dug ground still shows its layer colours, which cost nothing). The quality buttons' text says so.
+- **Before and after** (screenshots `02_dunes`, `42_trench`, `43_layers`, `45f_well_bucket`, `55_greening`, `64_oasis`): flat single-colour sand became rippled and patchy; the pit in `43_layers` went from three flat brown walls and a grey floor to visible sand, clay and stone bands; the green patch in `55_greening` lost its stair-step square edges; the well and the oasis pond got a damp ring.
+- **Fixes on the way:**
+  - (Player feedback) `22_breakin` put the camera inside the main well's frame. The wall line, walkers and camera now stand 8 m west of the well. In a full run that shot was also hidden behind the end-of-wave summary from `20_wave`; the sample now stops the wave first, as the digging sample does.
+- **Decisions:**
+  - The shaders live in a new `scripts/ground_look.gd` (code strings, like the moon shader), with the soft-edge maths as static functions for the tests. No main.gd change: the terrain and the water overlay make their own materials and follow `Settings.changed`.
+  - Dug layers moved from the CPU (one colour per square, by its average depth) to the shader: each vertex of the diggable grid now carries its original height in UV.x, so the shader knows the depth of every point.
+  - Colour space: the Compatibility renderer works in sRGB and Forward+ in linear, so the shader converts vertex colours only when `OUTPUT_IS_SRGB` is false (what StandardMaterial3D does) and the layer colours are `source_color` uniforms. I could only render with Compatibility here (no Vulkan in the cloud box, so a Forward+ run falls back to OpenGL), so please check that the sand looks the same colour on Forward+ tonight; if it looks too dark or orange, write it under Player feedback.
+  - Damp rings are named spots on the terrain (`set_wet_spot`, up to 8: the well and up to 5 ponds); rebuilding the oases clears theirs.
+  - The soft edges use a second, see-through mesh only for the rim of each patch; the inside stays opaque so it keeps SSAO and depth.
+  - Nothing saved changed, so no save change.
+- **Measured (`tools/ground_bench.gd`, new):** redrawing the watered ground (at most twice a second, only after a change) for 1,024 squares took 145 ms before; with the soft edges it takes 164 ms, and 96 ms on Low. To get there the overlay is now built straight into arrays instead of a SurfaceTool, and corners shared by squares are worked out once. (Even 145 ms is a hitch on a big green area; most of it is the grass. Worth a look in v2.22.)
+- **Tests (1 new group, 10 checks):** soft-edge alpha for a lone square, a full patch and a patch with one neighbour; colour and wetness blending between square centres; detail off on Low; a dug pit's vertices carry their depth (2 m) while the rest sit at their own height; damp rings for the well and every pond, and clearing the oases' rings; the see-through rim on Medium and none (flat sand) on Low. All tests passed with no Godot errors.
+
+**Try:** walk out of the base at dawn or late afternoon and look along the sand: the ripples catch the low light. Dig a pit 3 m deep and look at its walls. Water a few squares round the well and watch the soil fade into the sand at the edges and shine while it is wet. Switch Settings > Graphics to Low and back to compare.
+**Next:** v2.15 Mutant attacks (clear wind-ups you can step out of, hits checked at the swing, a Brute charge, Spitters leading a moving target, acid splashing on walls).
 ## v2.13 (2026-11-30): Mutant groups
 Roadmap M11, v2.13 (the Player feedback list only holds the screenshot-freeze note; it didn't show up this run either). Standing brief: UI/UX and animation polish, so the new group moves also got poses you can read at a glance.
 - **Packs spread out round you.** Mutants keep a little distance from each other instead of squeezing into one clump, and the ones chasing you within 7 m each get their own spot on a ring round you. About 8 fit on the inner ring; the rest wait on an outer ring a step back and move in when one falls. They keep their order round you, so a pack coming from one side fans out round both of your flanks rather than all running to the same spot.

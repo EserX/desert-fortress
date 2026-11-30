@@ -61,6 +61,7 @@ signal fired(pos: Vector3, loudness: float)
 
 var player  # Player
 var inventory  # Inventory
+var effects  # Effects (v2.20.1): what a hit throws up; null falls back to the old puff
 var item := ""              # the gun in your hands, or ""
 var mag := {}               # gun id -> rounds loaded
 var ads := false            # right mouse held
@@ -345,7 +346,7 @@ func shoot_ray(g: Dictionary) -> Dictionary:
 			n = n.get_parent()
 		if n == null:
 			if i < 3:
-				_impact(hit.position, hit.normal)
+				_impact(hit.position, hit.normal, hit.collider)
 			if res.kind == "":
 				res.kind = "solid"
 			continue
@@ -353,6 +354,8 @@ func shoot_ray(g: Dictionary) -> Dictionary:
 		var dmg: float = g.damage * (HEADSHOT if head else 1.0)
 		if not totals.has(n):
 			totals[n] = [0.0, hit.position, dir, false, 0]
+			if effects:  # blood (or straw) where the first pellet strikes
+				effects.hit(hit.position, hit.normal, effects.surface_of(n), null, 1.3 if head else 1.0)
 		totals[n][0] += dmg
 		totals[n][4] += 1
 		totals[n][3] = totals[n][3] or head
@@ -548,8 +551,11 @@ func _process(delta: float) -> void:
 	_rig.rotation = rot
 
 
-## Dust kicked up where a bullet hits.
-func _impact(at: Vector3, normal: Vector3) -> void:
+## What a bullet throws up where it hits (v2.20.1: by the surface, see effects.gd).
+func _impact(at: Vector3, normal: Vector3, collider: Node = null) -> void:
+	if effects:
+		effects.hit_collider(at, normal, collider)
+		return
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.emitting = true

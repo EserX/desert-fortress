@@ -3761,6 +3761,7 @@ func _process(_delta: float) -> bool:
 			_test_nature_look()
 			_test_water_look()
 			_test_mutant_body()
+			_test_effects()
 			_start_pack()
 		5070:
 			_check_pack()
@@ -9374,4 +9375,104 @@ func _test_mutant_body() -> void:
 		posed += 1 if bd._idle != before else 0
 	check(posed == 2 and bd._idle - idle0 > 3.9 / 60.0 and bd._idle - idle0 < 6.1 / 60.0, "80 m away its body is posed every third frame (%d of 6), with the time it missed" % posed)
 	a.queue_free()
+	p.position = keep
+
+
+## v2.20.1: what hits throw up (effects.gd): surfaces, pooled emitters, marks, Low, feet and shovel.
+func _test_effects() -> void:
+	var E = load("res://scripts/effects.gd")
+	var fx = main.effects
+	var b = main.building
+	var p = main.player
+	var keep: Vector3 = p.position
+	fx.quality = 2
+	fx.clear()
+	check(main.guns.effects == fx and main.melee.effects == fx and main.turrets.effects == fx, "guns, blows and turrets all throw up hit effects")
+	# What things are made of.
+	b.load_data([])
+	var tiers: Array = []
+	for i in 4:
+		var slot := {"kind": "edge", "cx": 1 + i, "cz": 6, "dir": 0, "level": 0}
+		var k: String = b.place("wall", slot, b.evaluate("wall", slot).y, false, i)
+		tiers.append(fx.surface_of(b.pieces[k].node))
+	check(tiers == ["wood", "metal", "stone", "concrete"], "a piece throws up its material by tier %s" % [tiers])
+	var wreck := ""
+	var ruin := ""
+	for c in main.props.get_children():
+		if c.has_meta("surface") and str(c.get_meta("surface")) == "metal":
+			wreck = fx.surface_of(c)
+		if c.has_meta("surface") and str(c.get_meta("surface")) == "concrete":
+			ruin = fx.surface_of(c)
+	var m = main.mutants.spawn("walker", keep + Vector3(30, 0, 30))
+	m.set_physics_process(false)
+	var others := [fx.surface_of(main.props.rocks[0].node), fx.surface_of(main.props.trees[0].node), wreck, ruin,
+		fx.surface_of(main.terrain), fx.surface_of(m), fx.surface_of(main.dummy)]
+	check(others == ["stone", "wood", "metal", "concrete", "sand", "flesh", "cloth"], "rocks, trees, wrecks, ruins, sand, mutants and the dummy each have their surface %s" % [others])
+	# A hit uses the surface's layers, coloured by it.
+	var wall: Node3D = b.pieces[b.slot_key({"kind": "edge", "cx": 1, "cz": 6, "dir": 0, "level": 0})].node
+	var at: Vector3 = wall.global_position + Vector3(0, 1.2, 0)
+	var spark0: int = fx._next.get(E.Layer.SPARK, 0)
+	fx.hit_collider(at, Vector3(0, 0, 1), wall)
+	var sp = fx._pools[E.Layer.SPLINTER][posmod(fx._next[E.Layer.SPLINTER] - 1, E.POOL)]
+	var dust = fx._pools[E.Layer.DUST][posmod(fx._next[E.Layer.DUST] - 1, E.POOL)]
+	check(sp.emitting and dust.emitting and sp.global_position.distance_to(at) < 0.01 and sp.color == E.SURFACES.wood.bits
+		and fx._next.get(E.Layer.SPARK, 0) == spark0, "a bullet in a wooden wall throws splinters and dust where it hit, no sparks")
+	check(fx.mark_count() == 1 and fx._marks[0][0].get_parent() == wall, "it leaves a mark on the wall itself (so it goes with the wall)")
+	var mk: Node3D = fx._marks[0][0]
+	check(mk.global_transform.basis.z.normalized().dot(Vector3(0, 0, 1)) > 0.99 and (mk.global_position - at).dot(Vector3(0, 0, 1)) > 0.0,
+		"the mark faces out of the wall, a hair in front of it")
+	fx.hit(at, Vector3(0, 0, 1), "metal", null)
+	check(fx._next.get(E.Layer.SPARK, 0) == (spark0 + 1) % E.POOL and fx._pools[E.Layer.SPARK][spark0].emitting, "metal throws sparks")
+	var drop0: int = fx._next.get(E.Layer.DROP, 0)
+	fx.hit(m.global_position + Vector3(0, 1.4, 0), Vector3(1, 0, 0), "flesh", m)
+	check(fx._next.get(E.Layer.DROP, 0) == (drop0 + 1) % E.POOL and fx.mark_count() == 1, "a mutant bleeds and gets no mark (only solid things keep marks)")
+	# Pools stay small however long the fight.
+	for i in 100:
+		fx.hit_collider(at + Vector3(randf_range(-0.4, 0.4), randf_range(-0.4, 0.4), 0), Vector3(0, 0, 1), wall)
+	check(fx.pool_size(E.Layer.DUST) == E.POOL and fx.pool_size(E.Layer.SPLINTER) == E.POOL, "100 hits reuse the same %d emitters per kind" % E.POOL)
+	check(fx.mark_count() == E.MARKS_MAX[2], "at most %d marks on High (%d)" % [E.MARKS_MAX[2], fx.mark_count()])
+	fx.quality = 1
+	fx.hit_collider(at, Vector3(0, 0, 1), wall)
+	check(fx.mark_count() == E.MARKS_MAX[1] and int(fx._pools[E.Layer.SPLINTER][posmod(fx._next[E.Layer.SPLINTER] - 1, E.POOL)].amount) == int(E.SURFACES.wood.bits_n * 0.6),
+		"Medium keeps %d marks and throws fewer bits" % E.MARKS_MAX[1])
+	fx._process(E.MARK_LIFE - 1.0)
+	var shrunk: float = fx._marks[0][0].basis.get_scale().x
+	fx._process(2.0)
+	check(shrunk < 0.7 and fx._marks.is_empty(), "old marks shrink away (%.2f) and are gone after %d s" % [shrunk, int(E.MARK_LIFE)])
+	# Low: only a few grains, as before.
+	fx.quality = 0
+	fx.clear()
+	var dust_next: int = fx._next[E.Layer.DUST]
+	var grain_next: int = fx._next.get(E.Layer.GRAIN, 0)
+	fx.hit_collider(at, Vector3(0, 0, 1), wall)
+	check(fx._next[E.Layer.DUST] == dust_next and fx._next[E.Layer.GRAIN] == (grain_next + 1) % E.POOL and fx.mark_count() == 0,
+		"on Low a hit is only a few grains: no dust, no sparks, no marks")
+	# Feet and shovel.
+	b.load_data([])
+	fx.quality = 2
+	p.position = Vector3(6.5, main.terrain.surface_height(6.5, 9.0), 9.0)
+	var d0: int = fx._next[E.Layer.DUST]
+	var under: String = fx.ground_surface()
+	fx.on_footstep(true)
+	check(under == "sand" and fx._next[E.Layer.DUST] == (d0 + 1) % E.POOL, "a step on sand kicks up dust (%s)" % under)
+	fx.on_landed(2.0)
+	check(fx._next[E.Layer.DUST] == (d0 + 1) % E.POOL, "a soft landing kicks up nothing")
+	fx.on_landed(9.0)
+	check(fx._next[E.Layer.DUST] == (d0 + 2) % E.POOL, "a hard landing kicks up a ring of dust")
+	fx.quality = 0
+	fx.on_footstep(true)
+	check(fx._next[E.Layer.DUST] == (d0 + 2) % E.POOL, "no foot dust on Low")
+	fx.quality = 2
+	main.terrain.load_data({})
+	main.inventory.load_data({})
+	main.inventory.add("shovel", 1)
+	var g0: int = fx._next[E.Layer.GRAIN]
+	var why: String = main.dig_at(Vector3(6.5, 0, 9.0))
+	var gp = fx._pools[E.Layer.GRAIN][g0]
+	check(why == "" and gp.emitting and gp.color == E.DIG_COLOURS.sand, "a shovel stroke throws a clod of sand (%s)" % why)
+	main.terrain.load_data({})
+	main.inventory.load_data({})
+	m.queue_free()
+	fx.clear()
+	fx.quality = -1
 	p.position = keep

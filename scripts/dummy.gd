@@ -12,6 +12,7 @@ var _wobble_vel := Vector2.ZERO
 
 
 func _ready() -> void:
+	set_meta("surface", "cloth")  # v2.20.1: straw flies when it's hit (effects.gd)
 	var wood := LowPoly.material(Color(0.42, 0.29, 0.17))
 	var straw := LowPoly.material(Color(0.86, 0.72, 0.38))
 	var sack := LowPoly.material(Color(0.62, 0.52, 0.36))

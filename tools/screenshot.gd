@@ -42,6 +42,8 @@ var shots := [
 	{"name": "13_build", "pos": Vector3(13, 0, 20), "yaw": 0.55, "pitch": -0.2, "hour": 15.5, "build": true},
 	{"name": "14_tiers", "pos": Vector3(7, 0, 16.5), "yaw": 0.0, "pitch": -0.1, "hour": 10.0, "tiers": true},
 	{"name": "14b_materials", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.22, "hour": 16.3, "materials": 0},  # v2.16
+	{"name": "14d_impacts", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.22, "hour": 16.3, "materials": 0, "impacts": true},  # v2.20.1
+	{"name": "14e_impacts_dusk", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.22, "hour": 19.5, "materials": 0, "impacts": true},
 	{"name": "14c_damage", "pos": Vector3(6.0, 0, 21.0), "yaw": 0.0, "pitch": -0.1, "hour": 11.0, "materials": 1},
 	{"name": "15_base", "pos": Vector3(1, 0, 10), "yaw": PI + 0.15, "pitch": -0.12, "hour": 16.0, "base": true, "zone": true},
 	{"name": "16_bench", "pos": Vector3(-1, 0, 19.6), "yaw": 0.0, "pitch": -0.3, "hour": 16.0, "base": true, "bench": true},
@@ -633,6 +635,10 @@ func _process(_d: float) -> bool:
 		# v2.10.5: moves started by a shot's setup end before the picture
 		# (shots that show a pose part-way have frozen theirs, see _freeze).
 		ObjectAnim.finish_all()
+		if shots[idx].get("impacts", false):
+			_impacts_sample(main.player, true)
+	elif frame % 20 == 14 and shots[idx].get("impacts", false):
+		_impacts_sample(main.player, false)
 	elif frame % 20 == 15:
 		DirAccess.make_dir_recursive_absolute("res://screenshots")
 		if not FileAccess.file_exists("res://screenshots/.gdignore"):
@@ -795,6 +801,29 @@ func _materials_sample(which: int) -> void:
 		var tier := 0 if i < 3 else 2
 		var k: String = b.place("wall", w, b.evaluate("wall", w).y, false, tier)
 		b.damage(k, b.max_hp(b.pieces[k]) * [0.0, 0.5, 0.8][i % 3])
+
+
+## v2.20.1: bullets into each wall material and the sand: a few earlier holes,
+## then fresh hits caught in the air a moment later.
+func _impacts_sample(p: Node3D, marks: bool) -> void:
+	var fx = main.effects
+	var cam: Camera3D = p.camera
+	var space := cam.get_world_3d().direct_space_state
+	var targets: Array = []
+	for k in main.building.pieces:
+		var rec: Dictionary = main.building.pieces[k]
+		if rec.type in ["wall", "brick_wall"]:
+			targets.append((rec.node as Node3D).global_position + Vector3(0, 1.3, 0))
+	targets.append(cam.global_position + (-cam.global_transform.basis.z * Vector3(1, 0, 1)).normalized() * 4.0 + Vector3(0, -1.6, 0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for t in targets:
+		for i in (5 if marks else 1):
+			var aim: Vector3 = t + Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.5, 0.5), 0)
+			var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position + (aim - cam.global_position) * 2.0, 1, [p.get_rid()])
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty():
+				fx.hit_collider(hit.position, hit.normal, hit.collider)
 
 
 func _base_sample() -> void:

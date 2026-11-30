@@ -26,6 +26,7 @@ const Dummy = preload("res://scripts/dummy.gd")
 const Mutants = preload("res://scripts/mutants.gd")
 const Waves = preload("res://scripts/waves.gd")
 const Guns = preload("res://scripts/guns.gd")
+const Effects = preload("res://scripts/effects.gd")
 const Traps = preload("res://scripts/traps.gd")
 const Power = preload("res://scripts/power.gd")
 const Turrets = preload("res://scripts/turrets.gd")
@@ -135,6 +136,7 @@ var events: Events  # v2.3: sandstorms, the Behemoth, day raids on outposts
 var ending_ui: EndingUI
 var waves: Waves
 var guns: Guns
+var effects: Effects  # v2.20.1: hit dust, chips, sparks, blood, marks, foot and shovel dust
 var traps: Traps
 var power: Power
 var senses: Senses
@@ -328,10 +330,19 @@ func _ready() -> void:
 	add_child(traps)
 	traps.exploded.connect(func(pos): mutants.alert(pos, 60.0))
 
+	effects = Effects.new()
+	effects.name = "Effects"
+	effects.building = building
+	effects.player = player
+	add_child(effects)
+	player.footstep.connect(effects.on_footstep)
+	player.landed.connect(effects.on_landed)
+
 	turrets = Turrets.new()
 	turrets.name = "Turrets"
 	turrets.building = building
 	turrets.mutants = mutants
+	turrets.effects = effects
 	add_child(turrets)
 	turrets.fired.connect(mutants.alert)
 
@@ -386,12 +397,14 @@ func _ready() -> void:
 	melee = Melee.new()
 	melee.name = "Hands"
 	melee.player = player
+	melee.effects = effects
 	player.camera.add_child(melee)
 
 	guns = Guns.new()
 	guns.name = "Guns"
 	guns.player = player
 	guns.inventory = inventory
+	guns.effects = effects
 	player.camera.add_child(guns)
 
 	build_mode = BuildMode.new()
@@ -844,6 +857,7 @@ func dig_at(p: Vector3, filling := false, tool := "shovel") -> String:
 		if not terrain.fill(p.x, p.z):
 			return "You can't pile the sand any higher here"
 		inventory.remove("sand", 1)
+		effects.dig(Vector3(p.x, terrain.surface_height(p.x, p.z), p.z), "sand", true)
 		return ""
 	var layer := terrain.next_layer(p.x, p.z)
 	if layer == "":
@@ -856,6 +870,7 @@ func dig_at(p: Vector3, filling := false, tool := "shovel") -> String:
 		inventory.remove(layer, 1)
 		return "Bedrock: you can't dig any deeper here"
 	senses.noise(p, "dig")
+	effects.dig(Vector3(p.x, terrain.surface_height(p.x, p.z), p.z), layer)
 	return ""
 
 
@@ -950,8 +965,16 @@ func _axe_input(event: InputEvent) -> bool:
 	if not use_stamina(STAMINA_CHOP * camp.load_mult()):
 		return true
 	melee.play_swing(0.6)
+	_tool_chips(AXE_REACH)
 	chop_tree(id)
 	return true
+
+
+## v2.20.1: chips where the axe or pickaxe bites (what is under the crosshair).
+func _tool_chips(reach: float) -> void:
+	var hit := player.look_hit(reach)
+	if not hit.is_empty():
+		effects.hit(hit.position, hit.normal, effects.surface_of(hit.collider), null, 0.8)
 
 
 ## E on a loose stone.
@@ -1033,6 +1056,7 @@ func _shovel_input(event: InputEvent) -> bool:
 		return true
 	melee.play_swing(cool)
 	if rock >= 0:
+		_tool_chips(PICK_REACH)
 		if mine_rock(rock) > 0:
 			hud.show_pickup(["+1 Stone"])
 		return true
@@ -2289,6 +2313,7 @@ func _loot_save() -> Dictionary:
 
 func apply_save_data(data: Dictionary) -> void:
 	throwables.clear()  # fires go out, bombs in the air are gone
+	effects.clear()  # bullet marks and dust from before the load
 	# Dug ground first, so everything else is restored on top of it. Older saves: flat.
 	terrain.load_data(data.get("terrain", {}))
 	base_zone.rebuild()

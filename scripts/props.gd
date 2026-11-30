@@ -180,6 +180,7 @@ func _place_cactus() -> void:
 	var p := _random_spot(35.0, 205.0)
 	var s := rng.randf_range(0.7, 1.4)
 	var body := _body_at(p - Vector3(0, 0.1, 0), rng.randf() * TAU)
+	body.set_meta("surface", "plant")  # v2.20.1: what a hit throws up (effects.gd)
 	body.scale = Vector3.ONE * s
 	var cmat := look.material(NatureLook.Kind.CACTUS, cactus_mat.albedo_color)
 	_mesh(body, trunk_mesh, cmat, Vector3(0, 1.5, 0))
@@ -234,6 +235,7 @@ func _place_wreck() -> void:
 	var hl := terrain.surface_height(p.x + side.x, p.z + side.z)
 	var hr := terrain.surface_height(p.x - side.x, p.z - side.z)
 	var body := _body_at(Vector3(p.x, (hf + hb + hl + hr) * 0.25 - 0.12, p.z), yaw)
+	body.set_meta("surface", "metal")
 	body.rotation.z = atan2(hf - hb, 4.0) + rng.randf_range(-0.04, 0.04)
 	body.rotation.x = -atan2(hl - hr, 2.0) + rng.randf_range(-0.04, 0.04)
 
@@ -275,6 +277,7 @@ func _place_ruin() -> void:
 	var p := _random_spot(60.0, 195.0)
 	ruin_positions.append(p)
 	var body := _body_at(p, rng.randf() * TAU)
+	body.set_meta("surface", "concrete")
 	var box := BoxMesh.new()
 	# An L-shaped broken wall made of uneven blocks. Each block is planted on
 	# the ground under it (and extends 0.6 m into the sand) so none float.
@@ -309,6 +312,7 @@ func _place_ruin() -> void:
 ## A wooden crate with a lid that can be searched.
 func _place_crate(id: String, pos: Vector3, yaw: float) -> void:
 	var cb := _body_at(Vector3(pos.x, terrain.ground_under(pos.x, pos.z, 0.5) + 0.3, pos.z), yaw)
+	cb.set_meta("surface", "wood")
 	var box := BoxMesh.new()
 	_mesh(cb, box, wood_mat, Vector3.ZERO, Vector3(0.8, 0.6, 0.6))
 	var lid := _mesh(cb, box, crate_lid_mat, Vector3(0, 0.33, 0), Vector3(0.86, 0.07, 0.66))

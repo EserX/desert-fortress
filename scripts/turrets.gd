@@ -19,6 +19,7 @@ signal fired(pos: Vector3, loudness: float)
 
 var building  # Building
 var mutants   # Mutants
+var effects   # Effects (v2.20.1): what each round throws up where it lands
 var _state := {}            # turret key -> {"target", "cd", "think", "flash"}
 var _rng := RandomNumberGenerator.new()
 var _shot: AudioStreamWAV
@@ -106,6 +107,8 @@ func shoot(rec: Dictionary, st: Dictionary) -> Dictionary:
 		n = n.get_parent()
 	if n:
 		n.take_hit(DAMAGE, hit.position, dir, KNOCK, STAGGER)
+	if effects:
+		effects.hit(hit.position, hit.normal, effects.surface_of(hit.collider), hit.collider if n == null else null, 0.8)
 	return hit
 
 

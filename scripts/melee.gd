@@ -26,6 +26,7 @@ const ITEM_TILT := -0.35  # the held item leans forward a little at rest
 signal hit_landed(kind: String)
 
 var player  # Player
+var effects  # Effects (v2.20.1): chips, splinters or blood where the blow lands
 var item := ""            # what the hands hold now ("" = hands hidden)
 var swing_time := -1.0    # seconds since the swing started, or -1
 var _swing_len := 0.5
@@ -214,6 +215,8 @@ func strike() -> Dictionary:
 	var kind := "target" if n else "solid"
 	if n:
 		n.take_hit(w.damage, hit.position, dir, w.knock, w.stagger)
+	if effects:
+		effects.hit(hit.position, hit.normal, effects.surface_of(hit.collider), hit.collider if n == null else null, 0.7)
 	_audio.stream = _sounds.thud if n else _sounds.clank
 	_audio.pitch_scale = _rng.randf_range(0.9, 1.1)
 	_audio.play()

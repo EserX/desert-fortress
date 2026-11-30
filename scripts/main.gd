@@ -345,6 +345,8 @@ func _ready() -> void:
 	turrets.mutants = mutants
 	turrets.effects = effects
 	building.debris.effects = effects  # v2.19.1: rubble throws bits and lands with puffs
+	building.debris.player = player  # v2.19.2: falling rubble hurts you
+	building.debris.player_hurt.connect(_on_blast_hurt)
 	add_child(turrets)
 	turrets.fired.connect(mutants.alert)
 

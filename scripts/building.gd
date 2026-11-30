@@ -2217,7 +2217,7 @@ func _debris(rec: Dictionary) -> void:
 	var xf: Transform3D = rec.node.global_transform
 	crashed.emit(xf.origin)
 	_lost_name = PIECES[rec.type].name if rec.tier == base_tier(rec.type) else describe(rec)
-	debris.burst(rec.type, rec.tier, xf, piece_bounds(rec.type), rec.node)
+	debris.burst(rec.type, rec.tier, xf, piece_bounds(rec.type), rec.node, int(rec.slot.get("level", 0)) > 0)
 
 
 ## The name of the last piece that broke or fell, with its material ("Scrap

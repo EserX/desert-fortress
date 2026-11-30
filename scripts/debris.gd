@@ -12,6 +12,15 @@ extends Node3D
 ## collapse reuses the oldest. Meshes are made once per shape and shared.
 ## Low quality keeps plain boxes in the piece's colour (as before v2.19.1),
 ## fewer of them, no ground dust ring and no landing puffs.
+##
+## v2.19.2: rubble that comes down fast hurts what it lands on. A chunk moving
+## faster than HURT_SPEED (once the burst is over) that passes through a mutant or you hits it once
+## (by its weight and speed), knocks it along the way it was going and loses
+## most of its speed; one that fell a storey or more onto another piece knocks
+## chunks off that piece too. Chunks still don't push bodies about: only the
+## world stops them, as before.
+
+signal player_hurt(damage: float, from: Vector3, cause: String)
 
 const Effects = preload("res://scripts/effects.gd")
 const LowPoly = preload("res://scripts/lowpoly.gd")
@@ -23,6 +32,24 @@ const LIFE_RANDOM := 1.5
 const SINK_TIME := 0.9        # then it sinks into the sand over this long
 const VARIANTS := 4           # meshes made per shape
 const DUST_POOL := 4          # dust emitters per layer (oldest is reused)
+
+## v2.19.2: falling rubble hurts.
+const HURT_SPEED := 2.5       # m/s: slower chunks (rolling, sliding) are harmless
+const HURT_AFTER := 0.15      # s: nor does the burst itself, while it is still flying apart
+const HURT_PER := 0.9         # mutant damage per kg·m/s of the chunk
+const HURT_MAX := 30.0        # most one chunk can do to a mutant
+const PLAYER_SHARE := 0.35    # you take less than a mutant
+const PLAYER_MAX := 8.0
+const SMASH_DROP := 1.5       # m a chunk from upstairs must have fallen to hurt another piece
+const SMASH_IMPULSE := 20.0   # kg·m/s it must carry (a heavy board or block from upstairs)
+const SMASH_PER := 0.5        # piece damage per kg·m/s
+const SMASH_MAX := 20.0
+const MAX_SPEED := 14.0       # m/s: about a fall from 10 m; faster is a physics glitch
+## A piece upstairs that comes down lands on whatever is under it, by tier
+## (wood, scrap metal, stone, concrete), before its loose rubble does.
+const CRUSH := [16.0, 24.0, 30.0, 38.0]
+const CRUSH_DEPTH := 2.6      # m under the piece that it lands on (a storey)
+const HIT_SLOW := 0.4         # speed a chunk keeps after hitting a body
 
 ## Machines that break into scrap metal whatever their tier.
 const METAL_TYPES := ["generator", "turret", "floodlight", "pumpjack", "crusher", "nail_press",
@@ -53,6 +80,7 @@ const TIER_COLOURS := [Color(0.60, 0.43, 0.27), Color(0.40, 0.42, 0.44), Color(0
 
 var building                  # Building: its terrain keeps chunks above the sand
 var effects                   # Effects (may be null): material bits and landing puffs
+var player: Node3D            # you (may be null): falling rubble hurts you through player_hurt
 var quality := -1             # -1: read Settings each time (tests set it)
 
 var _chunks: Array = []       # every RigidBody3D made (at most MAX_CHUNKS)
@@ -68,6 +96,8 @@ var _sound_next := 0
 var _crash: AudioStreamWAV
 var _check := 0.0
 var _puffs_left := 0          # landing puffs this burst may still make
+var _probe := SphereShape3D.new()   # shared shape for the hit checks
+var _smashes: Array = []      # [piece key, damage] found this frame, applied after the loop
 
 
 ## The quality level in use (Settings unless a test set one).
@@ -107,7 +137,8 @@ static func chunk_count(size: Vector3, q: int) -> int:
 ## A piece of `type` and `tier` at transform `xf` breaks apart. `bounds` is
 ## [size, centre] from Building.piece_bounds; `skip` is the piece's own body,
 ## which the chunks start inside of.
-func burst(type: String, tier: int, xf: Transform3D, bounds: Array, skip: Node = null) -> void:
+## high: the piece stood upstairs (its rubble can knock pieces below, v2.19.2).
+func burst(type: String, tier: int, xf: Transform3D, bounds: Array, skip: Node = null, high := false) -> void:
 	if not is_inside_tree():
 		return
 	var size: Vector3 = bounds[0]
@@ -163,6 +194,13 @@ func burst(type: String, tier: int, xf: Transform3D, bounds: Array, skip: Node =
 		st.landed = false
 		st.scale = s
 		st.sink_from = -1.0
+		st.start_y = at.y
+		st.reach = maxf(box.size.length() * 0.5 * s, 0.25)
+		st.struck = {}
+		st.high = high
+		st.pv = body.linear_velocity
+	if high:
+		_crush(xf, bounds, tier, type, skip)
 	_dust_cloud(kind, centre, size, xf, q)
 	if effects and is_instance_valid(effects) and q > 0:
 		effects.hit(centre, Vector3.UP, spec.surface, null, 1.6 if q == 2 else 1.0)
@@ -275,6 +313,18 @@ func _physics_process(delta: float) -> void:
 				st.landed = true
 				_landing_puff(body.global_position)
 			st.vy = vy
+			# The speed it had coming in: a chunk that hit something this step has
+			# already lost it.
+			var v: Vector3 = body.linear_velocity
+			if v.length_squared() > MAX_SPEED * MAX_SPEED:
+				# A chunk pushed out of a piece it started in can shoot off; rubble
+				# only ever falls a storey or two.
+				v = v.normalized() * MAX_SPEED
+				body.linear_velocity = v
+			var fast: Vector3 = v if v.length_squared() >= (st.pv as Vector3).length_squared() else st.pv
+			st.pv = v
+			if st.age > HURT_AFTER and fast.length_squared() > HURT_SPEED * HURT_SPEED:
+				_strike(body, st, fast)
 			if check_sand and body.global_position.y < terrain.surface_height(body.global_position.x, body.global_position.z) - 1.0:
 				_put_away(i)
 				continue
@@ -292,6 +342,128 @@ func _physics_process(delta: float) -> void:
 		(body.get_child(0) as Node3D).scale = Vector3.ONE * st.scale * (1.0 - 0.75 * t)
 		if t >= 1.0:
 			_put_away(i)
+	_apply_smashes()
+
+
+## A fast chunk: what is it passing through? Mutants and you are hit once each
+## (by weight and speed) and knocked along its way; another piece is knocked
+## only by heavy rubble from a piece upstairs that fell SMASH_DROP or more (so
+## a ground wall's planks never chip the foundation it stood on). v is the
+## speed it came in with. Runs for fast chunks only, so a few per frame during
+## a collapse (one small shape query for mutants, at most 6 results, and one
+## for pieces only for heavy rubble from upstairs).
+func _strike(body: RigidBody3D, st: Dictionary, v: Vector3) -> void:
+	var speed := v.length()
+	var impulse := body.mass * speed
+	var reach := float(st.get("reach", 0.3))
+	var struck: Dictionary = st.get("struck", {})
+	var at := body.global_position
+	var dir := v / maxf(speed, 0.001)
+	var space := get_world_3d().direct_space_state
+	if player and is_instance_valid(player) and not struck.has(player.get_instance_id()) and _touches_player(at, reach):
+		struck[player.get_instance_id()] = true
+		player_hurt.emit(minf(impulse * HURT_PER * PLAYER_SHARE, PLAYER_MAX), at, "Falling rubble got you.")
+		body.linear_velocity = v * HIT_SLOW
+	_probe.radius = reach
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _probe
+	q.transform = Transform3D(Basis(), at)
+	q.collision_mask = 8  # mutants (their own query: pieces round them mustn't crowd them out)
+	for h in space.intersect_shape(q, 6):
+		var c: Object = h.collider
+		if c == null or struck.has(c.get_instance_id()):
+			continue
+		struck[c.get_instance_id()] = true
+		if c is CharacterBody3D and c.has_method("take_hit") and c.has_method("is_dead") and not c.is_dead():
+			c.take_hit(minf(impulse * HURT_PER, HURT_MAX), at, dir, clampf(impulse * 0.12, 1.0, 4.0), 0.35)
+			if effects and is_instance_valid(effects):
+				effects.hit(at, -dir, effects.surface_of(c), null, 0.6)
+			body.linear_velocity = v * HIT_SLOW
+	if building == null or not st.get("high", false) or impulse < SMASH_IMPULSE or float(st.get("start_y", at.y)) - at.y < SMASH_DROP:
+		st.struck = struck
+		return
+	q.collision_mask = 1
+	q.exclude = [body.get_rid()]
+	for h in space.intersect_shape(q, 6):
+		var c: Object = h.collider
+		if c == null or not c is Node or struck.has(c.get_instance_id()):
+			continue
+		var key: String = building.piece_key_of(c)
+		if key == "":
+			continue
+		struck[c.get_instance_id()] = true
+		_smashes.append([key, minf(impulse * SMASH_PER, SMASH_MAX)])
+	st.struck = struck
+
+
+## True if a ball of radius r at p touches you (your capsule: 0.4 m round, 1.8 m tall).
+func _touches_player(p: Vector3, r: float) -> bool:
+	var feet: Vector3 = player.global_position
+	var y := clampf(p.y, feet.y + 0.4, feet.y + 1.4)
+	return p.distance_to(Vector3(feet.x, y, feet.z)) < r + 0.4
+
+
+## A piece upstairs gives way: everyone under it (a storey down) is hit once by
+## the weight of it, knocked out from under it and reels, unless a floor that
+## still stands is between. Once per piece that falls (one box query for
+## mutants, at most 12 results, and a ray for each one under it).
+func _crush(xf: Transform3D, bounds: Array, tier: int, type: String, own: Node) -> void:
+	var size: Vector3 = bounds[0]
+	var local_bottom: Vector3 = (bounds[1] as Vector3) - Vector3(0, size.y * 0.5, 0)
+	var bottom: Vector3 = xf * local_bottom
+	var box := BoxShape3D.new()
+	box.size = Vector3(maxf(size.x, 0.6), CRUSH_DEPTH, maxf(size.z, 0.6))
+	var box_xf := Transform3D(xf.basis.orthonormalized(), bottom - Vector3(0, CRUSH_DEPTH * 0.5 + 0.05, 0))
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.transform = box_xf
+	q.collision_mask = 8
+	var heavy: float = CRUSH[clampi(tier, 0, CRUSH.size() - 1)] if not type in METAL_TYPES else CRUSH[1]
+	var space := get_world_3d().direct_space_state
+	var mine: Array = []   # the falling piece's own colliders (it is still there)
+	if own and is_instance_valid(own):
+		for n in own.find_children("*", "CollisionObject3D", true, false):
+			mine.append((n as CollisionObject3D).get_rid())
+		if own is CollisionObject3D:
+			mine.append((own as CollisionObject3D).get_rid())
+	var under: Array = []
+	for h in space.intersect_shape(q, 12):
+		if h.collider is CharacterBody3D:
+			under.append(h.collider)
+	if player and is_instance_valid(player) and player is CollisionObject3D:
+		var local: Vector3 = box_xf.affine_inverse() * (player.global_position + Vector3(0, 0.9, 0))
+		var half := box.size * 0.5
+		if absf(local.x) < half.x + 0.4 and absf(local.y) < half.y + 0.9 and absf(local.z) < half.z + 0.4:
+			under.append(player)
+	for c in under:
+		var at: Vector3 = (c as Node3D).global_position
+		# Not through a floor that still stands between (the room under an
+		# intact floor is safe from a wall breaking upstairs).
+		var from := Vector3(at.x, bottom.y + 0.02, at.z)
+		var ray := PhysicsRayQueryParameters3D.create(from, at + Vector3(0, 1.0, 0), 1, mine + [(c as CollisionObject3D).get_rid()])
+		ray.hit_from_inside = true
+		if not space.intersect_ray(ray).is_empty():
+			continue
+		var out := at - bottom
+		out.y = 0.0
+		out = out.normalized() if out.length() > 0.05 else Vector3.FORWARD
+		if c == player:
+			var what: String = str(building.PIECES.get(type, {}).get("name", "piece")).to_lower() if building else "piece"
+			player_hurt.emit(minf(heavy * PLAYER_SHARE, PLAYER_MAX * 1.5), bottom, "A falling %s got you." % what)
+		elif c.has_method("take_hit") and c.has_method("is_dead") and not c.is_dead():
+			c.take_hit(heavy, at + Vector3(0, 1.6, 0), (out + Vector3.DOWN).normalized(), 2.0, 0.6)
+
+
+## Pieces knocked by falling rubble this frame lose hit points (after the chunk
+## loop: a piece that breaks throws new rubble into the pool).
+func _apply_smashes() -> void:
+	if _smashes.is_empty() or building == null:
+		return
+	var list := _smashes
+	_smashes = []
+	for s in list:
+		if building.pieces.has(building.occupied.get(s[0], s[0])):
+			building.damage(s[0], s[1])
 
 
 func _landing_puff(at: Vector3) -> void:

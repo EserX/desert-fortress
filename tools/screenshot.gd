@@ -50,6 +50,8 @@ var shots := [
 	{"name": "14g_collapse_settled", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.25, "hour": 16.3, "materials": 0, "collapse": true, "wait": 3.0},
 	{"name": "23f_corpses_slope", "pos": Vector3(0, 0, 0), "yaw": 0.0, "pitch": 0.0, "hour": 16.4, "corpses": true, "wait": 3.0},  # v2.19.3: bodies lie along a dune
 	{"name": "23g_corpses_falling", "pos": Vector3(0, 0, 0), "yaw": 0.0, "pitch": 0.0, "hour": 16.4, "corpses": true, "wait": 0.25},
+	{"name": "14i_rubble_hits", "pos": Vector3(0, 0, 0), "yaw": 0.0, "pitch": 0.0, "hour": 16.3, "rubble": true, "wait": 0.45},  # v2.19.2: an upper floor comes down on walkers
+	{"name": "14j_rubble_after", "pos": Vector3(0, 0, 0), "yaw": 0.0, "pitch": 0.0, "hour": 16.3, "rubble": true, "wait": 2.5},
 	{"name": "14h_collapse_dusk", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.18, "hour": 19.5, "materials": 0, "collapse": true, "wait": 0.3},
 	{"name": "14c_damage", "pos": Vector3(6.0, 0, 21.0), "yaw": 0.0, "pitch": -0.1, "hour": 11.0, "materials": 1},
 	{"name": "15_base", "pos": Vector3(1, 0, 10), "yaw": PI + 0.15, "pitch": -0.12, "hour": 16.0, "base": true, "zone": true},
@@ -227,6 +229,9 @@ func _process(_d: float) -> bool:
 		return false
 	if frame % 20 == 1 and s.get("collapse", false):
 		_collapse_sample()
+		_wait_left = float(s.get("wait", 0.0))
+	if frame % 20 == 1 and s.get("rubble", false):
+		_rubble_sample(p, float(s.get("wait", 0.0)) > 1.0)
 		_wait_left = float(s.get("wait", 0.0))
 	if frame % 20 == 1 and s.get("corpses", false):
 		_corpses_sample(p)
@@ -864,6 +869,49 @@ func _corpses_sample(p: Node3D) -> void:
 	from.y = t.surface_height(from.x, from.z)
 	p.position = from
 	var aim: Vector3 = c - across * 0.2 + Vector3(0, 0.3, 0) - (from + Vector3(0, p.EYE_HEIGHT, 0))
+	p.rotation.y = atan2(-aim.x, -aim.z)
+	p.head.rotation.x = atan2(aim.y, Vector2(aim.x, aim.z).length())
+
+
+## v2.19.2: a two-room shed with a concrete floor and walls upstairs and three
+## walkers inside; its ground walls are knocked out, so the upstairs comes down
+## on them. The camera stands off to the south-east. For the later picture
+## the walkers are held where they stood (or they would come for you).
+func _rubble_sample(p: Node3D, still: bool) -> void:
+	var b = main.building
+	var ms = main.mutants
+	ms.clear()
+	var cx := 40
+	var cz := 40
+	for k in b.pieces.keys():
+		if b.pieces.has(k) and b.pieces[k].slot.cx >= cx - 1 and b.pieces[k].slot.cx <= cx + 3 and b.pieces[k].slot.cz >= cz - 1 and b.pieces[k].slot.cz <= cz + 2:
+			b.remove(k)
+	for c in [[cx, cz], [cx + 1, cz]]:
+		var fs := {"kind": "cell", "cx": c[0], "cz": c[1], "dir": 0, "level": 0}
+		b.place("foundation", fs, b.evaluate("foundation", fs).y, false, 2)
+	var walls: Array = []
+	for e in [[cx, cz, 0], [cx, cz, 1], [cx + 1, cz, 0], [cx + 2, cz, 1], [cx + 1, cz, 1]]:
+		var es := {"kind": "edge", "cx": e[0], "cz": e[1], "dir": e[2], "level": 0}
+		walls.append(b.place("wall", es, b.evaluate("wall", es).y, false, 0))
+	var top: float = b.foundation_top(cx, cz)
+	for c in [[cx, cz], [cx + 1, cz]]:
+		var gs := {"kind": "cell", "cx": c[0], "cz": c[1], "dir": 0, "level": 1}
+		b.place("floor", gs, top + b.WALL_H, false, 3)
+	for e in [[cx, cz, 0], [cx + 1, cz, 0], [cx, cz, 1], [cx + 2, cz, 1]]:
+		var es := {"kind": "edge", "cx": e[0], "cz": e[1], "dir": e[2], "level": 1}
+		b.place("wall", es, top + b.WALL_H, false, 2)
+	for at in [Vector3(cx * 2.0 + 0.9, top, cz * 2.0 + 1.2), Vector3(cx * 2.0 + 2.9, top, cz * 2.0 + 0.9), Vector3(cx * 2.0 + 2.2, top, cz * 2.0 + 2.6)]:
+		var m = ms.spawn("walker", at)
+		m.global_position.y = top  # spawn puts it on the sand
+		m.rotation.y = PI * 0.8
+		m.set_physics_process(not still)
+	for k in walls:
+		if k != "":
+			b.damage(k, 999999.0)
+	var from := Vector3(cx * 2.0 + 6.5, 0, cz * 2.0 + 8.0)
+	from.y = main.terrain.surface_height(from.x, from.z)
+	p.position = from
+	var aim: Vector3 = Vector3(cx * 2.0 + 2.0, top + 1.2, cz * 2.0 + 1.0) - (from + Vector3(0, p.EYE_HEIGHT, 0))
 	p.rotation.y = atan2(-aim.x, -aim.z)
 	p.head.rotation.x = atan2(aim.y, Vector2(aim.x, aim.z).length())
 

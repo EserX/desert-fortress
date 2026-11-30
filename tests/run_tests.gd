@@ -3814,7 +3814,14 @@ func _process(_delta: float) -> bool:
 			_check_corpses()
 		6810:
 			_check_corpse_drop()
+			_start_rubble()
 		6815:
+			_drop_rubble()
+		6935:
+			_check_rubble()
+		6940:
+			_check_crush()
+		6945:
 			_test_quiet_quit()
 			for e in catcher.errors:
 				print("  ERROR ", e)
@@ -10036,3 +10043,150 @@ func _check_corpse_drop() -> void:
 		for i in 4:
 			main.terrain.fill(c.x, c.y)
 	main.mutants.clear()
+
+
+## v2.19.2: rubble that comes down fast hurts. A two-room shed with a floor
+## upstairs loses its walls: the floor and the upper walls come down on a walker
+## in one room and on you in the other, and dent the foundations they land on.
+## A ground wall knocked down beside a second foundation doesn't chip it, and a
+## walker 6 m away is untouched.
+var rubble := {}
+
+func _start_rubble() -> void:
+	var b = main.building
+	var t = main.terrain
+	b.load_data([])
+	b.debris.clear()
+	b.debris.quality = 2
+	main.mutants.clear()
+	main.survival.dead = false
+	main.survival.health = 100.0
+	var cx := 40
+	var cz := 40
+	var founds: Array = []
+	for c in [[cx, cz], [cx + 1, cz], [cx + 5, cz]]:
+		var fs := {"kind": "cell", "cx": c[0], "cz": c[1], "dir": 0, "level": 0}
+		founds.append(b.place("foundation", fs, b.evaluate("foundation", fs).y, false, 2))
+	var walls: Array = []
+	for e in [[cx, cz, 0], [cx, cz + 1, 0], [cx, cz, 1], [cx + 1, cz, 1], [cx + 1, cz, 0], [cx + 1, cz + 1, 0], [cx + 2, cz, 1]]:
+		var es := {"kind": "edge", "cx": e[0], "cz": e[1], "dir": e[2], "level": 0}
+		walls.append(b.place("wall", es, b.evaluate("wall", es).y, false, 2))
+	# Out here (past the base zone) evaluate() gives the sand's height, so the
+	# upstairs goes a wall's height over the foundations.
+	var up_y: float = b.pieces[founds[0]].y + b.WALL_H
+	var ups: Array = []
+	for c in [[cx, cz], [cx + 1, cz]]:
+		var gs := {"kind": "cell", "cx": c[0], "cz": c[1], "dir": 0, "level": 1}
+		ups.append(b.place("floor", gs, up_y, false, 3))
+	for e in [[cx, cz, 0], [cx + 1, cz, 0], [cx, cz, 1]]:
+		var es := {"kind": "edge", "cx": e[0], "cz": e[1], "dir": e[2], "level": 1}
+		ups.append(b.place("wall", es, up_y, false, 3))
+	# A lone ground wall on the far foundation (control).
+	var ls := {"kind": "edge", "cx": cx + 5, "cz": cz, "dir": 0, "level": 0}
+	var lone: String = b.place("wall", ls, b.evaluate("wall", ls).y, false, 2)
+	var top: float = b.pieces[founds[0]].y
+	var w1 = main.mutants.spawn("walker", Vector3(cx * 2.0 + 1.0, top, cz * 2.0 + 1.0))
+	var far = main.mutants.spawn("walker", Vector3(cx * 2.0 + 1.0, t.surface_height(cx * 2.0 + 1.0, cz * 2.0 + 9.0), cz * 2.0 + 9.0))
+	w1.global_position.y = top  # spawn puts it on the sand, under the foundation
+	for m in [w1, far]:
+		m.set_physics_process(false)
+		m.rotation.y = 0.0
+	main.player.global_position = Vector3(cx * 2.0 + 3.0, top, cz * 2.0 + 1.0)
+	main.player.velocity = Vector3.ZERO
+	rubble = {"founds": founds, "ups": ups, "lone": lone, "w1": w1, "far": far,
+		"full": [b.pieces[founds[0]].hp, b.pieces[founds[1]].hp, b.pieces[founds[2]].hp]}
+	rubble.walls = walls
+	check(ups.all(func(k): return k != "") and walls.all(func(k): return k != "") and lone != "", "a shed with a concrete floor and walls upstairs stands")
+
+
+## A few frames later (the walkers are in the physics world by then).
+func _drop_rubble() -> void:
+	var b = main.building
+	var ups: Array = rubble.ups
+	var walls: Array = rubble.walls
+	var lone: String = rubble.lone
+	main.player.global_position = Vector3(83.0, b.pieces[rubble.founds[0]].y, 81.0)
+	b.damage(lone, 999999.0)
+	# The ground walls are taken away whole (no rubble of their own, so the
+	# upstairs' rubble is all that falls), then the upstairs comes down.
+	for k in walls:
+		b.remove(k)
+	b.collapse_unsupported()
+	check(ups.all(func(k): return not b.pieces.has(k)), "knocking out its walls brings the upper floor down")
+
+
+func _check_rubble() -> void:
+	var b = main.building
+	var w1 = rubble.w1
+	var far = rubble.far
+	var f: Array = rubble.founds
+	check(w1.health < 100.0, "falling rubble hurts the walker under it (%.0f left)" % w1.health)
+	check(main.survival.health < 94.0 and main.survival.health > 40.0, "and you, but not to death (%.0f left)" % main.survival.health)
+	check(far.health >= 100.0, "a walker 8 m away is untouched (%.0f)" % far.health)
+	var dented: bool = b.pieces[f[0]].hp < rubble.full[0] or b.pieces[f[1]].hp < rubble.full[1]
+	check(dented, "the upstairs rubble dents the foundations it lands on (%.0f, %.0f of %.0f)" % [b.pieces[f[0]].hp, b.pieces[f[1]].hp, rubble.full[0]])
+	check(is_equal_approx(b.pieces[f[2]].hp, rubble.full[2]), "a ground wall falling doesn't chip the foundation it stood on (%.0f)" % b.pieces[f[2]].hp)
+	# Each chunk hits a body once, and slow rubble is harmless.
+	var d = b.debris
+	d.clear()
+	var at := Transform3D(Basis(), far.global_position + Vector3(0, 0.3, 0))
+	var hp0: float = far.health
+	d.burst("wall", 0, at, [Vector3(0.3, 0.3, 0.3), Vector3.ZERO])
+	for i in 3:
+		d._physics_process(0.016)
+	var i0: int = d._order[0]
+	var ch: RigidBody3D = d._chunks[i0]
+	ch.global_position = far.global_position + Vector3(0, 1.0, 0)
+	ch.linear_velocity = Vector3(1.5, 0, 0)
+	d._state[i0].pv = ch.linear_velocity
+	d._state[i0].age = 1.0
+	d._physics_process(0.016)
+	check(is_equal_approx(far.health, hp0), "rubble bursting out or rolling slowly does no harm (%.0f)" % far.health)
+	ch.global_position = far.global_position + Vector3(0, 1.0, 0)
+	d._strike(ch, d._state[i0], Vector3(0, -8.0, 0))
+	var once: float = far.health
+	d._strike(ch, d._state[i0], Vector3(0, -8.0, 0))
+	check(once < hp0 and is_equal_approx(far.health, once), "a fast chunk hits a walker once (%.0f -> %.0f -> %.0f)" % [hp0, once, far.health])
+	d.clear()
+	# A wall breaking upstairs doesn't crush a walker in the room under the
+	# floor it stood on, which still stands.
+	b.load_data([])
+	main.mutants.clear()
+	var fs := {"kind": "cell", "cx": 50, "cz": 50, "dir": 0, "level": 0}
+	b.place("foundation", fs, b.evaluate("foundation", fs).y, false, 2)
+	for e in [[50, 50, 0], [50, 51, 0], [50, 50, 1], [51, 50, 1]]:
+		var es := {"kind": "edge", "cx": e[0], "cz": e[1], "dir": e[2], "level": 0}
+		b.place("wall", es, b.evaluate("wall", es).y, false, 2)
+	var up_y: float = b.foundation_top(50, 50) + b.WALL_H
+	var gs := {"kind": "cell", "cx": 50, "cz": 50, "dir": 0, "level": 1}
+	var fl: String = b.place("floor", gs, up_y, false, 3)
+	var us := {"kind": "edge", "cx": 50, "cz": 50, "dir": 0, "level": 1}
+	var uw: String = b.place("wall", us, up_y, false, 3)
+	var inside = main.mutants.spawn("walker", Vector3(101, 0, 100.5))
+	inside.global_position.y = b.foundation_top(50, 50)
+	inside.set_physics_process(false)
+	rubble.inside = inside
+	rubble.uw = uw
+	rubble.fl = fl
+
+
+## The walker is in the physics world now: break the wall upstairs, then the floor.
+func _check_crush() -> void:
+	var b = main.building
+	var d = b.debris
+	var inside = rubble.inside
+	var uw: String = rubble.uw
+	var fl: String = rubble.fl
+	b.damage(uw, 999999.0)
+	check(not b.pieces.has(uw) and b.pieces.has(fl) and is_equal_approx(inside.health, 100.0), "a wall breaking upstairs doesn't crush a walker under the floor that still stands (%.0f)" % inside.health)
+	# Take that floor's walls away: the floor comes down on it.
+	for k in b.pieces.keys():
+		if b.pieces.has(k) and b.pieces[k].type == "wall":
+			b.remove(k)
+	b.collapse_unsupported()
+	check(not b.pieces.has(fl) and inside.health <= 100.0 - d.CRUSH[3] + 0.01, "but a concrete floor coming down hits it at once for %.0f (%.0f left)" % [d.CRUSH[3], inside.health])
+	d.clear()
+	d.quality = -1
+	b.load_data([])
+	main.mutants.clear()
+	main.survival.health = 100.0

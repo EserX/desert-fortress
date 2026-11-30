@@ -75,7 +75,7 @@ func level() -> int:
 	if quality >= 0:
 		return quality
 	var s := get_node_or_null("/root/Settings")
-	return int(s.quality) if s else 2
+	return int(s.fx_level()) if s else 2
 
 
 ## What a piece breaks into: brick walls into bricks (and glass), sandbags into

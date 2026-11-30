@@ -40,7 +40,7 @@ func level() -> int:
 	if quality >= 0:
 		return quality
 	var s := get_node_or_null("/root/Settings")
-	return int(s.quality) if s else 2
+	return int(s.fx_level()) if s else 2
 
 
 ## Sets how strong the storm is (0..1): turns layers on and off and fades them.

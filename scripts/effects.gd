@@ -60,7 +60,7 @@ func level() -> int:
 	if quality >= 0:
 		return quality
 	var s := get_node_or_null("/root/Settings")
-	return int(s.quality) if s else 2
+	return int(s.fx_level()) if s else 2
 
 
 ## What a collider is made of: a "surface" meta on it or a parent, a rock or tree,

@@ -81,9 +81,10 @@ func apply_quality(q: Dictionary) -> void:
 	env.ssao_enabled = bool(q.get("ssao", false))
 	height_fog = bool(q.get("height_fog", false))
 	var half := bool(q.get("ssao_half", true))
-	RenderingServer.environment_set_ssao_quality(
-		RenderingServer.ENV_SSAO_QUALITY_LOW if half else RenderingServer.ENV_SSAO_QUALITY_MEDIUM,
-		half, 0.5, 2, 50.0, 300.0)
+	var ssao_q := RenderingServer.ENV_SSAO_QUALITY_LOW if half else RenderingServer.ENV_SSAO_QUALITY_MEDIUM
+	if bool(q.get("ssao_ultra", false)):  # v2.22.1: Ultra
+		ssao_q = RenderingServer.ENV_SSAO_QUALITY_HIGH
+	RenderingServer.environment_set_ssao_quality(ssao_q, half, 0.5, 2, 50.0, 300.0)
 	_apply()
 
 

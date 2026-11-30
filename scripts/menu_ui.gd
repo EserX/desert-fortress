@@ -64,18 +64,49 @@ static func clear(container: Node) -> void:
 		c.queue_free()
 
 
-## Mouse sensitivity, field of view, volume and fullscreen. Saved automatically.
-static func settings_page(col: VBoxContainer) -> void:
+## Mouse sensitivity, field of view, volume, graphics and the helpers. Saved automatically.
+## v2.22.1: two columns (controls and sound on the left, graphics on the right) so the
+## page fits on a 720p screen with the presets, render scale and FPS switch.
+static func settings_page(page: VBoxContainer) -> void:
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 36)
+	page.add_child(cols)
+	var col := _column(cols, "CONTROLS AND SOUND")
+	var gfx := _column(cols, "GRAPHICS")
 	_slider(col, "Mouse sensitivity: %.2fx", "mouse_sensitivity", 0.25, 3.0, 0.05, 1.0)
 	_slider(col, "Field of view: %d°", "fov", 60.0, 100.0, 1.0, 1.0)
 	_slider(col, "Volume: %d%%", "volume", 0.0, 1.0, 0.05, 100.0)
 	_slider(col, "Screen shake: %d%%", "screen_shake", 0.0, 1.0, 0.05, 100.0)
+	var hints := CheckButton.new()
+	hints.text = "First-time hints (turning them on shows them all again)"
+	hints.button_pressed = Settings.hints
+	hints.toggled.connect(func(on: bool):
+		if on:
+			Settings.hints_seen = []
+		Settings.set_value("hints", on))
+	hints.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hints.custom_minimum_size = Vector2(400, 0)
+	col.add_child(hints)
+	var gm := CheckButton.new()
+	gm.text = "Floating ! over the piece the compass guide points to"
+	gm.button_pressed = Settings.guide_marker
+	gm.toggled.connect(func(on: bool): Settings.set_value("guide_marker", on))
+	gm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gm.custom_minimum_size = Vector2(400, 0)
+	col.add_child(gm)
+	var gb := CheckButton.new()
+	gb.text = "Beep when the compass guide moves on to the next piece"
+	gb.button_pressed = Settings.guide_beep
+	gb.toggled.connect(func(on: bool): Settings.set_value("guide_beep", on))
+	gb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gb.custom_minimum_size = Vector2(400, 0)
+	col.add_child(gb)
 	var ql := Label.new()
 	ql.text = "Graphics quality"
-	col.add_child(ql)
+	gfx.add_child(ql)
 	var qrow := HBoxContainer.new()
 	qrow.add_theme_constant_override("separation", 8)
-	col.add_child(qrow)
+	gfx.add_child(qrow)
 	var qbuttons: Array = []
 	# v2.11: one line under the buttons on what the picked level does.
 	var qabout := Label.new()
@@ -83,7 +114,21 @@ static func settings_page(col: VBoxContainer) -> void:
 	qabout.add_theme_font_size_override("font_size", 13)
 	qabout.modulate = Color(1, 1, 1, 0.7)
 	qabout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	for i in [0, 1, 2]:
+	# v2.22.1: render scale, set by the preset and fine-tuned here.
+	var rs_label := Label.new()
+	var rs := HSlider.new()
+	rs.min_value = Settings.SCALE_MIN
+	rs.max_value = Settings.SCALE_MAX
+	rs.step = 0.05
+	rs.custom_minimum_size = Vector2(0, 24)
+	rs.value = Settings.render_scale
+	var rs_refresh := func():
+		rs_label.text = "Render scale: %d%%  (%s)" % [roundi(Settings.render_scale * 100.0), Settings.upscaler_name()]
+	rs_refresh.call()
+	rs.value_changed.connect(func(v: float):
+		Settings.set_value("render_scale", v)
+		rs_refresh.call())
+	for i in Settings.QUALITY.size():
 		var qb := Button.new()
 		qb.text = Settings.QUALITY[i].name
 		qb.toggle_mode = true
@@ -94,32 +139,43 @@ static func settings_page(col: VBoxContainer) -> void:
 		qb.pressed.connect(func():
 			Settings.set_value("quality", i)
 			qabout.text = Settings.QUALITY[i].about
+			rs.set_value_no_signal(Settings.render_scale)
+			rs_refresh.call()
 			for j in qbuttons.size():
 				qbuttons[j].set_pressed_no_signal(j == i))
-	col.add_child(qabout)
+	gfx.add_child(qabout)
+	gfx.add_child(rs_label)
+	gfx.add_child(rs)
+	# v2.22.1: fullscreen and the FPS counter share a row to keep the page short.
+	var vrow := HBoxContainer.new()
+	gfx.add_child(vrow)
 	var fs := CheckButton.new()
 	fs.text = "Fullscreen (F11)"
 	fs.button_pressed = Settings.fullscreen
+	fs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fs.toggled.connect(func(on: bool): Settings.set_value("fullscreen", on))
-	col.add_child(fs)
-	var hints := CheckButton.new()
-	hints.text = "First-time hints (turning them on shows them all again)"
-	hints.button_pressed = Settings.hints
-	hints.toggled.connect(func(on: bool):
-		if on:
-			Settings.hints_seen = []
-		Settings.set_value("hints", on))
-	col.add_child(hints)
-	var gm := CheckButton.new()
-	gm.text = "Floating ! over the piece the compass guide points to"
-	gm.button_pressed = Settings.guide_marker
-	gm.toggled.connect(func(on: bool): Settings.set_value("guide_marker", on))
-	col.add_child(gm)
-	var gb := CheckButton.new()
-	gb.text = "Beep when the compass guide moves on to the next piece"
-	gb.button_pressed = Settings.guide_beep
-	gb.toggled.connect(func(on: bool): Settings.set_value("guide_beep", on))
-	col.add_child(gb)
+	vrow.add_child(fs)
+	var fps := CheckButton.new()
+	fps.text = "Show FPS"
+	fps.button_pressed = Settings.show_fps
+	fps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fps.toggled.connect(func(on: bool): Settings.set_value("show_fps", on))
+	vrow.add_child(fps)
+
+
+## A titled column for the settings page.
+static func _column(parent: Node, heading: String) -> VBoxContainer:
+	var c := VBoxContainer.new()
+	c.add_theme_constant_override("separation", 10)
+	c.custom_minimum_size = Vector2(400, 0)
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(c)
+	var h := Label.new()
+	h.text = heading
+	h.add_theme_font_size_override("font_size", 14)
+	h.add_theme_color_override("font_color", BORDER)
+	c.add_child(h)
+	return c
 
 
 static func _slider(col: VBoxContainer, fmt: String, key: String, lo: float, hi: float, step: float, shown_scale: float) -> void:

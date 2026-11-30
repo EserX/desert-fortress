@@ -23,6 +23,7 @@ var _attack_wall := ""  # the wall 23c_attacks puts up, taken down at the next s
 var _pre_bag := {}  # pockets before a "backpack" shot, put back after it
 const ObjectAnim = preload("res://scripts/object_anim.gd")
 var _frozen: Array = []  # moves held part-way for one shot (_freeze), ended at the next
+var _base_preset := 2   # v2.22.1: the preset shots go back to when they don't name one
 var _wait_left := -1.0  # v2.19.1: seconds a "wait" shot still lets the world run before its picture
 var shots := [
 	{"name": "01_spawn", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": -0.05, "hour": 10.0},
@@ -83,6 +84,10 @@ var shots := [
 	{"name": "37_hint", "pos": Vector3(0, 0, 9), "yaw": 0.3, "pitch": -0.05, "hour": 9.0, "hint": true},
 	{"name": "38_controls", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true, "page": "controls"},
 	{"name": "39_settings", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true, "page": "settings"},
+	{"name": "39b_settings_ultra", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true, "page": "settings", "preset": 3, "fps": true},  # v2.22.1
+	{"name": "39c_preset_low", "pos": Vector3(13, 0, 20), "yaw": 0.55, "pitch": -0.12, "hour": 17.5, "preset": 0, "fps": true},
+	{"name": "39d_preset_ultra", "pos": Vector3(13, 0, 20), "yaw": 0.55, "pitch": -0.12, "hour": 17.5, "preset": 3, "fps": true},
+	{"name": "39e_preset_low_scale50", "pos": Vector3(13, 0, 20), "yaw": 0.55, "pitch": -0.12, "hour": 17.5, "preset": 0, "scale": 0.5},
 	{"name": "40_wave_map", "pos": Vector3(20, 0, 40), "yaw": 0.9, "pitch": 0.0, "hour": 21.5, "wave_map": true},
 	{"name": "41_digging", "pos": Vector3(12, 0, 13.4), "yaw": 0.0, "pitch": -0.9, "hour": 15.5, "digging": true},
 	{"name": "42_trench", "pos": Vector3(12, 12, 22), "yaw": 0.0, "pitch": -0.7, "hour": 15.5, "digging": true},
@@ -186,6 +191,7 @@ func _initialize() -> void:
 			if first >= 0:
 				shots = shots.slice(first)
 	root.get_node("Settings").hints = false  # no tips in the pictures (not saved)
+	_base_preset = int(root.get_node("Settings").quality)
 	_watchdog = Thread.new()
 	_watchdog.start(_watch)
 	main = load("res://scenes/main.tscn").instantiate()
@@ -644,6 +650,7 @@ func _process(_d: float) -> bool:
 				m.set_physics_process(false)
 			if not main.map_ui.is_open():
 				main.map_ui.toggle()
+		_apply_preset(s)
 		if s.get("menu", false):
 			main.pause_menu.open()
 			if s.has("page"):
@@ -2297,3 +2304,19 @@ func _rocks_sample(p: Node3D) -> void:
 	var d := c - from
 	p.rotation.y = atan2(-d.x, -d.z)
 	main.inventory.load_data({})
+
+
+## v2.22.1: a shot's graphics preset ("preset"), render scale ("scale") and FPS
+## counter ("fps"); shots without them use the settings the tool started with.
+## Not saved, so running the tool never changes the player's settings file.
+func _apply_preset(shot: Dictionary) -> void:
+	var st = root.get_node("Settings")
+	var q := int(shot.get("preset", _base_preset))
+	var rs := float(shot.get("scale", st.QUALITY[q].scale))
+	var fps := bool(shot.get("fps", false))
+	if st.quality != q or not is_equal_approx(st.render_scale, rs):
+		st.quality = q
+		st.render_scale = rs
+		st.apply()
+	st.show_fps = fps
+	st.fps_counter.visible = fps

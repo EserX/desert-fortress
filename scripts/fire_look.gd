@@ -23,7 +23,7 @@ static var _dot_tex: GradientTexture2D
 static func quality() -> int:
 	var tree := Engine.get_main_loop() as SceneTree
 	var s: Node = tree.root.get_node_or_null("Settings") if tree else null
-	return int(s.quality) if s else 2
+	return int(s.fx_level()) if s else 2
 
 
 ## Makes the smoke and embers for a fire `size` across (1 = a fire pit), not yet

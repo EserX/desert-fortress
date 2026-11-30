@@ -14,6 +14,7 @@ const Furnace = preload("res://scripts/furnace.gd")
 const ObjectAnim = preload("res://scripts/object_anim.gd")
 const PieceLook = preload("res://scripts/piece_look.gd")
 const WaterLook = preload("res://scripts/water_look.gd")
+const FireLook = preload("res://scripts/fire_look.gd")
 
 const CELL := 2.0
 const WALL_H := 2.4
@@ -257,6 +258,7 @@ func _ready() -> void:
 	_mats.glass.roughness = 0.05
 	_mats.ember = LowPoly.glow(Color(1.0, 0.42, 0.1), 2.2)  # v2.11: glowing (blooms on Medium+)
 	_mats.flame = LowPoly.glow(Color(1.0, 0.5, 0.12), 2.3)
+	_mats.flame_outer = LowPoly.glow(Color(1.0, 0.3, 0.06), 1.7)  # v2.20.2: redder tongues round the main flame
 	var settings := get_node_or_null("/root/Settings")
 	if settings:
 		_look_on = int(settings.quality) > 0
@@ -1396,7 +1398,7 @@ func _add_flame(rec: Dictionary) -> void:
 		cone.radial_segments = 5
 		cone.rings = 1
 		mi.mesh = cone
-		mi.material_override = _mats.flame
+		mi.material_override = _mats.flame if i == 0 else _mats.flame_outer
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = Vector3(cos(i * 2.1) * 0.12, cone.height * 0.5, sin(i * 2.1) * 0.12) if i > 0 else Vector3(0, cone.height * 0.5, 0)
 		flame.add_child(mi)
@@ -1408,6 +1410,11 @@ func _add_flame(rec: Dictionary) -> void:
 	flame.add_child(light)
 	flame.visible = false
 	rec.flame = flame
+	# v2.20.2: smoke, embers and glowing coals (beside the flames, so the smoke
+	# drifts on for a moment when the fire goes out). power.gd turns them on.
+	var fx := FireLook.make(1.0, true)
+	rec.node.add_child(fx)
+	rec.fire_fx = fx
 
 
 ## The glowing hearth of a furnace and its light, shown while it smelts.

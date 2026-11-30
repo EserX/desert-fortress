@@ -16,6 +16,7 @@ const Water = preload("res://scripts/water.gd")
 const Items = preload("res://scripts/items.gd")
 const NatureLook = preload("res://scripts/nature_look.gd")
 const WaterLook = preload("res://scripts/water_look.gd")
+const FireLook = preload("res://scripts/fire_look.gd")
 const BaseZone = preload("res://scripts/base_zone.gd")
 
 const MIN_R := 85.0           # oases lie this far from the base...
@@ -479,6 +480,7 @@ func _burn_step(i: int, delta: float) -> void:
 	var o: Dictionary = list[i]
 	o.burn += delta
 	var n: Dictionary = _nodes[i]
+	FireLook.set_burning(n.get("fire_fx"), true)  # cheap unless the quality setting changed
 	if n.flames:
 		for f in n.flames.get_children():
 			f.scale = Vector3.ONE * (0.7 + 0.4 * absf(sin(o.burn * 7.0 + f.position.x * 3.0)))
@@ -793,6 +795,11 @@ func _build(i: int, rng: RandomNumberGenerator) -> Dictionary:
 			_box(flames, Vector3(0.45, 1.1, 0.45), Vector3(cos(a) * 1.0, 1.1 + (k % 3) * 0.25, sin(a) * 0.9),
 				_mat("fire%d" % (k % 2), Color(1.0, 0.45, 0.08) if k % 2 == 0 else Color(1.0, 0.75, 0.2), true), Vector3(0, a, 0.2))
 		n.flames = flames
+		# v2.20.2: a big column of smoke and embers while it burns (off on Low).
+		var fx := FireLook.make(2.6)
+		fx.position.y = 0.8
+		nest.add_child(fx)
+		n.fire_fx = fx
 	return n
 
 
@@ -813,6 +820,7 @@ func _refresh(i: int) -> void:
 		n.nest.visible = o.nest != "gone"
 		n.nest.collision_layer = 1 if o.nest != "gone" else 0
 		n.flames.visible = o.nest == "burning"
+		FireLook.set_burning(n.get("fire_fx"), o.nest == "burning")
 		n.ash.material_override.albedo_color = Color.WHITE if dead else Color(0.55, 0.55, 0.55)  # burnt black
 	if o.claimed and n.zone == null:
 		var z := BaseZone.new()

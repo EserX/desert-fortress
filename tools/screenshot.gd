@@ -130,9 +130,12 @@ var shots := [
 	{"name": "75_pipe_bomb", "pos": Vector3(-30, 0, -40), "yaw": PI, "pitch": 0.05, "hour": 16.0, "throw": "pipe_bomb"},
 	{"name": "76_throw_stone", "pos": Vector3(-30, 0, -40), "yaw": PI, "pitch": 0.12, "hour": 10.0, "throw": "stone"},
 	{"name": "77_cold_night", "pos": Vector3(-26, 0, -40), "yaw": PI * 0.5, "pitch": -0.55, "hour": 23.5, "camp": true},
+	{"name": "77b_fire_smoke", "pos": Vector3(-26, 0, -40), "yaw": PI * 0.5, "pitch": 0.05, "hour": 18.2, "camp": true, "camp_back": 4.5},  # v2.20.2
+	{"name": "77c_fire_night", "pos": Vector3(-26, 0, -40), "yaw": PI * 0.5, "pitch": 0.0, "hour": 21.5, "camp": true, "camp_back": 4.0},  # v2.20.2
 	{"name": "78_furnace", "pos": Vector3(-26, 0, -40), "yaw": PI * 0.5, "pitch": -0.2, "hour": 19.6, "forge": "furnace"},
 	{"name": "79_sledgehammer", "pos": Vector3(-26, 0, -40), "yaw": PI * 0.5, "pitch": -0.05, "hour": 15.0, "forge": "sledge"},
 	{"name": "80_sandstorm", "pos": Vector3(0, 0, 9), "yaw": -PI * 0.5, "pitch": -0.02, "hour": 12.0, "event": "storm"},
+	{"name": "80b_sandstorm_across", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": -0.12, "hour": 12.0, "event": "storm"},  # v2.20.2
 	{"name": "81_behemoth", "pos": Vector3(0, 0, 9), "yaw": -PI * 0.5, "pitch": 0.1, "hour": 17.6, "event": "boss"},
 	{"name": "82_blueprint_tiers", "pos": Vector3(6, 0, 16), "yaw": 0.25, "pitch": -0.1, "hour": 16.5, "prefab_tiers": true},
 	{"name": "83_compound_bunker", "pos": Vector3(2, 0, -1), "yaw": 0.0, "pitch": -0.6, "hour": 15.5, "compound": true},
@@ -362,6 +365,9 @@ func _process(_d: float) -> bool:
 			main.throwables.clear()
 		if s.get("camp", false):
 			_camp_sample(p)
+			if s.has("camp_back"):  # v2.20.2: stand back to see the smoke rise
+				p.position -= -p.global_transform.basis.z * float(s.camp_back)
+				p.position.y = main.terrain.surface_height(p.position.x, p.position.z)
 		if s.has("forge"):
 			_forge_sample(p, s.forge)
 		if s.has("event"):

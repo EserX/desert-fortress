@@ -3762,6 +3762,7 @@ func _process(_delta: float) -> bool:
 			_test_water_look()
 			_test_mutant_body()
 			_test_effects()
+			_test_fire_storm_look()
 			_start_pack()
 		5070:
 			_check_pack()
@@ -8177,7 +8178,7 @@ func _test_events() -> void:
 	ev.message.connect(grab)
 	ev.tick(0.25)
 	check(ev.strength == 1.0 and is_equal_approx(main.env.fog_density, Events.STORM_FOG) and dn.dust == 1.0, "in a storm the fog closes in and the sky turns brown")
-	check(mu.storm and main.ambience.storm == 1.0 and ev._sand.emitting, "mutants see less, the wind howls and sand blows past")
+	check(mu.storm and main.ambience.storm == 1.0 and ev._sand.blowing(), "mutants see less, the wind howls and sand blows past")
 	var band: Array = ev.band("storm")
 	check(band.size() == Events.storm_size_for(dn.day) and band.all(func(m): return m.hunter and m.global_position.x > 100.0), "a band of %d mutants comes in on the wind (from the east)" % band.size())
 	check(msgs.any(func(m): return "sandstorm" in m.to_lower()), "a banner warns of the storm")
@@ -9476,3 +9477,106 @@ func _test_effects() -> void:
 	fx.clear()
 	fx.quality = -1
 	p.position = keep
+
+
+## v2.20.2: fire smoke and embers (fire_look.gd) on fire pits, molotov pools and
+## burning nests, and the sandstorm's layers (storm_look.gd).
+func _test_fire_storm_look() -> void:
+	var FL = load("res://scripts/fire_look.gd")
+	var SL = load("res://scripts/storm_look.gd")
+	var settings = root.get_node("Settings")
+	var q0: int = settings.quality
+	settings.quality = 2
+	var b = main.building
+	b.load_data([])
+	# A fire pit: smoke, embers and coals while it burns.
+	var slot: Dictionary = b.slot_for("fire_pit", Vector3(3.5, 0, 6.5), 0)
+	var k: String = b.place("fire_pit", slot, b.evaluate("fire_pit", slot).y)
+	var rec: Dictionary = b.pieces[k]
+	var fx = rec.get("fire_fx")
+	check(fx != null and fx.get_node_or_null("Smoke") and fx.get_node_or_null("Embers") and fx.get_node_or_null("Coals"),
+		"a fire pit has smoke, embers and a bed of coals")
+	main.power._process(0.016)
+	check(not FL.is_smoking(fx) and not fx.get_node("Embers").emitting and not fx.get_node("Coals").visible, "an unlit fire pit gives off nothing")
+	main.inventory.load_data({})
+	main.inventory.add("wood", 2)
+	main.power.add_wood(k, main.inventory)
+	main.power._process(0.016)
+	var high_n: int = fx.get_node("Smoke").amount
+	check(FL.is_smoking(fx) and fx.get_node("Embers").emitting and fx.get_node("Coals").visible, "a lit fire pit smokes, throws embers and its coals glow")
+	check(fx.get_parent() == rec.node and fx.get_parent() != rec.flame, "the smoke sits beside the flames (so it can drift on when they go out)")
+	settings.quality = 1
+	main.power._process(0.016)
+	var mid_n: int = fx.get_node("Smoke").amount
+	check(FL.is_smoking(fx) and mid_n < high_n, "Medium gives off less smoke (%d, High %d)" % [mid_n, high_n])
+	settings.quality = 0
+	main.power._process(0.016)
+	check(not FL.is_smoking(fx) and not fx.get_node("Embers").emitting and fx.get_node("Coals").visible, "on Low there is no smoke or embers (the coals stay)")
+	settings.quality = 2
+	main.power._process(0.016)
+	check(FL.is_smoking(fx), "back on High the smoke comes back")
+	rec.burn = 0.0
+	main.power.tick(0.25)
+	main.power._process(0.016)
+	check(not rec.flame.visible and not FL.is_smoking(fx) and not fx.get_node("Coals").visible, "a fire pit that burns out stops smoking")
+	FL.set_burning(null, true)  # must not crash
+	b.load_data([])
+	main.inventory.load_data({})
+	# A molotov pool: a big column that drifts on for a moment after it goes out.
+	var th = main.throwables
+	var at: Vector3 = main.player.global_position + Vector3(20, 0, 20)
+	at.y = main.terrain.surface_height(at.x, at.z)
+	th.ignite(at)
+	var f: Dictionary = th.fires.back()
+	var pfx = f.get("fx")
+	check(pfx != null and FL.is_smoking(pfx) and pfx.get_meta("size") > 1.0, "a molotov's pool of fire sends up a big column of smoke")
+	f.left = 0.05
+	th._burn(0.1)
+	check(not th.fires.has(f) and is_instance_valid(pfx) and pfx.get_parent() == th and not FL.is_smoking(pfx),
+		"when the pool burns out, its smoke is left to drift off")
+	pfx.queue_free()
+	# A burning nest.
+	var oa = main.oases
+	var ni := -1
+	for i in oa.list.size():  # 3 to 5 oases
+		if oa.list[i].has_nest:
+			ni = i
+	if ni >= 0:
+		var was: String = oa.list[ni].nest
+		oa.list[ni].nest = "alive"
+		oa._refresh(ni)
+		var nfx = oa._nodes[ni].get("fire_fx")
+		var before: bool = FL.is_smoking(nfx)
+		oa.burn_nest(ni, true)
+		check(nfx != null and not before and FL.is_smoking(nfx), "a burning nest smokes (a living one doesn't)")
+		oa.finish_burn(ni)
+		check(not FL.is_smoking(nfx), "the burnt-out nest stops smoking")
+		oa.list[ni].nest = was
+		oa._refresh(ni)
+	else:
+		check(false, "this world has a nest to burn")
+	# The sandstorm's layers.
+	var st = SL.new()
+	main.add_child(st)
+	st.quality = 2
+	st.set_strength(0.0)
+	check(not st.blowing(), "no storm, nothing blows")
+	st.set_strength(0.3)
+	var thin: float = st._cloud_mat.albedo_color.a
+	check(st.streaks.emitting and st.clouds.emitting and st.skim.emitting, "a storm blows streaks, rolling dust clouds and sand along the ground")
+	st.set_strength(1.0)
+	check(st._cloud_mat.albedo_color.a > thin + 0.2 and st._streak_mat.albedo_color.a > 0.5, "the dust thickens as the storm builds (%.2f to %.2f)" % [thin, st._cloud_mat.albedo_color.a])
+	st.wind = Vector3(0, 0, 1)
+	st.follow(Vector3(10, 0, 10))
+	check(st.streaks.global_position.z < 10.0 and st.clouds.global_position.z < st.streaks.global_position.z and st.skim.direction.is_equal_approx(Vector3(0, 0, 1)),
+		"the layers start upwind of you and blow along the wind")
+	st.quality = 1
+	st.set_strength(1.0)
+	check(st.clouds.amount == SL.CLOUDS[1] and st.skim.amount == SL.SKIM[1] and st.clouds.amount < SL.CLOUDS[2], "Medium rolls fewer clouds and wisps")
+	st.quality = 0
+	st.set_strength(1.0)
+	check(st.streaks.emitting and not st.clouds.emitting and not st.skim.emitting and not st.clouds.visible, "on Low only the streaks blow (as before)")
+	st.set_strength(0.1)
+	check(not st.blowing(), "at the very edge of a storm nothing blows yet")
+	st.queue_free()
+	settings.quality = q0

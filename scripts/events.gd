@@ -16,6 +16,7 @@ extends Node3D
 
 const Raids = preload("res://scripts/raids.gd")
 const Waves = preload("res://scripts/waves.gd")
+const StormLook = preload("res://scripts/storm_look.gd")
 
 const STORM_FIRST_DAY := 3     # no storms before this day
 const STORM_CHANCE := 0.3      # chance of a storm on a day
@@ -79,32 +80,11 @@ var _silt_t := 0.0
 var _base_fog := 0.0035
 var _base_sky := 0.25
 var _fogged := false
-var _sand: CPUParticles3D
+var _sand  # StormLook (storm_look.gd)
 
 
 func _ready() -> void:
-	_sand = CPUParticles3D.new()
-	_sand.name = "Sandstorm"
-	_sand.amount = 700
-	_sand.lifetime = 1.6
-	_sand.preprocess = 1.6
-	_sand.emitting = false
-	_sand.local_coords = false
-	_sand.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	_sand.emission_box_extents = Vector3(18, 3.5, 18)
-	_sand.spread = 8.0
-	_sand.initial_velocity_min = 12.0
-	_sand.initial_velocity_max = 18.0
-	_sand.gravity = Vector3(0, -0.5, 0)
-	var streak := BoxMesh.new()
-	streak.size = Vector3(0.03, 0.6, 0.03)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.85, 0.68, 0.45, 0.5)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	streak.material = mat
-	_sand.mesh = streak
-	_sand.particle_flag_align_y = true  # streaks point along the wind
+	_sand = StormLook.new()  # v2.20.2: streaks, rolling dust clouds and sand along the ground
 	add_child(_sand)
 
 
@@ -184,10 +164,9 @@ func _process(delta: float) -> void:
 	if _t <= 0.0:
 		_t = TICK
 		tick(TICK)
-	if _sand.emitting and player:
-		var wind := _wind()
-		_sand.direction = wind
-		_sand.global_position = player.global_position + Vector3(0, 1.5, 0) - wind * 12.0
+	if player and _sand.blowing():
+		_sand.wind = _wind()
+		_sand.follow(player.global_position)
 
 
 ## The way the storm blows (from plan.storm.dir towards the other side).
@@ -236,7 +215,8 @@ func _apply_look() -> void:
 		day_night.dust = strength
 	if ambience:
 		ambience.storm = strength
-	_sand.emitting = strength > 0.15
+	_sand.wind = _wind()
+	_sand.set_strength(strength)
 	if env == null:
 		return
 	if strength > 0.0:

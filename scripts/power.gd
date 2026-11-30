@@ -7,6 +7,7 @@ extends Node3D
 
 const ChestFeed = preload("res://scripts/chest_feed.gd")
 const Purifier = preload("res://scripts/purifier.gd")
+const FireLook = preload("res://scripts/fire_look.gd")
 
 const TICK := 0.25
 const POWER_RANGE := 18.0    # the old wireless reach (older saves get cables for it)
@@ -45,6 +46,7 @@ func _process(delta: float) -> void:
 		_rattle(building.pieces[key])
 	for key in building.keys_of(["fire_pit"]):
 		var rec: Dictionary = building.pieces[key]
+		FireLook.set_burning(rec.get("fire_fx"), rec.flame.visible)  # v2.20.2 smoke and embers (cheap when unchanged)
 		if rec.flame.visible:
 			# Flicker the flames and their light.
 			var f := 1.0 + sin(_flicker * 13.0 + rec.node.position.x) * 0.08 + sin(_flicker * 7.3) * 0.06

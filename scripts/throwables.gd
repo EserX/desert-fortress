@@ -13,6 +13,7 @@ extends Node3D
 ## air land on the spot when the game saves, fires go out.
 
 const LowPoly = preload("res://scripts/lowpoly.gd")
+const FireLook = preload("res://scripts/fire_look.gd")
 
 ## speed: m/s at full charge; damage/knock/stagger: a stone's hit at full speed.
 const KINDS := {
@@ -390,29 +391,12 @@ func ignite(pos: Vector3) -> void:
 	light.omni_range = 9.0
 	light.position.y = 1.0
 	node.add_child(light)
-	var smoke := CPUParticles3D.new()
-	smoke.amount = 14
-	smoke.lifetime = 1.6
-	smoke.direction = Vector3.UP
-	smoke.spread = 20.0
-	smoke.initial_velocity_min = 1.0
-	smoke.initial_velocity_max = 2.0
-	smoke.gravity = Vector3(0, 0.5, 0)
-	smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	smoke.emission_sphere_radius = FIRE_RADIUS * 0.6
-	var puff := SphereMesh.new()
-	puff.radius = 0.2
-	puff.height = 0.4
-	puff.radial_segments = 6
-	puff.rings = 3
-	var pm := StandardMaterial3D.new()
-	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pm.albedo_color = Color(0.2, 0.18, 0.16, 0.5)
-	puff.material = pm
-	smoke.mesh = puff
-	smoke.position.y = 0.8
-	node.add_child(smoke)
-	fires.append({"pos": pos, "left": FIRE_SECONDS, "node": node})
+	# v2.20.2: a thick column of smoke and embers over the pool (off on Low).
+	var fx := FireLook.make(1.8)
+	fx.position.y = 0.2
+	node.add_child(fx)
+	FireLook.set_burning(fx, true)
+	fires.append({"pos": pos, "left": FIRE_SECONDS, "node": node, "fx": fx})
 	_light_nests(pos)
 
 
@@ -421,6 +405,7 @@ func _burn(dt: float) -> void:
 	for f in fires.duplicate():  # a few pools at most
 		f.left -= dt
 		if f.left <= 0.0:
+			_smoke_on(f)
 			if is_instance_valid(f.node):
 				f.node.queue_free()
 			fires.erase(f)
@@ -434,6 +419,24 @@ func _burn(dt: float) -> void:
 			_player_burn = FIRE_PLAYER_EVERY
 			player_hurt.emit(FIRE_PLAYER_DAMAGE, f.pos, "Burned in your own fire.")
 		_light_nests(f.pos)
+
+
+## v2.20.2: a pool that burns out leaves its smoke drifting off for a few
+## seconds: the smoke node moves out of the pool and goes when it has cleared.
+func _smoke_on(f: Dictionary) -> void:
+	var fx = f.get("fx")
+	if fx == null or not is_instance_valid(fx) or not is_inside_tree():
+		return
+	FireLook.set_burning(fx, false)
+	var at: Vector3 = fx.global_position
+	fx.get_parent().remove_child(fx)
+	add_child(fx)
+	fx.global_position = at
+	var id: int = fx.get_instance_id()  # by id: the smoke may be cleared before the timer ends
+	get_tree().create_timer(FireLook.SMOKE_LIFE).timeout.connect(func() -> void:
+		var n := instance_from_id(id)
+		if n != null and is_instance_valid(n):
+			n.queue_free())
 
 
 func _in_fire(p: Vector3, at: Vector3, shrink := 1.0) -> bool:

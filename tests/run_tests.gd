@@ -84,6 +84,7 @@ func _test_loot() -> void:
 	check(inv.slots == before, "inventory is saved")
 	_test_inventory()
 	_test_inventory_pages()
+	_test_hud_motion()
 	# Same seed and id always roll the same loot.
 	var Items = load("res://scripts/items.gd")
 	var r1 := RandomNumberGenerator.new()
@@ -91,6 +92,66 @@ func _test_loot() -> void:
 	var r2 := RandomNumberGenerator.new()
 	r2.seed = 9
 	check(Items.roll("trunk", r1) == Items.roll("trunk", r2), "loot rolls are repeatable")
+
+
+## v2.23.1: the need bars leave a trail on a loss that drains after a pause,
+## fill up smoothly on a gain, snap on a load; hotbar slots grow when picked.
+func _test_hud_motion() -> void:
+	var NeedBar = load("res://scripts/need_bar.gd")
+	var bar = NeedBar.new()
+	bar.snap(80.0)
+	check(bar.shown == 80.0 and bar.trail == 80.0, "a snapped bar has no trail")
+	bar.value = 50.0
+	check(bar.shown == 50.0 and bar.trail == 80.0, "a loss drops the fill at once and leaves a trail (%.0f / %.0f)" % [bar.shown, bar.trail])
+	bar.step(0.3)
+	check(bar.trail == 80.0, "the trail waits a moment before draining")
+	for i in 10:
+		bar.step(0.05)
+	check(bar.trail < 80.0 and bar.trail > 50.0, "then it drains (%.1f)" % bar.trail)
+	for i in 60:
+		bar.step(0.05)
+	check(bar.trail == 50.0, "and ends at the value")
+	bar.value = 40.0
+	bar.value = 30.0
+	check(bar.trail == 50.0, "two quick losses keep one trail from the first height")
+	bar.value = 90.0
+	check(bar.shown < 90.0 and bar._shine > 0.0, "a gain fills up over time with a shine")
+	bar.step(0.1)
+	var mid: float = bar.shown
+	check(mid > 30.0 and mid < 90.0, "half way after 0.1 s (%.1f)" % mid)
+	for i in 40:
+		bar.step(0.05)
+	check(absf(bar.shown - 90.0) < 0.01 and bar.trail == bar.shown and bar._shine == 0.0, "the gain settles at the value")
+	bar.value = 250.0
+	check(bar.value == 100.0, "the value is kept within the bar")
+	bar.free()
+	# Loading a save snaps the bars to the loaded values (no trail).
+	var hud = main.hud
+	var sv = main.survival
+	var old_h: float = sv.health
+	hud._update_needs()
+	var data: Dictionary = main.collect_save_data()
+	data.survival.health = 20.0
+	main.apply_save_data(JSON.parse_string(JSON.stringify(data)))
+	hud._update_needs()
+	check(hud._need_bars[0].trail == hud._need_bars[0].shown, "no drain trail after loading a save")
+	sv.health = old_h
+	hud._update_needs()
+	# Hotbar: the picked slot grows and pops, the others go back.
+	var inv = main.inventory
+	var was: int = inv.selected
+	main.select_hotbar((was + 3) % 9)
+	var pick: int = inv.selected
+	check(hud._slot_pop[pick] > 0.0, "picking a slot starts its pop")
+	hud.step_hotbar(0.08)
+	check(hud._hotbar_panels[pick].scale.x > hud.SLOT_PICKED_SCALE, "the picked slot swells past its size")
+	for i in 40:
+		hud.step_hotbar(0.05)
+	check(absf(hud._hotbar_panels[pick].scale.x - hud.SLOT_PICKED_SCALE) < 0.01, "then settles a little bigger (%.3f)" % hud._hotbar_panels[pick].scale.x)
+	check(absf(hud._hotbar_panels[was].scale.x - 1.0) < 0.01, "the old slot goes back to its size")
+	main.select_hotbar(was)
+	for i in 40:
+		hud.step_hotbar(0.05)
 
 
 ## v2.23: item categories, resources kept off the hotbar, the inventory

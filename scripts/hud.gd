@@ -6,6 +6,7 @@ const ItemIcon = preload("res://scripts/item_icon.gd")
 const BaseStatus = preload("res://scripts/base_status.gd")
 const GuideMarker = preload("res://scripts/guide_marker.gd")
 const GuideBeep = preload("res://scripts/guide_beep.gd")
+const NeedBar = preload("res://scripts/need_bar.gd")
 const DIRS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 
 var player: Node
@@ -43,7 +44,8 @@ var damage_arrow: Control
 var pickups: VBoxContainer
 var inventory  # Inventory
 var survival  # Survival
-var _need_bars: Array[ProgressBar] = []
+var _need_bars: Array = []  # NeedBar (v2.23.1: a trail on a loss, a shine on a gain)
+var _needs_snapped := false
 var heat_label: Label
 var build_label: Label
 var hotbar: HBoxContainer
@@ -51,6 +53,13 @@ var _hotbar_icons: Array = []
 var _hotbar_panels: Array[Panel] = []
 var _slot_style: StyleBoxFlat
 var _slot_selected_style: StyleBoxFlat
+## v2.23.1: hotbar slots grow when picked and bump when what's in them grows.
+const SLOT_PICKED_SCALE := 1.08
+const SLOT_POP := 0.16      # extra scale right after a pick or a pickup
+var _slot_scale: Array[float] = []
+var _slot_pop: Array[float] = []
+var _slot_last: Array = []   # [id, count] per slot, to see a stack grow
+var _last_selected := -1
 var _banner_time := 0.0
 var warning: Label          # v2.9.4: the dusk warning about defences that aren't ready
 var _warning_time := 0.0
@@ -274,6 +283,7 @@ func _label(text: String, size: int) -> Label:
 
 func _process(delta: float) -> void:
 	_update_needs()
+	step_hotbar(delta)
 	_update_ammo()
 	if player == null:
 		return
@@ -494,6 +504,10 @@ func _build_hotbar(root: Control) -> void:
 		p.custom_minimum_size = Vector2(68, 56)
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hotbar.add_child(p)
+		p.pivot_offset = p.custom_minimum_size / 2.0  # grows from its middle
+		_slot_scale.append(1.0)
+		_slot_pop.append(0.0)
+		_slot_last.append(["", 0])
 		var icon := ItemIcon.new()  # v2.23: a drawn picture, the key and the count
 		p.add_child(icon)
 		_hotbar_panels.append(p)
@@ -525,17 +539,10 @@ func _build_needs(root: Control) -> void:
 		var l := _label(spec[0], 14)
 		l.custom_minimum_size = Vector2(60, 0)
 		row.add_child(l)
-		var bar := ProgressBar.new()
-		bar.show_percentage = false
+		var bar := NeedBar.new()
 		bar.custom_minimum_size = Vector2(160, 12)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var bg := StyleBoxFlat.new()
-		bg.bg_color = Color(0, 0, 0, 0.45)
-		var fill := StyleBoxFlat.new()
-		fill.bg_color = spec[1]
-		bar.add_theme_stylebox_override("background", bg)
-		bar.add_theme_stylebox_override("fill", fill)
+		bar.fill_color = spec[1]
 		row.add_child(bar)
 		_need_bars.append(bar)
 	box.visible = survival != null
@@ -546,7 +553,10 @@ func _update_needs() -> void:
 		return
 	var values := [survival.health, survival.food, survival.water, survival.warmth]
 	for i in values.size():
-		_need_bars[i].value = values[i]
+		if _needs_snapped:
+			_need_bars[i].value = values[i]
+		else:
+			_need_bars[i].snap(values[i])  # the first reading: no trail from a full bar
 		# Blink when low.
 		var low: bool = values[i] < 25.0
 		_need_bars[i].modulate.a = 0.4 + 0.6 * absf(sin(Time.get_ticks_msec() * 0.006)) if low else 1.0
@@ -557,7 +567,13 @@ func _update_needs() -> void:
 	heat_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.4) if survival.bleeding() else
 		(Color(0.6, 0.8, 1.0) if survival.is_cold() else Color(1.0, 0.75, 0.4)))
 	# Warmth: icy blue when cold.
-	(_need_bars[3].get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color(0.45, 0.7, 1.0) if survival.is_cold() else Color(0.95, 0.85, 0.55)
+	_need_bars[3].fill_color = Color(0.45, 0.7, 1.0) if survival.is_cold() else Color(0.95, 0.85, 0.55)
+	_needs_snapped = true
+
+
+## v2.23.1: after a load or a respawn the bars jump to the new values instead of draining.
+func snap_needs() -> void:
+	_needs_snapped = false
 
 
 func refresh_hotbar() -> void:
@@ -569,6 +585,33 @@ func refresh_hotbar() -> void:
 		_hotbar_icons[i].key = str(i + 1)
 		_hotbar_icons[i].stack = s
 		_hotbar_panels[i].add_theme_stylebox_override("panel", _slot_selected_style if i == inventory.selected else _slot_style)
+		# A stack that grew (a pickup, a craft) bumps its slot; the first fill doesn't.
+		var id := str(s.get("item", ""))
+		var n := int(s.get("count", 0))
+		if _last_selected >= 0 and id != "" and (id != _slot_last[i][0] or n > int(_slot_last[i][1])):
+			_slot_pop[i] = maxf(_slot_pop[i], SLOT_POP * 0.6)
+		_slot_last[i] = [id, n]
+	if inventory.selected != _last_selected:
+		if _last_selected >= 0:
+			_slot_pop[inventory.selected] = SLOT_POP
+		_last_selected = inventory.selected
+
+
+## v2.23.1: eases each hotbar slot towards its size (the picked one a little
+## bigger) with the pop on top. Runs every frame over the 9 slots.
+func step_hotbar(delta: float) -> void:
+	if inventory == null:
+		return
+	var k := 1.0 - exp(-14.0 * delta)
+	for i in _hotbar_panels.size():
+		var want: float = SLOT_PICKED_SCALE if i == inventory.selected else 1.0
+		_slot_scale[i] = lerpf(_slot_scale[i], want, k)
+		_slot_pop[i] = maxf(0.0, _slot_pop[i] - delta * 0.5)
+		# The pop swells and settles back over about a third of a second.
+		var pop: float = _slot_pop[i] / SLOT_POP if SLOT_POP > 0.0 else 0.0
+		var s: float = _slot_scale[i] + SLOT_POP * sin(pop * PI) * pop
+		_hotbar_panels[i].scale = Vector2(s, s)
+		_hotbar_panels[i].z_index = 1 if i == inventory.selected else 0
 
 
 func set_prompt(text: String) -> void:

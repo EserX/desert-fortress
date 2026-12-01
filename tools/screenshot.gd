@@ -41,6 +41,7 @@ var shots := [
 	{"name": "10c_inv_gear", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": "gear", "devkit": true},  # v2.23 pages
 	{"name": "10d_inv_resources", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": "resources", "devkit": true},
 	{"name": "10e_hotbar_icons", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "devkit": true},
+	{"name": "10f_hud_motion", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "devkit": true, "hud_motion": true},  # v2.23.1: trail, shine, slot pop
 	{"name": "10b_backpack", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": true, "backpack": 2},
 	{"name": "11_death", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 13.0, "death": true},
 	{"name": "12_map", "pos": Vector3(20, 0, 40), "yaw": 0.9, "pitch": 0.0, "hour": 9.0, "map": true},
@@ -242,6 +243,12 @@ func _process(_d: float) -> bool:
 		_corpses_sample(p)
 		_wait_left = float(s.get("wait", 0.0))
 	if frame % 20 == 0:
+		if not main.hud.is_processing():  # 10f_hud_motion held the HUD still for its picture
+			main.hud.set_process(true)
+			for bar in main.hud._need_bars:
+				bar.set_process(true)
+			main.survival.health = 100.0  # don't carry the hit into later shots
+			main.survival.food = 100.0
 		for tw in _frozen:
 			if tw.is_valid():
 				tw.custom_step(1000.0)
@@ -686,6 +693,8 @@ func _process(_d: float) -> bool:
 			_impacts_sample(main.player, true)
 	elif frame % 20 == 14 and shots[idx].get("impacts", false):
 		_impacts_sample(main.player, false)
+	elif frame % 20 == 14 and shots[idx].get("hud_motion", false):
+		_hud_motion_sample()
 	elif frame % 20 == 15:
 		DirAccess.make_dir_recursive_absolute("res://screenshots")
 		if not FileAccess.file_exists("res://screenshots/.gdignore"):
@@ -827,6 +836,28 @@ func _build_sample() -> void:
 ## v2.16: what each material looks like. 0: walls and foundations in the four
 ## tiers plus a brick wall, undamaged; 1: wood and stone walls whole, cracked
 ## and badly cracked, side by side.
+## v2.23.1: a hit just taken (health's pale trail), food filling up with its
+## shine and slot 3 swelling as it is picked; the HUD is held still for the
+## picture (frames here can be half a second) and let go at the next shot.
+func _hud_motion_sample() -> void:
+	var hud = main.hud
+	var sv = main.survival
+	sv.health = 100.0
+	sv.food = 35.0
+	hud._update_needs()
+	for bar in hud._need_bars:
+		bar.snap(bar.value)
+	sv.damage(42.0)
+	sv.food = 85.0
+	hud._update_needs()
+	for bar in hud._need_bars:
+		bar.step(0.12)
+		bar.set_process(false)
+	main.select_hotbar(2)
+	hud.step_hotbar(0.07)
+	hud.set_process(false)
+
+
 func _materials_sample(which: int) -> void:
 	var b = main.building
 	b.load_data([])
@@ -996,6 +1027,10 @@ func _walker_sample(p: Node3D) -> void:
 func _wave_sample(p: Node3D) -> void:
 	var ms = main.mutants
 	ms.clear()
+	# (v2.23.1) 14c_damage's wall row stands on the line the camera uses here
+	# (z = 14), so in a full run it hung over the view as a dark slab: clear the
+	# pieces so the shot looks the same as when it is taken alone.
+	main.building.load_data([])
 	main.waves.wave = 3
 	main.waves.active = true
 	main.waves.to_spawn = 3

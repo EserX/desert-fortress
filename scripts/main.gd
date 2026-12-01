@@ -2340,6 +2340,7 @@ func apply_save_data(data: Dictionary) -> void:
 	apply_upgrades()
 	loot.load_data(data.get("loot", {}))
 	survival.load_data(data.get("survival", {}))
+	hud.snap_needs()  # v2.23.1: no drain trail from the old bars
 	# Saves from before the stone tier (3 tiers): concrete was tier 2, now 3.
 	building.load_data(data.get("buildings", []), int(data.get("tiers", 3)) < 4)
 	building.cables = []

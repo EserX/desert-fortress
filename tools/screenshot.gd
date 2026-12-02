@@ -42,6 +42,7 @@ var shots := [
 	{"name": "10d_inv_resources", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": "resources", "devkit": true},
 	{"name": "10e_hotbar_icons", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "devkit": true},
 	{"name": "10f_hud_motion", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "devkit": true, "hud_motion": true},  # v2.23.1: trail, shine, slot pop
+	{"name": "10g_pickups", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "pickups": true},  # v2.23.2: the message feed and banner pop
 	{"name": "10b_backpack", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": true, "backpack": 2},
 	{"name": "11_death", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 13.0, "death": true},
 	{"name": "12_map", "pos": Vector3(20, 0, 40), "yaw": 0.9, "pitch": 0.0, "hour": 9.0, "map": true},
@@ -243,6 +244,8 @@ func _process(_d: float) -> bool:
 		_corpses_sample(p)
 		_wait_left = float(s.get("wait", 0.0))
 	if frame % 20 == 0:
+		if not main.hud.pickups.is_processing():  # 10g_pickups held the feed still
+			main.hud.pickups.set_process(true)
 		if not main.hud.is_processing():  # 10f_hud_motion held the HUD still for its picture
 			main.hud.set_process(true)
 			for bar in main.hud._need_bars:
@@ -695,6 +698,8 @@ func _process(_d: float) -> bool:
 		_impacts_sample(main.player, false)
 	elif frame % 20 == 14 and shots[idx].get("hud_motion", false):
 		_hud_motion_sample()
+	elif frame % 20 == 14 and shots[idx].get("pickups", false):
+		_pickups_sample()
 	elif frame % 20 == 15:
 		DirAccess.make_dir_recursive_absolute("res://screenshots")
 		if not FileAccess.file_exists("res://screenshots/.gdignore"):
@@ -855,6 +860,31 @@ func _hud_motion_sample() -> void:
 		bar.set_process(false)
 	main.select_hotbar(2)
 	hud.step_hotbar(0.07)
+	hud.set_process(false)
+
+
+## v2.23.2: the feed part-way: settled cards (an alert, a counted repeat, item
+## gains with icons), one just added to (bumping) and one sliding in; the
+## banner as it pops in. Held still for the picture like 10f_hud_motion.
+func _pickups_sample() -> void:
+	var hud = main.hud
+	var f = hud.pickups
+	for c in f.get_children():
+		f.remove_child(c)
+		c.queue_free()
+	hud.show_pickup(["Stone wall was destroyed!", "+3 Scrap metal", "+2 Nails", "Repaired wooden wall", "Repaired wooden wall", "+1 Canned food"])
+	for i in 20:
+		f.step(0.05)
+	hud.show_pickup(["+4 Scrap metal"])
+	for i in 8:
+		f.step(0.05)
+	hud.show_pickup(["+2 Water bottle"])
+	for i in 3:
+		f.step(0.03)
+	f.set_process(false)
+	hud.show_banner("Night 3")
+	hud.banner.modulate.a = 1.0
+	hud.banner.scale = Vector2.ONE * hud.banner_scale(0.12)
 	hud.set_process(false)
 
 

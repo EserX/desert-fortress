@@ -7,6 +7,7 @@ const BaseStatus = preload("res://scripts/base_status.gd")
 const GuideMarker = preload("res://scripts/guide_marker.gd")
 const GuideBeep = preload("res://scripts/guide_beep.gd")
 const NeedBar = preload("res://scripts/need_bar.gd")
+const PickupFeed = preload("res://scripts/pickup_feed.gd")
 const DIRS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 
 var player: Node
@@ -41,7 +42,7 @@ var prompt: Label
 var hitmarker: Label
 var damage_vignette: TextureRect
 var damage_arrow: Control
-var pickups: VBoxContainer
+var pickups: Control  # PickupFeed (v2.23.2: cards that slide in, icons, merged gains)
 var inventory  # Inventory
 var survival  # Survival
 var _need_bars: Array = []  # NeedBar (v2.23.1: a trail on a loss, a shine on a gain)
@@ -216,12 +217,10 @@ func _ready() -> void:
 	prompt.position = Vector2(-500, 34)
 	root.add_child(prompt)
 
-	pickups = VBoxContainer.new()
+	pickups = PickupFeed.new()
 	pickups.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	pickups.alignment = BoxContainer.ALIGNMENT_END
 	pickups.size = Vector2(300, 260)
 	pickups.position = Vector2(-320, -40)
-	pickups.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(pickups)
 
 	_build_hotbar(root)
@@ -320,6 +319,7 @@ func _process(delta: float) -> void:
 	if _banner_time > 0.0:
 		_banner_time -= delta
 		banner.modulate.a = clampf(minf(_banner_time, 5.0 - _banner_time) * 1.5, 0.0, 1.0)
+		banner.scale = Vector2.ONE * banner_scale(5.0 - _banner_time)
 	if _warning_time > 0.0:
 		_warning_time -= delta
 		warning.modulate.a = clampf(minf(_warning_time, WARNING_TIME - _warning_time) * 1.5, 0.0, 1.0)
@@ -481,6 +481,17 @@ func resync_guide() -> void:
 func show_banner(text: String) -> void:
 	banner.text = text
 	_banner_time = 5.0
+	banner.pivot_offset = banner.size * 0.5
+	banner.scale = Vector2.ONE * banner_scale(0.0)
+
+
+## v2.23.2: the banner comes in a little big and settles with a small
+## overshoot in its first half second. t: seconds since it came up.
+static func banner_scale(t: float) -> float:
+	if t >= 0.5:
+		return 1.0
+	var k := t / 0.5
+	return 1.0 + 0.25 * exp(-6.0 * k) * cos(k * PI * 1.5)
 
 
 func _build_hotbar(root: Control) -> void:
@@ -841,20 +852,9 @@ func show_damage(angle: float) -> void:
 	tw.tween_property(damage_arrow, "modulate:a", 0.0, 1.4)
 
 
+## Lines on the right: "+3 Scrap metal", "Bought nails"... (pickup_feed.gd).
 func show_pickup(lines: Array) -> void:
-	for text in lines:
-		var l := _label(text, 20)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		l.add_theme_color_override("font_color", Color(0.85, 1.0, 0.7))
-		pickups.add_child(l)
-		var tw := l.create_tween()
-		tw.tween_interval(3.0)
-		tw.tween_property(l, "modulate:a", 0.0, 1.0)
-		tw.tween_callback(l.queue_free)
-	while pickups.get_child_count() > 8:
-		var old := pickups.get_child(0)
-		pickups.remove_child(old)
-		old.queue_free()
+	pickups.push(lines)
 
 
 func _on_stamina_changed(value: float, max_value: float) -> void:

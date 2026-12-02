@@ -85,6 +85,7 @@ func _test_loot() -> void:
 	_test_inventory()
 	_test_inventory_pages()
 	_test_hud_motion()
+	_test_pickup_feed()
 	# Same seed and id always roll the same loot.
 	var Items = load("res://scripts/items.gd")
 	var r1 := RandomNumberGenerator.new()
@@ -152,6 +153,69 @@ func _test_hud_motion() -> void:
 	main.select_hotbar(was)
 	for i in 40:
 		hud.step_hotbar(0.05)
+
+
+## v2.23.2: the pickup feed: cards slide in and out, item gains get the
+## item's icon and add up in one card, repeats count up, the newest is at the
+## bottom, alerts are red, and there are never too many cards.
+func _test_pickup_feed() -> void:
+	var Feed = load("res://scripts/pickup_feed.gd")
+	check(Feed.item_named("Scrap metal") == "scrap" and Feed.item_named("wood") == "wood" and Feed.item_named("Nonsense") == "", "gain lines find their item by name")
+	check(Feed.kind_of("+2 Wood") == "gain" and Feed.kind_of("Stone wall was destroyed!") == "alert" and Feed.kind_of("Bought nails") == "info", "lines get a kind")
+	var f = Feed.new()
+	f.size = Vector2(300, 260)
+	main.hud.add_child(f)
+	f.set_process(false)
+	f.push(["+2 Wood"])
+	var c = f.get_child(0)
+	check(c.item == "wood" and c.amount == 2 and c.text == "+2 Wood", "a gain card knows its item and amount")
+	f.step(0.016)
+	check(c.modulate.a < 0.5 and c.position.x > f.size.x - c.width + 20.0, "it starts faint and off to the right (%.0f)" % c.position.x)
+	f.step(Feed.IN_TIME)
+	check(c.modulate.a > 0.99 and absf(c.position.x - (f.size.x - c.width)) < 0.5, "and slides in to the right edge")
+	var w0: float = c.width
+	f.push(["+3 Wood"])
+	check(f.get_child_count() == 1 and c.amount == 5 and c.label() == "+5 Wood", "the same gain adds to the card (%s)" % c.label())
+	check(c.bump > 0.0 and c.width >= w0, "with a bump")
+	f.step(0.1)
+	check(c.scale.x > 1.0, "the bump grows the card a little (%.2f)" % c.scale.x)
+	f.push(["Repaired wall", "Repaired wall", "Stone wall was destroyed!"])
+	check(f.get_child_count() == 3, "repeated lines share a card (%d cards)" % f.get_child_count())
+	var rep = f.get_child(1)
+	check(rep.count == 2 and rep.kind == "info" and rep.item == "", "and count up (x%d)" % rep.count)
+	check(f.get_child(2).kind == "alert", "a destroyed piece is an alert")
+	for i in 30:
+		f.step(0.05)
+	check(f.get_child(2).position.y > f.get_child(0).position.y, "the newest card is at the bottom")
+	f.push(["+1 Wood"])
+	check(f.get_child(f.get_child_count() - 1) == c and c.amount == 6, "adding to an old card brings it to the bottom")
+	for i in 30:
+		f.step(0.05)
+	check(c.position.y > rep.position.y, "and it glides down there")
+	# They leave after a while (3 s since the last add).
+	for i in 34:
+		f.step(0.05)
+	check(c.out > 0.0 and c.modulate.a < 1.0, "a card fades after its time (%.2f)" % c.out)
+	for i in 20:
+		f.step(0.05)
+	check(f.get_child_count() == 0, "and is gone after fading")
+	# Many lines: never more than MAX_CARDS staying.
+	var many: Array = []
+	for i in 20:
+		many.append("Line %d" % i)
+	f.push(many)
+	check(f.get_child_count() <= Feed.MAX_CARDS * 2, "a flood of lines is cut short (%d)" % f.get_child_count())
+	for i in 20:
+		f.step(0.05)
+	check(f.get_child_count() <= Feed.MAX_CARDS, "and settles to %d cards (%d)" % [Feed.MAX_CARDS, f.get_child_count()])
+	check(f.get_child(f.get_child_count() - 1).text == "Line 19", "keeping the newest")
+	f.queue_free()
+	# The HUD uses it, and the banner pops in and settles.
+	main.hud.show_pickup(["+1 Stone"])
+	var last = main.hud.pickups.get_child(main.hud.pickups.get_child_count() - 1)
+	check(last.item == "stone", "the HUD's pickups go to the feed")
+	var Hud = load("res://scripts/hud.gd")
+	check(Hud.banner_scale(0.0) > 1.15 and Hud.banner_scale(0.2) < 1.1 and Hud.banner_scale(0.6) == 1.0, "the banner comes in big and settles")
 
 
 ## v2.23: item categories, resources kept off the hotbar, the inventory
@@ -9913,7 +9977,7 @@ func _test_lost_names() -> void:
 	var w := {"kind": "edge", "cx": 20, "cz": 20, "dir": 0, "level": 0}
 	var k: String = b.place("wall", w, b.evaluate("wall", w).y, false, 1)
 	b.damage(k, 999999.0)
-	var last: Label = hud.pickups.get_child(hud.pickups.get_child_count() - 1)
+	var last = hud.pickups.get_child(hud.pickups.get_child_count() - 1)
 	check(last.text == "Scrap metal wall was destroyed!", "a broken scrap wall is named by its material (%s)" % last.text)
 	check(last.text != "Wooden wall was destroyed!", "not a wooden one")
 	# Four stone walls hold up a stone floor; take the walls away and it falls.

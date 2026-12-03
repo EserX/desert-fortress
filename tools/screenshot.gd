@@ -37,6 +37,7 @@ var shots := [
 	{"name": "06_wreck", "target": "wreck", "hour": 11.0},
 	{"name": "07_ruin", "target": "ruin", "hour": 16.0},
 	{"name": "09_crate", "target": "crate", "hour": 10.5},
+	{"name": "09b_prompt_press", "target": "crate", "hour": 10.5, "prompt_press": true},  # v2.23.3: the E cap pushed down
 	{"name": "10_inventory", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": true},
 	{"name": "10c_inv_gear", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": "gear", "devkit": true},  # v2.23 pages
 	{"name": "10d_inv_resources", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": "resources", "devkit": true},
@@ -244,6 +245,8 @@ func _process(_d: float) -> bool:
 		_corpses_sample(p)
 		_wait_left = float(s.get("wait", 0.0))
 	if frame % 20 == 0:
+		if not main.hud.prompt.is_processing():  # 09b_prompt_press held the prompt still
+			main.hud.prompt.set_process(true)
 		if not main.hud.pickups.is_processing():  # 10g_pickups held the feed still
 			main.hud.pickups.set_process(true)
 		if not main.hud.is_processing():  # 10f_hud_motion held the HUD still for its picture
@@ -700,6 +703,10 @@ func _process(_d: float) -> bool:
 		_hud_motion_sample()
 	elif frame % 20 == 14 and shots[idx].get("pickups", false):
 		_pickups_sample()
+	elif frame % 20 == 14 and shots[idx].get("prompt_press", false):
+		main.hud.prompt.press("E")  # v2.23.3: held still so the cap is down in the picture
+		main.hud.prompt.step(0.04)
+		main.hud.prompt.set_process(false)
 	elif frame % 20 == 15:
 		DirAccess.make_dir_recursive_absolute("res://screenshots")
 		if not FileAccess.file_exists("res://screenshots/.gdignore"):

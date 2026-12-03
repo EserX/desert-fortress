@@ -86,6 +86,7 @@ func _test_loot() -> void:
 	_test_inventory_pages()
 	_test_hud_motion()
 	_test_pickup_feed()
+	_test_prompt_card()
 	# Same seed and id always roll the same loot.
 	var Items = load("res://scripts/items.gd")
 	var r1 := RandomNumberGenerator.new()
@@ -216,6 +217,64 @@ func _test_pickup_feed() -> void:
 	check(last.item == "stone", "the HUD's pickups go to the feed")
 	var Hud = load("res://scripts/hud.gd")
 	check(Hud.banner_scale(0.0) > 1.15 and Hud.banner_scale(0.2) < 1.1 and Hud.banner_scale(0.6) == 1.0, "the banner comes in big and settles")
+
+
+## v2.23.3: the interact prompt: keys drawn as caps, the card fades and rises
+## in, glides between targets, keeps its words while it fades out, a counting
+## line just updates, and a pressed key's cap goes down.
+func _test_prompt_card() -> void:
+	var Card = load("res://scripts/prompt_card.gd")
+	var segs: Array = Card.parse_line("[E] Open gate   [R] Lock")
+	check(segs.size() == 4 and segs[0].key and segs[0].s == "E" and not segs[1].key and segs[1].s == " Open gate   " and segs[2].s == "R", "a line splits into keys and words (%d parts)" % segs.size())
+	var segs2: Array = Card.parse_line("[LMB] build  [Z/X] turn 15°  [Wheel/1-9] piece")
+	check(segs2.filter(func(x): return x.key).map(func(x): return x.s) == ["LMB", "Z/X", "Wheel/1-9"], "long key names are keys too")
+	check(Card.parse_line("Pick up bag (2 wood, [broken thing])").filter(func(x): return x.key).is_empty(), "brackets with spaces stay words")
+	check(Card.shape_of("Well: 3 bottles, next in 12 s") == Card.shape_of("Well: 4 bottles, next in 9 s"), "a counting line keeps its shape")
+	var c = Card.new()
+	main.hud.add_child(c)
+	c.set_process(false)
+	c.set_base_y(34.0)
+	c.step(0.016)
+	check(c.modulate.a == 0.0, "no prompt, no card")
+	c.set_text("[E] Search trunk")
+	check(c.text == "[E] Search trunk", "the card keeps the prompt as text")
+	c.step(0.03)
+	check(c.modulate.a > 0.0 and c.modulate.a < 1.0 and c.offset_top > 34.5, "it fades in from a little lower (a %.2f, y %.1f)" % [c.modulate.a, c.offset_top])
+	c.step(Card.IN_TIME)
+	check(c.modulate.a == 1.0 and is_equal_approx(c.offset_top, 34.0) and c.scale.x == 1.0, "and settles under the crosshair")
+	var one_line: Vector2 = c.content_size()
+	c.set_text("Well: 3 bottles, the next in 12 s\n[E] Take water")
+	check(c.swap > 0.0, "looking at something else fades the new words up")
+	check(c.content_size().y > one_line.y + 20.0, "two lines make a taller card")
+	var w0: float = c.box_w
+	var want: float = c.content_size().x
+	c.step(0.016)
+	check(absf(c.box_w - w0) > 0.0 and absf(c.box_w - want) > 1.0, "the card glides to its new width (%.0f to %.0f)" % [c.box_w, want])
+	for i in 20:
+		c.step(0.016)
+	check(is_equal_approx(c.box_w, want) and c.swap == 0.0, "and gets there")
+	c.set_text("Well: 4 bottles, the next in 9 s\n[E] Take water")
+	check(c.swap == 0.0, "a count going up just updates")
+	c.press("E")
+	check(c.is_pressed("E") and not c.is_pressed("R"), "pressing E pushes its cap down (and only a key on the card)")
+	c.press("R")
+	check(not c.is_pressed("R"), "a key that isn't on the card does nothing")
+	c.step(Card.PRESS_TIME + 0.01)
+	check(not c.is_pressed("E"), "and the cap comes back up")
+	c.set_text("")
+	check(c.text == "", "looking away clears the prompt at once")
+	c.step(0.05)
+	check(c.modulate.a > 0.0 and c._drawn != "", "but the card fades out with its old words")
+	c.step(Card.IN_TIME)
+	check(c.modulate.a == 0.0 and c._drawn == "", "and is gone")
+	var long := "[E] " + "very long words ".repeat(120)
+	c.set_text(long)
+	check(c.content_size().x <= Card.MAX_WIDTH + Card.PAD_X * 2.0 + 1.0, "an over-long line is cut to fit (%.0f px)" % c.content_size().x)
+	c.queue_free()
+	# The HUD's prompt is one.
+	main.hud.set_prompt("[E] Open storage chest")
+	check(main.hud.prompt.text == "[E] Open storage chest" and main.hud.prompt.get_script() == Card, "the HUD prompt is a card")
+	main.hud.set_prompt("")
 
 
 ## v2.23: item categories, resources kept off the hotbar, the inventory

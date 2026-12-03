@@ -8,6 +8,7 @@ const GuideMarker = preload("res://scripts/guide_marker.gd")
 const GuideBeep = preload("res://scripts/guide_beep.gd")
 const NeedBar = preload("res://scripts/need_bar.gd")
 const PickupFeed = preload("res://scripts/pickup_feed.gd")
+const PromptCard = preload("res://scripts/prompt_card.gd")
 const DIRS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 
 var player: Node
@@ -38,7 +39,7 @@ var _cross: Label
 var summary: PanelContainer
 var _summary_lines: VBoxContainer
 var _summary_time := 0.0
-var prompt: Label
+var prompt: Control  # PromptCard (v2.23.3: key caps, fades in and out, glides between targets)
 var hitmarker: Label
 var damage_vignette: TextureRect
 var damage_arrow: Control
@@ -210,12 +211,11 @@ func _ready() -> void:
 	clock.position = Vector2(-340, 14)
 	root.add_child(clock)
 
-	prompt = _label("", 20)
+	prompt = PromptCard.new()
 	prompt.set_anchors_preset(Control.PRESET_CENTER)
-	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	prompt.size = Vector2(1000, 50)
-	prompt.position = Vector2(-500, 34)
+	prompt.size = Vector2.ZERO
 	root.add_child(prompt)
+	prompt.set_base_y(34.0)
 
 	pickups = PickupFeed.new()
 	pickups.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
@@ -626,7 +626,11 @@ func step_hotbar(delta: float) -> void:
 
 
 func set_prompt(text: String) -> void:
-	prompt.text = text
+	prompt.set_text(text)
+	if Input.is_action_just_pressed("interact"):
+		prompt.press("E")
+	if Input.is_action_just_pressed("rotate"):
+		prompt.press("R")
 
 
 ## Shows "+3 Scrap metal" lines that fade out after a few seconds.

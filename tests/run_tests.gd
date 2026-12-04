@@ -87,6 +87,7 @@ func _test_loot() -> void:
 	_test_hud_motion()
 	_test_pickup_feed()
 	_test_prompt_card()
+	_test_menu_motion()
 	# Same seed and id always roll the same loot.
 	var Items = load("res://scripts/items.gd")
 	var r1 := RandomNumberGenerator.new()
@@ -94,6 +95,99 @@ func _test_loot() -> void:
 	var r2 := RandomNumberGenerator.new()
 	r2.seed = 9
 	check(Items.roll("trunk", r1) == Items.roll("trunk", r2), "loot rolls are repeatable")
+
+
+## v2.23.4: menu buttons light up and dip when pressed; panels pop in and the rows
+## of a new page fade in one after another; panels that rebuild themselves don't.
+func _test_menu_motion() -> void:
+	var UI = load("res://scripts/menu_ui.gd")
+	var holder := Control.new()
+	holder.size = Vector2(1280, 720)
+	main.hud.add_child(holder)
+	var col: VBoxContainer = UI.panel(holder, 400.0)
+	var m = UI.motion(col)
+	check(m != null, "a menu panel has its motion")
+	m.set_process(false)
+	var head: Label = UI.title(col, "TEST")
+	var b1: Button = UI.button(col, "One", func(): pass)
+	var b2: Button = UI.button(col, "Two", func(): pass)
+	var b3: Button = UI.button(col, "Off", func(): pass, false)
+	for b in [b1, b2, b3]:
+		b.set_process(false)
+	check(b1.intro == 1.0 and b1.modulate.a == 1.0 and b1.scale == Vector2.ONE, "a button outside an animated page is in place at once (inventory, shop)")
+	check(b1.get_theme_stylebox("pressed") != b1.get_theme_stylebox("normal") and b1.get_theme_stylebox("disabled") != b1.get_theme_stylebox("normal"), "buttons have their own pressed and disabled looks")
+	var dark_bg: Color = b1.get_theme_stylebox("normal").bg_color
+	b2.add_theme_color_override("font_color", Color(0.7, 1.0, 0.65))  # a panel's own colour (build manual)
+	b1.test_hover = 1
+	b1.step(0.04)
+	check(b1.hover > 0.0 and b1.hover < 1.0 and b1.scale.x > 1.0, "the mouse over a button lights it up over a moment (%.2f)" % b1.hover)
+	b1.step(0.2)
+	var lit: float = 1.0 + b1.HOVER_GROW
+	check(b1.hover == 1.0 and is_equal_approx(b1.scale.x, lit), "and it sits a little bigger (%.3f)" % b1.scale.x)
+	check(b1.get_theme_stylebox("normal").bg_color != dark_bg and b1.get_theme_color("font_color").is_equal_approx(b1.ACCENT), "its card warms up and its words turn amber")
+	b1.button_down.emit()
+	b1.step(0.016)
+	check(b1.press > 0.8 and b1.scale.x < 1.0, "pressing dips it (%.3f)" % b1.scale.x)
+	b1.step(0.3)
+	check(b1.press == 0.0 and is_equal_approx(b1.scale.x, lit), "and it springs back")
+	b1.test_hover = 0
+	b1.step(0.3)
+	check(b1.hover == 0.0 and b1.scale == Vector2.ONE and b1.get_theme_stylebox("normal").bg_color.is_equal_approx(dark_bg), "the mouse leaving turns it back down")
+	b2.test_hover = 1
+	b2.step(0.3)
+	b2.test_hover = 0
+	b2.step(0.3)
+	check(b2.get_theme_color("font_color").is_equal_approx(Color(0.7, 1.0, 0.65)), "a button with its own text colour gets it back after lighting up")
+	b3.test_hover = 1
+	b3.step(0.3)
+	check(b3.hover == 0.0 and b3.scale == Vector2.ONE, "a disabled button never lights up")
+	# A new page: rows fade in from the top, one after another.
+	UI.animate_page(col)
+	check(head.modulate.a == 0.0 and b1.intro == 0.0 and b3.modulate.a == 0.0, "a new page starts hidden")
+	m.step(0.1)
+	b2.step(0.0)
+	check(head.modulate.a > b1.modulate.a and b1.modulate.a > b2.modulate.a and b2.modulate.a > 0.0 and b3.modulate.a == 0.0, "rows fade in from the top one after another (%.2f %.2f %.2f %.2f)" % [head.modulate.a, b1.modulate.a, b2.modulate.a, b3.modulate.a])
+	check(b2.scale.x < 1.0 and head.scale.x < 1.0, "and grow into place as they come")
+	m.step(1.0)
+	b2.step(0.0)
+	check(head.modulate.a == 1.0 and b3.modulate.a == 1.0 and b2.intro == 1.0 and b2.scale == Vector2.ONE and head.scale == Vector2.ONE, "then all of them are in place")
+	check(not m.is_busy(), "and the motion is done")
+	# Opening: the panel pops in and the backdrop fades up.
+	var dim := ColorRect.new()
+	dim.modulate.a = 0.8
+	holder.add_child(dim)
+	var box: Control = col.get_parent()
+	UI.pop_in(col, dim)
+	check(box.scale.x < 0.95 and box.modulate.a < 0.05 and dim.modulate.a == 0.0, "an opening panel starts small and clear (%.2f)" % box.scale.x)
+	m.step(0.15)
+	check(box.scale.x > 1.0 and box.modulate.a > 0.9, "grows a touch past its size (%.3f)" % box.scale.x)
+	m.step(0.3)
+	check(box.scale == Vector2.ONE and box.modulate.a == 1.0 and is_equal_approx(dim.modulate.a, 0.8), "and settles, the backdrop at its own shade")
+	UI.pop_in(col, dim)
+	m.step(1.0)
+	check(is_equal_approx(dim.modulate.a, 0.8), "opening again keeps the backdrop's shade")
+	holder.queue_free()
+	# The pause menu uses it: open pops the panel and fades in its buttons.
+	var pm = main.pause_menu
+	pm.open()
+	var pm_motion = UI.motion(pm._col)
+	check(pm_motion != null and pm_motion.pop < 1.0 and pm._col.get_child(1).modulate.a == 0.0, "the pause menu pops in, its buttons waiting their turn")
+	pm_motion.step(1.0)
+	check(pm_motion.pop == 1.0 and pm._col.get_child(1).modulate.a == 1.0, "and is all there a moment later")
+	pm.resume()
+	var ds = main.death_screen
+	ds.open("You died of a test.")
+	check(UI.motion(ds._col).pop < 1.0 and ds._dim.modulate.a == 0.0, "the death screen's red wash fades up and its card pops in")
+	UI.motion(ds._col).step(1.0)
+	check(is_equal_approx(ds._dim.modulate.a, 1.0), "to its full shade")
+	ds.close()
+	# Inventory rebuilds its buttons; none of them should start hidden.
+	main.inventory_ui.refresh()
+	var hidden := 0
+	for b in main.inventory_ui.find_children("*", "Button", true, false):
+		if b.modulate.a < 1.0:
+			hidden += 1
+	check(hidden == 0, "the inventory's buttons are never left faded")
 
 
 ## v2.23.1: the need bars leave a trail on a loss that drains after a pause,

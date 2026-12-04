@@ -184,6 +184,7 @@ var shots := [
 	{"name": "97_top_up", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "top_up": true},
 	{"name": "97b_top_up_outpost", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "status_outposts": true, "top_up": true, "top_up_post": true},
 	{"name": "08_menu", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true},
+	{"name": "08b_menu_hover", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true, "hover": 4},  # v2.23.4: Settings lit as if the mouse were on it
 ]
 
 
@@ -689,6 +690,8 @@ func _process(_d: float) -> bool:
 			main.pause_menu.open()
 			if s.has("page"):
 				main.pause_menu.show_page(s.page)
+			if s.has("hover"):
+				main.pause_menu._col.get_child(s.hover).test_hover = 1
 		else:
 			main.pause_menu.resume()
 	elif frame % 20 == 8:

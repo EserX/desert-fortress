@@ -7,6 +7,8 @@ signal respawn_pressed
 
 var _root: Control
 var _cause: Label
+var _col: VBoxContainer
+var _dim: ColorRect
 
 
 func _ready() -> void:
@@ -15,11 +17,12 @@ func _ready() -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_root)
-	var dim := ColorRect.new()
-	dim.color = Color(0.25, 0.02, 0.0, 0.7)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(dim)
+	_dim = ColorRect.new()
+	_dim.color = Color(0.25, 0.02, 0.0, 0.7)
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_dim)
 	var col := UI.panel(_root, 420.0)
+	_col = col
 	UI.title(col, "You died", 40)
 	_cause = UI.note(col, "")
 	UI.note(col, "You keep everything you were carrying.")
@@ -37,6 +40,9 @@ func is_open() -> bool:
 func open(cause: String) -> void:
 	_cause.text = cause
 	_root.visible = true
+	# v2.23.4: the red wash fades up, the card pops in and its lines follow one by one.
+	UI.pop_in(_col, _dim)
+	UI.animate_page(_col)
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 

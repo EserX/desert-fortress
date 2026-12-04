@@ -8,6 +8,7 @@ var _root: Control
 var _col: VBoxContainer
 var _page := "main"
 var _shot: Image  # the game frame from just before the menu opened
+var _dim: ColorRect
 
 const CONTROLS := [
 	["W A S D", "Move"], ["Shift", "Sprint"], ["Space", "Jump"], ["Ctrl / C", "Crouch (quieter)"],
@@ -24,10 +25,10 @@ func _ready() -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_root)
-	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.03, 0.02, 0.6)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(dim)
+	_dim = ColorRect.new()
+	_dim.color = Color(0.05, 0.03, 0.02, 0.6)
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_dim)
 	_col = UI.panel(_root, 560.0)
 	_root.visible = false
 
@@ -55,6 +56,7 @@ func open() -> void:
 	_root.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	show_page("main")
+	UI.pop_in(_col, _dim)
 
 
 func resume() -> void:
@@ -113,3 +115,4 @@ func show_page(page: String) -> void:
 			UI.title(_col, "SETTINGS", 28)
 			UI.settings_page(_col)
 			UI.button(_col, "Back", func(): show_page("main"))
+	UI.animate_page(_col)

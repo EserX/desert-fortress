@@ -8,6 +8,8 @@ signal closed
 
 var _root: Control
 var _lines: Label
+var _col: VBoxContainer
+var _dim: ColorRect
 
 
 func _ready() -> void:
@@ -16,11 +18,12 @@ func _ready() -> void:
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_root)
-	var dim := ColorRect.new()
-	dim.color = Color(0.03, 0.12, 0.08, 0.72)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(dim)
+	_dim = ColorRect.new()
+	_dim.color = Color(0.03, 0.12, 0.08, 0.72)
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_dim)
 	var col := UI.panel(_root, 520.0)
+	_col = col
 	UI.title(col, "The rain is back", 40)
 	UI.note(col, "Clouds roll in over the green you made, and for the first time in years rain falls on the desert.")
 	_lines = UI.note(col, "")
@@ -40,6 +43,8 @@ func is_open() -> bool:
 func open(lines: Array) -> void:
 	_lines.text = "\n".join(lines)
 	_root.visible = true
+	UI.pop_in(_col, _dim)
+	UI.animate_page(_col)
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 

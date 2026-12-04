@@ -7,6 +7,11 @@ const MainScene = preload("res://scenes/main.tscn")
 
 var world: Node3D
 var _col: VBoxContainer
+var logo: Label
+var logo_t := 0.0  ## v2.23.4: seconds since the title came up (the logo settles in)
+const LOGO_Y := 60.0
+const LOGO_TIME := 0.7  ## seconds for the logo to drop in
+const LOGO_DROP := 26.0  ## px it starts above its place
 
 
 func _ready() -> void:
@@ -23,7 +28,7 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(root)
 
-	var logo := Label.new()
+	logo = Label.new()
 	logo.text = "DESERT FORTRESS"
 	logo.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -44,7 +49,25 @@ func _ready() -> void:
 
 	_col = UI.panel(root, 520.0)
 	show_page("main")
+	UI.pop_in(_col)
+	step_logo(0.0)
 	Game.hide_loading()
+
+
+func _process(delta: float) -> void:
+	step_logo(delta)
+
+
+## v2.23.4: the logo drops in and fades up when the title comes up, then breathes
+## very slightly (its outline warms and cools over a few seconds).
+func step_logo(delta: float) -> void:
+	logo_t += delta
+	var t := clampf(logo_t / LOGO_TIME, 0.0, 1.0)
+	var e: float = UI.Motion.back_out(t)
+	logo.position.y = LOGO_Y - LOGO_DROP * (1.0 - e)
+	logo.modulate.a = UI.Motion.ease_out(minf(t * 1.5, 1.0))
+	var glow := 0.5 + 0.5 * sin(logo_t * 1.3)
+	logo.add_theme_color_override("font_outline_color", Color(0.2, 0.08, 0.03).lerp(Color(0.42, 0.17, 0.05), glow * t))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -83,3 +106,4 @@ func show_page(page: String) -> void:
 			UI.title(_col, "SETTINGS", 28)
 			UI.settings_page(_col)
 			UI.button(_col, "Back", func(): show_page("main"))
+	UI.animate_page(_col)

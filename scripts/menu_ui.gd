@@ -4,6 +4,8 @@ extends RefCounted
 
 const ACCENT := Color(0.98, 0.85, 0.6)
 const BORDER := Color(0.85, 0.62, 0.35)
+const MenuBtn = preload("res://scripts/menu_button.gd")
+const Motion = preload("res://scripts/menu_motion.gd")
 
 
 ## A centred panel with a vertical list inside. Returns the list (VBoxContainer).
@@ -24,7 +26,34 @@ static func panel(parent: Node, width := 460.0) -> VBoxContainer:
 	col.add_theme_constant_override("separation", 12)
 	col.custom_minimum_size = Vector2(width, 0)
 	box.add_child(col)
+	# v2.23.4: the panel's motion (pop in, rows fading in); see pop_in / animate_page.
+	var m := Motion.new()
+	m.name = "Motion"
+	m.box = box
+	m.col = col
+	box.add_child(m)
 	return col
+
+
+## The motion node of a panel made by panel(), or null.
+static func motion(col: Node) -> Node:
+	if col == null or col.get_parent() == null:
+		return null
+	return col.get_parent().get_node_or_null("Motion")
+
+
+## The panel pops in (and its backdrop `dim` fades up): call when a menu opens.
+static func pop_in(col: Node, dim: CanvasItem = null) -> void:
+	var m := motion(col)
+	if m != null:
+		m.pop_in(dim)
+
+
+## The rows of a freshly built page fade in one after another.
+static func animate_page(col: Node) -> void:
+	var m := motion(col)
+	if m != null:
+		m.animate_rows()
 
 
 static func title(parent: Node, text: String, size := 32) -> Label:
@@ -48,7 +77,7 @@ static func note(parent: Node, text: String) -> Label:
 
 
 static func button(parent: Node, text: String, action: Callable, enabled := true) -> Button:
-	var b := Button.new()
+	var b: Button = MenuBtn.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(0, 42)
 	b.add_theme_font_size_override("font_size", 18)
@@ -215,7 +244,7 @@ static func slot_list(col: VBoxContainer, mode: String, on_pick: Callable) -> vo
 		thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		thumb.texture = Game.thumbnail(slot)
 		row.add_child(thumb)
-		var b := Button.new()
+		var b: Button = MenuBtn.new()
 		b.text = Game.describe_slot(slot)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT

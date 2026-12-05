@@ -44,6 +44,7 @@ const SMASH_DROP := 1.5       # m a chunk from upstairs must have fallen to hurt
 const SMASH_IMPULSE := 20.0   # kg·m/s it must carry (a heavy board or block from upstairs)
 const SMASH_PER := 0.5        # piece damage per kg·m/s
 const SMASH_MAX := 20.0
+const SMASH_SPREAD := 3.0     # m from where it burst (sideways) that it can still knock a piece
 const MAX_SPEED := 14.0       # m/s: about a fall from 10 m; faster is a physics glitch
 ## A piece upstairs that comes down lands on whatever is under it, by tier
 ## (wood, scrap metal, stone, concrete), before its loose rubble does.
@@ -195,6 +196,7 @@ func burst(type: String, tier: int, xf: Transform3D, bounds: Array, skip: Node =
 		st.scale = s
 		st.sink_from = -1.0
 		st.start_y = at.y
+		st.start = at
 		st.reach = maxf(box.size.length() * 0.5 * s, 0.25)
 		st.struck = {}
 		st.high = high
@@ -347,8 +349,9 @@ func _physics_process(delta: float) -> void:
 
 ## A fast chunk: what is it passing through? Mutants and you are hit once each
 ## (by weight and speed) and knocked along its way; another piece is knocked
-## only by heavy rubble from a piece upstairs that fell SMASH_DROP or more (so
-## a ground wall's planks never chip the foundation it stood on). v is the
+## only by heavy rubble from a piece upstairs that fell SMASH_DROP or more and
+## came down within SMASH_SPREAD of where it burst (so a ground wall's planks
+## never chip the foundation it stood on, nor a chunk shot sideways a far one). v is the
 ## speed it came in with. Runs for fast chunks only, so a few per frame during
 ## a collapse (one small shape query for mutants, at most 6 results, and one
 ## for pieces only for heavy rubble from upstairs).
@@ -379,7 +382,11 @@ func _strike(body: RigidBody3D, st: Dictionary, v: Vector3) -> void:
 			if effects and is_instance_valid(effects):
 				effects.hit(at, -dir, effects.surface_of(c), null, 0.6)
 			body.linear_velocity = v * HIT_SLOW
-	if building == null or not st.get("high", false) or impulse < SMASH_IMPULSE or float(st.get("start_y", at.y)) - at.y < SMASH_DROP:
+	# Only near where it fell from: a chunk shot sideways out of a piece it
+	# started in (a physics push-out) is not rubble landing on what's below.
+	var start: Vector3 = st.get("start", at)
+	var spread := Vector2(at.x - start.x, at.z - start.z).length()
+	if building == null or not st.get("high", false) or impulse < SMASH_IMPULSE or float(st.get("start_y", at.y)) - at.y < SMASH_DROP or spread > SMASH_SPREAD:
 		st.struck = struck
 		return
 	q.collision_mask = 1

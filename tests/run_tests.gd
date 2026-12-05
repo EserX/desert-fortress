@@ -10631,10 +10631,46 @@ func _check_crush() -> void:
 	b.collapse_unsupported()
 	check(not b.pieces.has(fl) and inside.health <= 100.0 - d.CRUSH[3] + 0.01, "but a concrete floor coming down hits it at once for %.0f (%.0f left)" % [d.CRUSH[3], inside.health])
 	d.clear()
+	# v2.23.5: a heavy chunk from upstairs only knocks pieces near where it fell
+	# from. One shot sideways out of a piece it started in (the flaky rubble
+	# test's 20 hp chip on a foundation 6 m away) flies past them harmlessly.
+	var fk: String = ""
+	for k in b.pieces:
+		if b.pieces[k].type == "foundation":
+			fk = k
+	var top: float = b.foundation_top(50, 50)
+	var far_hit := _smash_from(fk, Vector3(101.0 + d.SMASH_SPREAD + 3.0, top + 3.5, 101.0), Vector3(12.0, -4.0, 0.0))
+	check(fk != "" and far_hit == 0.0, "a chunk thrown sideways from %.0f m away doesn't chip a foundation (%.0f hp off)" % [d.SMASH_SPREAD + 3.0, far_hit])
+	var near_hit := _smash_from(fk, Vector3(101.0, top + 3.5, 101.0), Vector3(0.0, -8.0, 0.0))
+	check(near_hit > 0.0, "one falling straight down onto it still does (%.0f hp off)" % near_hit)
+	d.clear()
 	d.quality = -1
 	b.load_data([])
 	main.mutants.clear()
 	main.survival.health = 100.0
+
+
+## A heavy chunk from a piece upstairs that burst at `from` arrives just over
+## the foundation `key` (x 101, z 101) moving at v: hit points it takes off.
+func _smash_from(key: String, from: Vector3, v: Vector3) -> float:
+	var b = main.building
+	var d = b.debris
+	if key == "":
+		return -1.0
+	d.clear()
+	var hp0: float = b.pieces[key].hp
+	d.burst("wall", 3, Transform3D(Basis(), from), [Vector3(0.3, 0.3, 0.3), Vector3.ZERO])
+	var i0: int = d._order[0]
+	var ch: RigidBody3D = d._chunks[i0]
+	var st: Dictionary = d._state[i0]
+	ch.mass = 12.0
+	ch.global_position = Vector3(101.0, b.foundation_top(50, 50) + 0.2, 101.0)
+	st.high = true
+	st.age = 1.0
+	st.start_y = from.y
+	d._strike(ch, st, v)
+	d._apply_smashes()
+	return hp0 - float(b.pieces[key].hp) if b.pieces.has(key) else hp0
 
 
 ## v2.17: the stuck check and the wall following (no physics: a fake probe).

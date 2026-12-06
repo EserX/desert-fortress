@@ -87,6 +87,7 @@ func _test_loot() -> void:
 	_test_hud_motion()
 	_test_pickup_feed()
 	_test_prompt_card()
+	_test_build_card()
 	_test_menu_motion()
 	# Same seed and id always roll the same loot.
 	var Items = load("res://scripts/items.gd")
@@ -369,6 +370,107 @@ func _test_prompt_card() -> void:
 	main.hud.set_prompt("[E] Open storage chest")
 	check(main.hud.prompt.text == "[E] Open storage chest" and main.hud.prompt.get_script() == Card, "the HUD prompt is a card")
 	main.hud.set_prompt("")
+
+
+## v2.23.6: key help as key caps: the shared splitting into chips, the build
+## card (short costs in red, the reason shaking, keys wrapping, caps pushed,
+## fading in and out, a new piece popping its title) and the controls strip.
+func _test_build_card() -> void:
+	var Caps = load("res://scripts/key_caps.gd")
+	var BuildCard = load("res://scripts/build_card.gd")
+	var Strip = load("res://scripts/key_strip.gd")
+	var ch: Array = Caps.chips("Hi  [LMB] build (drag: a line)  [Z/X] turn 15°  [T] manual")
+	check(ch.size() == 4 and ch[0].key == "" and ch[0].s == "Hi" and ch[1].key == "LMB" and ch[1].s == "build (drag: a line)" and ch[2].key == "Z/X" and ch[3].s == "manual",
+		"key help splits into chips of a key and its words (%d)" % ch.size())
+	check(Caps.cap_has("Z/X", "z") and Caps.cap_has("R/Z/X", "X") and Caps.cap_has("R", "r") and not Caps.cap_has("Wheel/1-9", "W"), "a key press finds its caps")
+	var font: Font = main.hud.build_card.get_theme_default_font()
+	var lay: Dictionary = Caps.layout(font, ch, 260.0, BuildCard.SIZES)
+	var fits := true
+	for w in lay.widths:
+		fits = fits and (w <= 260.0 or lay.rows[lay.widths.find(w)].size() == 1)
+	check(lay.rows.size() >= 2 and fits, "chips wrap into rows that fit (%d rows)" % lay.rows.size())
+	check(Caps.layout(font, ch, 5000.0, BuildCard.SIZES).rows.size() == 1, "and stay on one row when there's room")
+	# Costs you're short of.
+	var parts: Array = BuildCard.title_parts("BUILD: Wooden wall   3 wood (20), 3 nails (1)   facing 0°")
+	var short: Array = parts.filter(func(x): return x.short).map(func(x): return x.s)
+	check(short == ["3 nails (1)"], "a cost your pockets can't pay is marked (%s)" % str(short))
+	var joined := ""
+	for p in parts:
+		joined += p.s
+	check(joined == "BUILD: Wooden wall   3 wood (20), 3 nails (1)   facing 0°", "and the title reads the same")
+	# The card.
+	var c = BuildCard.new()
+	main.hud.add_child(c)
+	c.set_process(false)
+	c.base_y = -116.0
+	c.step(0.016)
+	check(c.modulate.a == 0.0, "no build mode, no card")
+	var status := "BUILD: Wooden wall   3 wood (20), 3 nails (20)   facing 0°\n[LMB] build  [R] turn 90°  [Z/X] turn 90°  [Wheel/1-9] piece  [T] building manual  [G] move  [RMB] undo"
+	c.set_status(status)
+	check(c.title_text().begins_with("BUILD: Wooden wall") and c.info.is_empty() and c.keys.size() == 7, "the card splits title and keys (%d keys)" % c.keys.size())
+	c.step(0.05)
+	check(c.modulate.a > 0.0 and c.modulate.a < 1.0 and c.offset_top > -116.0, "it fades in from a little lower (a %.2f, y %.1f)" % [c.modulate.a, c.offset_top])
+	c.step(BuildCard.IN_TIME)
+	check(c.modulate.a == 1.0 and is_equal_approx(c.offset_top, -116.0) and c.scale.x == 1.0, "and settles above the hotbar")
+	var h0: float = c.box.y
+	c.set_status(status.replace("facing 0°", "facing 0°\nSomething is in the way"), "Something is in the way")
+	check(c.info == ["Something is in the way"] and c.shake > 0.0 and c.swap == 0.0, "the reason shows up with a shake, same piece no title fade")
+	c.step(0.05)
+	check(absf(c.shake_offset()) > 0.0 and c.box.y > h0 and c.box.y < c.content_size().y, "it shakes, and the card grows towards its new height (%.0f -> %.0f)" % [h0, c.box.y])
+	for i in 30:
+		c.step(0.016)
+	check(c.shake_offset() == 0.0 and is_equal_approx(c.box.y, c.content_size().y), "then settles")
+	c.set_status(status.replace("facing 0°", "facing 90°"))
+	check(c.swap == 0.0 and c.info.is_empty(), "turning the piece is not a new piece")
+	c.set_status(status.replace("Wooden wall", "Wooden floor"))
+	check(c.swap > 0.0, "a new piece fades its title up")
+	c.step(BuildCard.SWAP_TIME * 0.4)
+	check(c.title_pop() > 1.0, "with a small pop (%.3f)" % c.title_pop())
+	c.step(BuildCard.SWAP_TIME)
+	check(c.title_pop() == 1.0, "that settles")
+	c.press("z")
+	check(c.is_pressed("Z/X") and not c.is_pressed("R"), "Z pushes the Z/X cap down, and only that")
+	c.step(BuildCard.PRESS_TIME + 0.01)
+	check(not c.is_pressed("Z/X"), "and it comes back up")
+	c.max_width = 300.0
+	c._use(c.text)
+	c.max_width = 300.0
+	c._rows = Caps.layout(font, c.keys, 300.0, BuildCard.SIZES)
+	check(c.key_rows() >= 3, "on a narrow screen the keys wrap (%d rows)" % c.key_rows())
+	c.set_status("")
+	c.step(0.05)
+	check(c.modulate.a > 0.0 and c._drawn != "", "closing build mode fades the card out with its words")
+	c.step(BuildCard.IN_TIME)
+	check(c.modulate.a == 0.0 and c._drawn == "", "and it's gone")
+	c.queue_free()
+	# The HUD uses it, keeping it clear of the sides.
+	main.hud.set_build(status, "")
+	check(main.hud.build_card.text == status and main.hud.build_card.get_script() == BuildCard, "the HUD's build line is the card")
+	check(main.hud.build_card.max_width <= main.hud.get_viewport().get_visible_rect().size.x - BuildCard.SIDE_ROOM * 2.0 + 0.5 or main.hud.build_card.max_width == BuildCard.MIN_WIDTH, "and fits between the need bars and the feed")
+	main.hud.set_build("")
+	# The controls strip.
+	var s = Strip.new()
+	main.hud.add_child(s)
+	s.set_process(false)
+	s.show_keys(main.hud.HELP_KEYS, 5.0)
+	s.width = 600.0
+	s.relayout()
+	check(s.chips.size() == 16 and s.row_count() >= 2, "the controls help wraps on a narrow screen (%d rows)" % s.row_count())
+	var widest := 0.0
+	for w in s._rows.widths:
+		widest = maxf(widest, w)
+	check(widest <= 600.0, "every row fits (%.0f px)" % widest)
+	s.step(0.05)
+	check(s.chip_alpha(0) > 0.0 and s.chip_alpha(15) == 0.0, "the chips come in one after another")
+	s.step(1.0)
+	check(s.chip_alpha(15) == 1.0, "until all are in")
+	s.step(3.5)
+	check(s.chip_alpha(0) < 0.5 and s.visible, "it fades at the end of its time")
+	s.step(1.0)
+	s.step(0.01)
+	check(not s.visible, "and goes")
+	s.queue_free()
+	check(main.hud.help.get_script() == Strip, "the HUD's controls help is the strip")
 
 
 ## v2.23: item categories, resources kept off the hotbar, the inventory

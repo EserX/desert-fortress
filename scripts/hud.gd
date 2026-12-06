@@ -9,6 +9,11 @@ const GuideBeep = preload("res://scripts/guide_beep.gd")
 const NeedBar = preload("res://scripts/need_bar.gd")
 const PickupFeed = preload("res://scripts/pickup_feed.gd")
 const PromptCard = preload("res://scripts/prompt_card.gd")
+const BuildCard = preload("res://scripts/build_card.gd")
+const KeyStrip = preload("res://scripts/key_strip.gd")
+## v2.23.6: the controls help shown for the first seconds of a game, as key caps.
+const HELP_KEYS := "[WASD] move  [Shift] sprint  [Space] jump  [Ctrl] crouch  [E] use  [LMB] attack  [RMB] aim  [R] reload  [Tab] gear  [I] resources  [Q] drop  [F] eat  [M] map  [J] status  [B] build  [F5] save"
+const HELP_TIME := 12.0
 const DIRS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 
 var player: Node
@@ -16,7 +21,7 @@ var base_position := Vector3.ZERO
 var compass: Label
 var base_label: Label
 var stamina_bar: ProgressBar
-var help: Label
+var help: Control  # KeyStrip (v2.23.6: key caps that wrap to the screen)
 var clock: Label
 var banner: Label
 var day_night  # DayNight
@@ -49,7 +54,7 @@ var survival  # Survival
 var _need_bars: Array = []  # NeedBar (v2.23.1: a trail on a loss, a shine on a gain)
 var _needs_snapped := false
 var heat_label: Label
-var build_label: Label
+var build_card: Control  # BuildCard (v2.23.6: build mode as a card with key caps)
 var hotbar: HBoxContainer
 var _hotbar_icons: Array = []
 var _hotbar_panels: Array[Panel] = []
@@ -78,7 +83,6 @@ var _guide_last: Dictionary = {}  # v2.9.13: the piece the line named last ({} b
 var _guide_seen: Dictionary = {}  # v2.9.14: spots the guide has listed (base_status.count_fixed())
 var guide_fixed := 0              # v2.9.14: pieces fixed since the guide started
 var guide_kind := ""              # v2.9.17: "spare" while K guides you to the spare sprinklers, else ""
-var _help_time := 12.0
 
 
 func _ready() -> void:
@@ -199,10 +203,12 @@ func _ready() -> void:
 	stamina_bar.add_theme_stylebox_override("fill", fill)
 	root.add_child(stamina_bar)
 
-	help = _label("WASD move  Shift sprint  Space jump  Ctrl crouch  E use  LMB attack  RMB aim  R reload  Tab gear  I resources  Q drop  F eat  M map  J status  B build  F5 save  Esc menu", 16)
+	help = KeyStrip.new()
 	help.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	help.position = Vector2(20, -36)
+	help.position = Vector2(KeyStrip.MARGIN, -8)
+	help.size = Vector2.ZERO
 	root.add_child(help)
+	help.show_keys(HELP_KEYS, HELP_TIME)
 
 	clock = _label("Day 1  09:00", 20)
 	clock.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -226,18 +232,10 @@ func _ready() -> void:
 	_build_hotbar(root)
 	_build_needs(root)
 
-	build_label = _label("", 18)
-	build_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	build_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Grows upwards from just above the hotbar, however many lines it has.
-	build_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	build_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	build_label.offset_left = -640
-	build_label.offset_right = 640
-	build_label.offset_top = -170
-	build_label.offset_bottom = -116
-	build_label.add_theme_color_override("font_color", Color(0.75, 1.0, 0.75))
-	root.add_child(build_label)
+	build_card = BuildCard.new()
+	build_card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	build_card.base_y = -116.0  # its bottom edge just above the hotbar; it grows upwards
+	root.add_child(build_card)
 
 	banner = _label("", 34)
 	banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -334,9 +332,6 @@ func _process(delta: float) -> void:
 		_summary_time -= delta
 		summary.modulate.a = clampf(minf(_summary_time, 10.0 - _summary_time) * 2.0, 0.0, 1.0)
 		summary.visible = _summary_time > 0.0
-	if _help_time > 0.0:
-		_help_time -= delta
-		help.modulate.a = clampf(_help_time / 2.0, 0.0, 1.0)
 
 
 const WARNING_TIME := 12.0
@@ -623,6 +618,17 @@ func step_hotbar(delta: float) -> void:
 		var s: float = _slot_scale[i] + SLOT_POP * sin(pop * PI) * pop
 		_hotbar_panels[i].scale = Vector2(s, s)
 		_hotbar_panels[i].z_index = 1 if i == inventory.selected else 0
+
+
+## v2.23.6: build mode's status on the build card ("" hides it); `why` is the
+## reason you can't build here, drawn in red.
+func set_build(text: String, why: String = "") -> void:
+	build_card.set_status(text, why)
+	if text == "":
+		return
+	for pair in [["rotate", "R"], ["turn_left", "Z"], ["turn_right", "X"], ["move_piece", "G"], ["build_menu", "T"]]:
+		if Input.is_action_just_pressed(pair[0]):
+			build_card.press(pair[1])
 
 
 func set_prompt(text: String) -> void:

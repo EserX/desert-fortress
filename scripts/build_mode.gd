@@ -769,7 +769,7 @@ func try_remove() -> String:
 ## Keys while building, for the HUD.
 func keys_text() -> String:
 	if prefab_mode:
-		return "[LMB] lay blueprint  [R/Z/X] turn  [Wheel] building  [T] blueprint menu  [G] material  [E at a blueprint] build it  [RMB on it] scrap it"
+		return "[LMB] lay blueprint  [R/Z/X] turn  [Wheel] building  [T] blueprint menu  [G] material  [E] build a blueprint  [RMB] scrap one"
 	return "[LMB] build (drag: a line)  [R] turn 90°  [Z/X] turn %s  [Wheel/1-9] piece  [T] building manual  [G] move  [RMB] undo" % ("15°" if current_type() in Building.FREE_TURN else "90°")
 
 
@@ -781,8 +781,8 @@ func status_text() -> String:
 		var parts: Array = []
 		for item in cost:
 			parts.append("%d %s" % [cost[item], Items.display_name(item).to_lower()])
-		var pl := "BUILDING: %s in %s   (%d pieces: %s)   facing %d°" % [Prefabs.display_name(id), Building.TIER_NAMES[prefab_tier],
-			Prefabs.entries(id).size(), ", ".join(parts), dir * 90]
+		var pl := "BUILDING: %s in %s   facing %d°\n%d pieces: %s" % [Prefabs.display_name(id), Building.TIER_NAMES[prefab_tier],
+			dir * 90, Prefabs.entries(id).size(), ", ".join(parts)]
 		pl += "\n" + (reason if not can_build and reason != "" else "Left click lays the blueprint for free, then E at it builds it piece by piece")
 		return pl + "\n" + keys_text()
 	var type := current_type()

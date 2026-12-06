@@ -48,6 +48,7 @@ var shots := [
 	{"name": "11_death", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 13.0, "death": true},
 	{"name": "12_map", "pos": Vector3(20, 0, 40), "yaw": 0.9, "pitch": 0.0, "hour": 9.0, "map": true},
 	{"name": "13_build", "pos": Vector3(13, 0, 20), "yaw": 0.55, "pitch": -0.2, "hour": 15.5, "build": true},
+	{"name": "13b_build_card", "pos": Vector3(13, 0, 20), "yaw": 0.55, "pitch": -0.2, "hour": 15.5, "build": true, "build_press": true},  # v2.23.6: Z/X cap down, nails short
 	{"name": "14_tiers", "pos": Vector3(7, 0, 16.5), "yaw": 0.0, "pitch": -0.1, "hour": 10.0, "tiers": true},
 	{"name": "14b_materials", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.22, "hour": 16.3, "materials": 0},  # v2.16
 	{"name": "14d_impacts", "pos": Vector3(8.5, 0, 17.0), "yaw": 0.3, "pitch": -0.22, "hour": 16.3, "materials": 0, "impacts": true},  # v2.20.1
@@ -246,6 +247,8 @@ func _process(_d: float) -> bool:
 		_corpses_sample(p)
 		_wait_left = float(s.get("wait", 0.0))
 	if frame % 20 == 0:
+		if not main.hud.build_card.is_processing():  # 13b_build_card held the card still
+			main.hud.build_card.set_process(true)
 		if not main.hud.prompt.is_processing():  # 09b_prompt_press held the prompt still
 			main.hud.prompt.set_process(true)
 		if not main.hud.pickups.is_processing():  # 10g_pickups held the feed still
@@ -706,6 +709,12 @@ func _process(_d: float) -> bool:
 		_hud_motion_sample()
 	elif frame % 20 == 14 and shots[idx].get("pickups", false):
 		_pickups_sample()
+	elif frame % 20 == 14 and shots[idx].get("build_press", false):
+		main.inventory.remove("nails", main.inventory.count_of("nails") - 1)  # v2.23.6: one nail, so the cost shows red
+		main.hud.set_build(main.build_mode.status_text(), main.build_mode.reason if not main.build_mode.can_build else "")
+		main.hud.build_card.press("Z")  # held still so the cap is down in the picture
+		main.hud.build_card.step(0.04)
+		main.hud.build_card.set_process(false)
 	elif frame % 20 == 14 and shots[idx].get("prompt_press", false):
 		main.hud.prompt.press("E")  # v2.23.3: held still so the cap is down in the picture
 		main.hud.prompt.step(0.04)

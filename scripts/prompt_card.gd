@@ -9,6 +9,8 @@ extends Control
 ## the card pushes its cap down for a moment. Animated in step() from
 ## _process (no tweens), so tests can drive it frame by frame.
 
+const KeyCaps = preload("res://scripts/key_caps.gd")
+
 const FONT_SIZE := 19
 const CAP_FONT := 15
 const LINE_H := 30.0
@@ -22,9 +24,6 @@ const SWAP_TIME := 0.16      # s for new words to fade up after a swap
 const PRESS_TIME := 0.16     # s a pressed cap stays down
 const WIDTH_RATE := 24.0     # how fast the card glides to a new width (1/s)
 const MAX_WIDTH := 1100.0    # longer lines are cut with "…"
-
-## A key in brackets: [E], [LMB], [Z/X], [Wheel/1-9] (no spaces, short).
-static var _key_re: RegEx
 
 ## The prompt asked for now ("" when there is none). What is drawn may still
 ## be the old words while the card fades out.
@@ -43,22 +42,9 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## Splits one line into plain words and keys: "[E] Open gate" is
-## [{key: true, s: "E"}, {key: false, s: " Open gate"}].
+## Splits one line into plain words and keys (key_caps.gd does it).
 static func parse_line(line: String) -> Array:
-	if _key_re == null:
-		_key_re = RegEx.new()
-		_key_re.compile("\\[([^\\[\\]\\s]{1,12})\\]")
-	var out: Array = []
-	var at := 0
-	for m in _key_re.search_all(line):
-		if m.get_start() > at:
-			out.append({"key": false, "s": line.substr(at, m.get_start() - at)})
-		out.append({"key": true, "s": m.get_string(1)})
-		at = m.get_end()
-	if at < line.length():
-		out.append({"key": false, "s": line.substr(at)})
-	return out
+	return KeyCaps.parse_line(line)
 
 
 ## The prompt with its numbers taken out: two prompts with the same shape are
@@ -250,19 +236,7 @@ func _draw() -> void:
 			x += w
 
 
-## A key cap: a light top over a darker edge; pushed down, it sinks onto the
-## edge and glows a little.
+## A key cap (key_caps.gd draws it), pushed down for a moment after a press.
 func _draw_cap(font: Font, key: String, r: Rect2, fade: float) -> void:
 	var down: float = clampf(_press.get(key.to_upper(), 0.0) / PRESS_TIME, 0.0, 1.0)
-	var sink := 3.0 * down
-	var edge := StyleBoxFlat.new()
-	edge.bg_color = Color(0.42, 0.3, 0.16, 0.95 * fade)
-	edge.set_corner_radius_all(4)
-	draw_style_box(edge, Rect2(r.position + Vector2(0, 1), r.size))
-	var top := StyleBoxFlat.new()
-	top.bg_color = Color(0.96, 0.88, 0.7, fade).lerp(Color(1.0, 0.8, 0.35, fade), down)
-	top.set_corner_radius_all(4)
-	draw_style_box(top, Rect2(r.position + Vector2(0, -2.0 + sink), r.size - Vector2(0, 1)))
-	var tw := font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, CAP_FONT).x
-	var p := Vector2(r.position.x + (r.size.x - tw) * 0.5, r.position.y + r.size.y * 0.5 + CAP_FONT * 0.36 - 2.0 + sink)
-	draw_string(font, p, key, HORIZONTAL_ALIGNMENT_LEFT, -1, CAP_FONT, Color(0.2, 0.12, 0.05, fade))
+	KeyCaps.draw_cap(self, font, key, r, CAP_FONT, fade, down)

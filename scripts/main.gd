@@ -682,7 +682,7 @@ func _process(delta: float) -> void:
 					build_mode.select(i)
 				else:
 					select_hotbar(i)
-		hud.build_label.text = build_mode.status_text() if build_mode.active else ""
+		hud.set_build(build_mode.status_text() if build_mode.active else "", build_mode.reason if build_mode.active and not build_mode.can_build else "")
 		base_zone.set_highlight(build_mode.active)
 		oases.set_highlight(build_mode.active)
 		var held: Dictionary = inventory.selected_stack()

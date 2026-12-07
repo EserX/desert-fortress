@@ -47,6 +47,7 @@ var shots := [
 	{"name": "10b_backpack", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 10.0, "inventory": true, "backpack": 2},
 	{"name": "11_death", "pos": Vector3(0, 0, 9), "yaw": 0.6, "pitch": -0.05, "hour": 13.0, "death": true},
 	{"name": "12_map", "pos": Vector3(20, 0, 40), "yaw": 0.9, "pitch": 0.0, "hour": 9.0, "map": true},
+	{"name": "12b_map_glide", "pos": Vector3(20, 0, 40), "yaw": 0.9, "pitch": 0.0, "hour": 9.0, "map": true, "map_glide": true},  # v2.23.7: part way from x1 to x4, the ring round you
 	{"name": "13_build", "pos": Vector3(13, 0, 20), "yaw": 0.55, "pitch": -0.2, "hour": 15.5, "build": true},
 	{"name": "13b_build_card", "pos": Vector3(13, 0, 20), "yaw": 0.55, "pitch": -0.2, "hour": 15.5, "build": true, "build_press": true},  # v2.23.6: Z/X cap down, nails short
 	{"name": "14_tiers", "pos": Vector3(7, 0, 16.5), "yaw": 0.0, "pitch": -0.1, "hour": 10.0, "tiers": true},
@@ -251,6 +252,8 @@ func _process(_d: float) -> bool:
 			main.hud.build_card.set_process(true)
 		if not main.hud.prompt.is_processing():  # 09b_prompt_press held the prompt still
 			main.hud.prompt.set_process(true)
+		if not main.map_ui.is_processing():  # 12b_map_glide held the map still
+			main.map_ui.set_process(true)
 		if not main.hud.pickups.is_processing():  # 10g_pickups held the feed still
 			main.hud.pickups.set_process(true)
 		if not main.hud.is_processing():  # 10f_hud_motion held the HUD still for its picture
@@ -316,6 +319,7 @@ func _process(_d: float) -> bool:
 			main.map_ui.focus = s.get("map_focus", -1)  # v2.9.16: centred on an outpost
 			if not main.map_ui.is_open():
 				main.map_ui.toggle()
+				main.map_ui.settle()  # v2.23.7: no fade or glide in the picture
 		elif main.map_ui.is_open():
 			main.map_ui.toggle()
 		if s.get("tiers", false):
@@ -564,6 +568,7 @@ func _process(_d: float) -> bool:
 							break
 				if not main.map_ui.is_open():
 					main.map_ui.toggle()
+					main.map_ui.settle()  # v2.23.7: no fade or glide in the picture
 			if s.get("top_up", false):  # v2.9.5: L on the page loads the turrets (30 rounds: not enough), v2.9.6: and fuels the generators (2 cans)
 				main.inventory.remove("ammo_9mm", main.inventory.count_of("ammo_9mm"))
 				main.inventory.remove("fuel", main.inventory.count_of("fuel"))
@@ -688,6 +693,7 @@ func _process(_d: float) -> bool:
 				m.set_physics_process(false)
 			if not main.map_ui.is_open():
 				main.map_ui.toggle()
+				main.map_ui.settle()  # v2.23.7: no fade or glide in the picture
 		_apply_preset(s)
 		if s.get("menu", false):
 			main.pause_menu.open()
@@ -715,6 +721,14 @@ func _process(_d: float) -> bool:
 		main.hud.build_card.press("Z")  # held still so the cap is down in the picture
 		main.hud.build_card.step(0.04)
 		main.hud.build_card.set_process(false)
+	elif frame % 20 == 14 and shots[idx].get("map_glide", false):
+		var mu = main.map_ui  # v2.23.7: held still part way through a zoom glide
+		mu.zoom = 4.0
+		mu.shown_zoom = 2.2
+		mu.pulse = mu.PULSE_TIME * 0.45
+		mu.step(0.0)
+		mu.set_process(false)
+		mu._canvas.queue_redraw()
 	elif frame % 20 == 14 and shots[idx].get("prompt_press", false):
 		main.hud.prompt.press("E")  # v2.23.3: held still so the cap is down in the picture
 		main.hud.prompt.step(0.04)

@@ -89,6 +89,7 @@ func _test_loot() -> void:
 	_test_prompt_card()
 	_test_build_card()
 	_test_menu_motion()
+	_test_map_motion()
 	# Same seed and id always roll the same loot.
 	var Items = load("res://scripts/items.gd")
 	var r1 := RandomNumberGenerator.new()
@@ -370,6 +371,89 @@ func _test_prompt_card() -> void:
 	main.hud.set_prompt("[E] Open storage chest")
 	check(main.hud.prompt.text == "[E] Open storage chest" and main.hud.prompt.get_script() == Card, "the HUD prompt is a card")
 	main.hud.set_prompt("")
+
+
+## v2.23.7: the map fades and pops in, fades out, glides between zooms and
+## focus, and has a legend card with drawn symbols and key caps.
+func _test_map_motion() -> void:
+	var MapUI = load("res://scripts/map_ui.gd")
+	var ui = main.map_ui
+	var was_open: bool = ui.is_open()
+	if ui.is_open():
+		ui.toggle()
+	ui.settle()
+	ui.set_process(false)
+	ui.zoom = 1.0
+	ui.focus = -1
+	check(not ui.is_open() and not ui.is_shown(), "the map starts closed")
+	ui.toggle()
+	check(ui.is_open() and ui.is_shown() and ui._root.modulate.a == 0.0 and is_equal_approx(ui._canvas.scale.x, MapUI.POP_FROM), "it opens clear and a little small")
+	var top := 0.0
+	var faded_up := true
+	var last_a := 0.0
+	for i in 25:
+		ui.step(0.016)
+		top = maxf(top, ui._canvas.scale.x)
+		faded_up = faded_up and ui._root.modulate.a >= last_a
+		last_a = ui._root.modulate.a
+	check(faded_up and ui._root.modulate.a == 1.0, "it fades up to full")
+	check(top > 1.0 and top < 1.03 and is_equal_approx(ui._canvas.scale.x, 1.0), "it grows past full size a touch and settles (%.3f)" % top)
+	# The zoom glides: the marks are worked out at the new zoom at once, drawn at the old one.
+	var p := Vector3(30, 0, -20)
+	var s1: float = ui.map_scale()
+	var before: Vector2 = ui.view_transform() * ui.to_map(p)
+	ui.zoom_step(1)
+	check(ui.zoom == 2.0 and is_equal_approx(ui.map_scale(), s1 * 2.0) and ui.gliding(), "a zoom step sets the new zoom and starts a glide")
+	var now: Vector2 = ui.view_transform() * ui.to_map(p)
+	check(now.distance_to(before) < 0.01, "nothing jumps when the zoom changes")
+	ui.step(0.05)
+	check(ui.shown_zoom > 1.0 and ui.shown_zoom < 2.0, "a moment later it is part way (x%.2f)" % ui.shown_zoom)
+	for i in 60:
+		ui.step(0.016)
+	check(ui.shown_zoom == 2.0 and not ui.gliding() and ui.view_transform().is_equal_approx(Transform2D.IDENTITY), "then it settles on x2 and draws as it is")
+	# The focus glides too.
+	ui.shown_centre = Vector3(40, 0, 10)
+	check((ui.view_transform() * ui.to_map(Vector3(40, 0, 10))).distance_to(ui._canvas.size * 0.5) < 0.01, "while the focus glides, the old centre stays in the middle")
+	for i in 60:
+		ui.step(0.016)
+	check(ui.shown_centre == ui.centre(), "and it glides home to the base")
+	ui.zoom = 1.0
+	ui.settle()
+	# The legend and the keys.
+	var rows: Array = ui.legend_rows()
+	var kinds: Array = rows.map(func(r): return r[0])
+	check(kinds.has("wreck") and kinds.has("you") and kinds.has("stuck") and kinds.has("zone"), "the legend has a symbol row for wrecks, you, stuck pieces and the build zone (%d rows)" % rows.size())
+	check(ui.ignored.is_empty() == not kinds.has("ignored"), "the skipped row only while something is skipped")
+	var keys: String = ui.key_line()
+	check(keys.begins_with("[Wheel] zoom") and keys.ends_with("[M] close") and keys.contains("[O]") == not ui.outposts().is_empty(), "the keys: " + keys)
+	var font: Font = ThemeDB.fallback_font
+	var long_keys: Array = load("res://scripts/key_caps.gd").chips("[Wheel] zoom  [O] outposts  [K] guide to spare  [J] base status  [M] close")
+	var lay: Dictionary = load("res://scripts/key_caps.gd").layout(font, long_keys, MapUI.CARD_W - MapUI.CARD_PAD * 2.0, MapUI.KEY_SIZES)
+	var h: float = MapUI.legend_height(rows.size() + (0 if kinds.has("ignored") else 1), lay.rows.size())
+	check(MapUI.CARD_TOP + h <= 700.0, "the legend card with every row and key fits a 720 px high screen (ends at %d)" % int(MapUI.CARD_TOP + h))
+	check(MapUI.count_of("   Shade  3 / 20") == [3, 20] and MapUI.count_of("Livable base: 23 / 100") == [23, 100], "counts are read for the little bars")
+	check(MapUI.count_of("Green: 0.30% of the desert").is_empty() and MapUI.count_of("odd 0 / 0").is_empty(), "lines with no count get no bar")
+	# Closing fades out and then hides.
+	ui.toggle()
+	check(not ui.is_open() and ui.is_shown(), "closing: it is closed at once but still fading")
+	ui.step(0.07)
+	check(ui._root.modulate.a > 0.0 and ui._root.modulate.a < 1.0 and ui._canvas.scale.x < 1.0, "part way out, a little smaller")
+	ui.toggle()
+	check(ui.is_open() and ui._root.modulate.a > 0.0, "opened again while fading out, it comes back from where it was")
+	ui.toggle()
+	for i in 20:
+		ui.step(0.016)
+	check(not ui.is_shown() and ui._root.modulate.a == 0.0, "then it is gone")
+	ui.toggle()
+	ui.settle()
+	check(ui._root.modulate.a == 1.0 and ui._canvas.scale.x == 1.0, "settle() shows it in place at once")
+	ui.toggle()
+	ui.settle()
+	check(not ui.is_shown(), "and closes it at once")
+	if was_open:  # leave it as the tests before found it
+		ui.toggle()
+		ui.settle()
+	ui.set_process(true)
 
 
 ## v2.23.6: key help as key caps: the shared splitting into chips, the build

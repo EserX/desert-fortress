@@ -2,7 +2,7 @@
 
 A 3D low-poly survival and fortress-defence game for Linux, made with Godot 4.5. Scavenge the desert by day, build and arm a fortress around the flag, and survive a bigger mutant wave every night. Each night pays cash you spend at the shop terminal on supplies, weapons, drone deliveries and base upgrades. Now also: turning the desert green from a main well at the centre, farming it and selling the harvest at the market, and hunting the animals the green land draws in (by night the water draws the mutants); claiming hidden oases as outposts, and green milestones that end with the rain coming back (then free play). A peaceful mode leaves out the mutants altogether.
 
-**Current version: v2.23.6.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
+**Current version: v2.23.7.** See [ROADMAP.md](ROADMAP.md) for the plan and [DEVLOG.md](DEVLOG.md) for what changed in each update.
 
 ## Play (Linux Mint)
 
@@ -34,7 +34,7 @@ If `git pull` complains about untracked `.uid` files, they are safe to delete.
 
 **Inventory.** **Tab** opens your inventory on the **Weapons & tools** page, **I** on the **Resources** page; the tabs along the top switch between Weapons & tools (with ammo), Supplies (food, drink, medicine, seeds, backpacks), Resources (building and crafting materials) and All. The top row is the **hotbar** (keys 1–9): only weapons, tools and supplies go there (and a stone, to throw); resources always go in your pockets below it, so picking up wood never pushes your gun off the hotbar. Every item has a drawn icon with a coloured stripe for its kind (red weapons, blue tools, orange ammo, green supplies, sand resources). **Sort pockets** merges stacks and sorts them by kind. Old saves with resources on the hotbar move them into the pockets when they load.
 
-**Your first day.** You start by the flag with a hammer and a rusty pipe. First search the three brown **starter crates** stacked beside the flag (between it and the main well) with **E**: a one-time kit of 6 wood, 8 nails, 2 cloth, 2 water bottles and 2 cans of food (they never refill). Walk out to the car wrecks and ruins, and search gloveboxes, trunks and crates with **E** for wood, scrap, nails, cloth, food and water. Press **M** for the map. Come back before dark.
+**Your first day.** You start by the flag with a hammer and a rusty pipe. First search the three brown **starter crates** stacked beside the flag (between it and the main well) with **E**: a one-time kit of 6 wood, 8 nails, 2 cloth, 2 water bottles and 2 cans of food (they never refill). Walk out to the car wrecks and ruins, and search gloveboxes, trunks and crates with **E** for wood, scrap, nails, cloth, food and water. Press **M** for the map: the card on its left shows what every mark means and which keys work there. Come back before dark.
 
 **Survival.** Health, food and water are in the bottom left. When a bar drops, the part you just lost stays as a pale strip for a moment and then drains away, so you can see how big a hit was; a bar that goes up fills smoothly with a short shine. The midday sun (11:00–16:00) makes you thirsty faster unless you stand in shade. Eat and drink with **F** from the hotbar. When you die you wake up at the flag with your items.
 

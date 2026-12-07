@@ -44,6 +44,47 @@ var _spare := SpareWater.new()
 ## v2.9.17: what K on the map last said ("" once the map closes).
 var guide_note := ""
 
+## v2.23.7: motion. The map fades in and grows from 94% with a small overshoot
+## when it opens, fades out (keeping its picture) when it closes, and the zoom
+## and the outpost focus glide instead of jumping. Animated by hand in step()
+## so tests can drive it frame by frame. `zoom` and centre() stay the targets
+## (to_map() and map_scale() use them); the glide is a draw transform.
+const KeyCaps = preload("res://scripts/key_caps.gd")
+const OPEN_TIME := 0.18     # s to fade in
+const CLOSE_TIME := 0.14    # s to fade out
+const POP_TIME := 0.28      # s for the open pop to settle
+const POP_FROM := 0.94      # size it opens from
+const GLIDE_RATE := 14.0    # how fast zoom and focus glide (1/s)
+const PULSE_TIME := 1.6     # s between rings round your arrow
+const DIM := Color(0.05, 0.03, 0.02, 0.62)
+var _open := false
+var vis := 0.0              # 0..1: how far the map has faded in
+var open_age := 0.0         # s since it opened
+var shown_zoom := 1.0       # the zoom drawn now (glides to `zoom`)
+var shown_centre := Vector3.ZERO  # the centre drawn now (glides to centre())
+var pulse := 0.0            # s, for the ring round your arrow and the wave dots
+
+## v2.23.7: the legend card on the left (symbols drawn like on the map) with
+## the keys as key caps under a rule, and the LAND / GOALS cards on the right.
+const CARD_X := 20.0
+const CARD_TOP := 92.0
+const CARD_W := 292.0
+const CARD_PAD := 12.0
+const HEAD_H := 34.0        # the "MAP" title and the zoom pips
+const ROW_H := 19.0         # one legend row
+const ROW_FONT := 14
+const KEY_ROW_H := 25.0
+const KEY_SIZES := {"font": 13, "cap_font": 12, "cap_h": 18.0, "cap_pad": 5.0, "gap": 10.0, "space": 4.0}
+const CARD_BG := Color(0.08, 0.05, 0.03, 0.94)
+const CARD_EDGE := Color(0.95, 0.66, 0.25, 0.85)
+const CREAM := Color(1, 0.95, 0.85)
+const SOFT := Color(0.85, 0.8, 0.7)
+const DONE := Color(0.6, 1.0, 0.5)
+const WAVE := Color(0.85, 0.1, 0.05)
+const YOU := Color(0.1, 0.3, 0.9)
+const ZONE := Color(0.8, 0.15, 0.1, 0.5)
+static var _count_re: RegEx  # "Shade  3 / 20" for the little bars
+
 
 func _ready() -> void:
 	layer = 8
@@ -52,7 +93,7 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.03, 0.02, 0.5)
+	dim.color = DIM
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(dim)
@@ -65,24 +106,105 @@ func _ready() -> void:
 
 
 func is_open() -> bool:
+	return _open
+
+
+## True while the map is on screen, also while it fades out after closing.
+func is_shown() -> bool:
 	return _root.visible
 
 
 func toggle() -> void:
-	_root.visible = not _root.visible
+	_open = not _open
 	guide_note = ""
-	if _root.visible and main and main.get("base_status_ui") and main.base_status_ui.is_open():
+	if _open and main and main.get("base_status_ui") and main.base_status_ui.is_open():
 		main.base_status_ui.toggle()  # v2.9: one full-screen page at a time
-	if _root.visible:
+	if _open:
+		if not _root.visible:
+			vis = 0.0
+		_root.visible = true
+		open_age = 0.0
+		shown_zoom = zoom
+		shown_centre = centre()
 		refresh_problems()
+	_apply_motion()
+
+
+## Jumps every animation to where it is going (for pictures and tests).
+func settle() -> void:
+	vis = 1.0 if _open else 0.0
+	open_age = POP_TIME
+	shown_zoom = zoom
+	shown_centre = centre()
+	if not _open:
+		_root.visible = false
+	_apply_motion()
 
 
 func _process(d: float) -> void:
+	if _root.visible:
+		step(d)
 	if is_open():
 		_problem_t -= d
 		if _problem_t <= 0.0:
 			refresh_problems()
+	if _root.visible:
 		_canvas.queue_redraw()
+
+
+## One frame of motion: fade, the open pop, the zoom and focus glides.
+func step(d: float) -> void:
+	if _open:
+		vis = minf(1.0, vis + d / OPEN_TIME)
+		open_age += d
+	else:
+		vis = maxf(0.0, vis - d / CLOSE_TIME)
+		if vis <= 0.0:
+			_root.visible = false
+	pulse = fmod(pulse + d, PULSE_TIME * 10.0)
+	var k := 1.0 - exp(-GLIDE_RATE * d)
+	var target := zoom
+	shown_zoom = exp(lerpf(log(maxf(shown_zoom, 0.01)), log(target), k))
+	if absf(shown_zoom - target) < target * 0.002:
+		shown_zoom = target
+	var to := centre()
+	shown_centre = shown_centre.lerp(to, k)
+	if shown_centre.distance_to(to) < 0.05:
+		shown_centre = to
+	_apply_motion()
+
+
+## The size the map is drawn at for the open pop (or the fade out).
+func open_scale() -> float:
+	if not _open:
+		return 0.97 + 0.03 * vis
+	var t := clampf(open_age / POP_TIME, 0.0, 1.0)
+	var u := t - 1.0
+	var back := 1.0 + 3.5 * u * u * u + 2.5 * u * u  # eases out past 1 (about 19%) and back
+	return POP_FROM + (1.0 - POP_FROM) * back
+
+
+func _apply_motion() -> void:
+	if _root == null:
+		return
+	_root.modulate.a = vis * vis * (3.0 - 2.0 * vis)
+	_canvas.pivot_offset = _canvas.size * 0.5
+	_canvas.scale = Vector2.ONE * open_scale()
+
+
+## True while the zoom or the focus is still gliding.
+func gliding() -> bool:
+	return shown_zoom != zoom or shown_centre != centre()
+
+
+## The draw transform that shows the map at the gliding zoom and centre while
+## the marks are worked out at the target ones: x' = pos + x * k.
+func view_transform() -> Transform2D:
+	var c := _canvas.size * 0.5
+	var k := shown_zoom / zoom
+	var dc := centre() - shown_centre
+	var off := Vector2(dc.x, dc.z) * map_scale() * k
+	return Transform2D(0.0, Vector2(k, k), 0.0, c * (1.0 - k) + off)
 
 
 ## Works the red marks out again from the base status lines.
@@ -219,16 +341,18 @@ func _draw_map() -> void:
 	var c := _canvas.size * 0.5
 	var RADIUS_PX := radius_px()
 	var font := ThemeDB.fallback_font
+	var framed := zoom > 1.0 or gliding()
 	_canvas.draw_circle(c, RADIUS_PX + 16.0, MOUNTAIN)
-	if centre() == Vector3.ZERO:
-		_canvas.draw_circle(c, RADIUS_PX, SAND)
-	else:  # v2.9.16: round an outpost the edge of the play area may be in view
+	if framed:
 		_canvas.draw_circle(c, RADIUS_PX, MOUNTAIN)
-		_canvas.draw_circle(to_map(Vector3.ZERO), main.terrain.PLAY_RADIUS * map_scale(), SAND, true, -1.0, false)
+	# v2.23.7: everything on the land is drawn through the glide transform.
+	_canvas.draw_set_transform_matrix(view_transform())
+	# The play area (the whole circle on the base at x1; round an outpost the edge may be in view).
+	_canvas.draw_circle(to_map(Vector3.ZERO), main.terrain.PLAY_RADIUS * map_scale(), SAND)
 	_draw_green()
 	# Base.
 	var b := to_map(Vector3.ZERO)
-	_canvas.draw_rect(Rect2(b - Vector2(7, 7), Vector2(14, 14)), Color(0.8, 0.15, 0.1))
+	_icon("base", b)
 	_canvas.draw_string(font, b + Vector2(10, 5), "Base", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, INK)
 	_draw_water()
 	_draw_spare(font)
@@ -238,20 +362,13 @@ func _draw_map() -> void:
 			continue
 		var p := to_map(place.pos)
 		var left: bool = main.place_has_loot(place)
-		var col := Color(0.6, 0.3, 0.12) if place.kind == "wreck" else Color(0.45, 0.43, 0.4)
-		if not left:
-			col.a = 0.45
-		if place.kind == "wreck":
-			_canvas.draw_rect(Rect2(p - Vector2(7, 4), Vector2(14, 8)), col)
-		else:
-			_canvas.draw_polyline(PackedVector2Array([p + Vector2(-7, -6), p + Vector2(-7, 6), p + Vector2(7, 6)]), col, 3.0)
+		_icon("wreck" if place.kind == "wreck" else "ruin", p, 1.0 if left else 0.45)
 		if left:
-			_canvas.draw_circle(p + Vector2(9, -7), 3.0, Color(0.2, 0.55, 0.15))
+			_icon("loot", p + Vector2(9, -7))
 	# Supply crates.
 	for id in main.loot.supplies:
 		var sp := to_map(main.loot.supplies[id].position)
-		var col := Color(0.25, 0.4, 0.1) if not main.loot.is_opened(id) else Color(0.25, 0.4, 0.1, 0.35)
-		_canvas.draw_rect(Rect2(sp - Vector2(7, 7), Vector2(14, 14)), col)
+		_icon("supply", sp, 1.0 if not main.loot.is_opened(id) else 0.35)
 		_canvas.draw_string(font, sp + Vector2(10, 5), "Supply", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
 	# Oases you've found (v1.18): blue, a purple dot while a nest stands, a ring once claimed.
 	if main.oases:
@@ -261,9 +378,9 @@ func _draw_map() -> void:
 			if not o.found:
 				continue
 			var op := to_map(o.pos)
-			_canvas.draw_circle(op, 6.0, Color(0.2, 0.5, 0.78))
+			_icon("oasis", op)
 			if main.oases.nest_alive(i):
-				_canvas.draw_circle(op + Vector2(8, -7), 4.0, Color(0.45, 0.12, 0.5))
+				_icon("nest", op + Vector2(8, -7))
 			if o.claimed:
 				_canvas.draw_arc(to_map(o.post_pos), main.oases.OUTPOST_R * scale, 0.0, TAU, 32, Color(0.8, 0.15, 0.1, 0.7), 1.5)
 			_canvas.draw_string(font, op + Vector2(10, 14), ("Outpost %d" % (i + 1)) if o.claimed else "Oasis", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
@@ -273,47 +390,208 @@ func _draw_map() -> void:
 			if not main.oil.known(i, main.oases.list):
 				continue
 			var sp2 := to_map(main.oil.seeps[i])
-			_canvas.draw_colored_polygon(PackedVector2Array([sp2 + Vector2(0, -9), sp2 + Vector2(5, 0), sp2 + Vector2(3.5, 4.5), sp2 + Vector2(0, 6), sp2 + Vector2(-3.5, 4.5), sp2 + Vector2(-5, 0)]), Color(0.06, 0.05, 0.05))
+			_icon("oil", sp2)
 			var pumped: bool = main.building.piece_at(main.building.slot_key({"kind": "obj", "cx": int(floor(main.oil.seeps[i].x / 2.0)), "cz": int(floor(main.oil.seeps[i].z / 2.0)), "dir": 0, "level": 0})).get("type", "") == "pumpjack"
 			# Named on the left: oasis, base and supply names sit on the right of their marks.
 			var label := "Oil pump" if pumped else "Oil"
 			var lw: float = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 			_canvas.draw_string(font, sp2 + Vector2(-8.0 - lw, 4), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
-	# During a wave: the mutants coming (the radio picks them up), and a ring
-	# for the build zone.
-	_canvas.draw_arc(b, main.building.zone_radius * map_scale(), 0.0, TAU, 48, Color(0.8, 0.15, 0.1, 0.5), 1.5)
+	# During a wave: the mutants coming (the radio picks them up, beating
+	# softly), and a ring for the build zone.
+	_canvas.draw_arc(b, main.building.zone_radius * map_scale(), 0.0, TAU, 48, ZONE, 1.5)
 	if main.waves and main.waves.active:
+		var beat := 0.75 + 0.25 * sin(pulse * TAU * 1.25)
 		for m in main.waves.hunters():
-			_canvas.draw_circle(to_map(m.global_position), {"brute": 6.0, "behemoth": 8.0}.get(m.type, 4.0), Color(0.85, 0.1, 0.05))
+			var col := WAVE
+			col.a = beat
+			_canvas.draw_circle(to_map(m.global_position), {"brute": 6.0, "behemoth": 8.0}.get(m.type, 4.0), col)
 	_draw_ignored(font)
 	_draw_problems(font)
-	# Zoomed in: cover what spills past the edge with the rim and a dark frame.
-	if zoom > 1.0:
+	# Player arrow, with a ring going out from it now and then (v2.23.7).
+	var pp := to_map(main.player.global_position)
+	var mid := _rim_centre()
+	var rim := _rim_radius()
+	if pp.distance_to(mid) > rim:  # zoomed in and you're off the edge: on the rim
+		pp = mid + (pp - mid).normalized() * rim
+	var fwd3: Vector3 = -main.player.global_transform.basis.z
+	var t := fmod(pulse, PULSE_TIME) / PULSE_TIME
+	var ring := YOU
+	ring.a = 0.55 * (1.0 - t) * (1.0 - t)
+	_canvas.draw_arc(pp, 8.0 + 18.0 * t, 0.0, TAU, 24, ring, 2.0)
+	_draw_arrow(pp, Vector2(fwd3.x, fwd3.z).normalized(), 1.0)
+	_canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
+	# Zoomed in (or gliding): cover what spills past the edge with the rim and a dark frame.
+	if framed:
 		var far := _canvas.size.length()
 		_canvas.draw_arc(c, RADIUS_PX + 8.0, 0.0, TAU, 96, MOUNTAIN, 16.0)
 		_canvas.draw_arc(c, RADIUS_PX + 16.0 + far * 0.5, 0.0, TAU, 96, FRAME, far + 2.0)
-	_canvas.draw_string(font, c + Vector2(-8, -RADIUS_PX - 22), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.95, 0.85))
+	_draw_north(font, c + Vector2(0, -RADIUS_PX - 8.0))
 	_draw_problem_count(font)
 	_draw_spare_count(font)
 	_draw_focus_line(font)
-	# Player arrow.
-	var pp := to_map(main.player.global_position)
-	if pp.distance_to(c) > RADIUS_PX:  # zoomed in and you're off the edge: on the rim
-		pp = c + (pp - c).normalized() * RADIUS_PX
-	var fwd3: Vector3 = -main.player.global_transform.basis.z
-	var f := Vector2(fwd3.x, fwd3.z).normalized()
-	var s := Vector2(-f.y, f.x)
-	_canvas.draw_colored_polygon(PackedVector2Array([pp + f * 12, pp - f * 7 + s * 7, pp - f * 3, pp - f * 7 - s * 7]), Color(0.1, 0.3, 0.9))
-	# Legend.
-	var y := 120.0
-	for line in ["MAP", "Brown block: wreck", "Grey corner: ruin", "Green dot: still has loot", "Green square: supply crate", "Blue: oasis (purple: nest); black drop: oil", "Red dots: tonight's wave", "Blue arrow: you", "Brown to green: your land", "Blue lines: water pipes", "Blue dots: sprinklers", "Blue squares: purifiers", "  (grey: no water, dark: off)", "Teal ring: dew collector", "Yellow ring: spare, others water", "  its squares (G moves it)", "Red !: stuck, needs you (J: why)", "Amber !: generator low for the night", "Grey -: you told the guide to skip it", "Mouse wheel: zoom (x%d)" % int(zoom), "O: zoom on your outposts", "", "J: base status (machines, defences)", "M or Esc closes"]:
-		if line.begins_with("O:") and outposts().is_empty():
-			continue
-		if line.begins_with("Grey -") and ignored.is_empty():
-			continue  # v2.9.20: only while something is ignored (the legend is tall)
-		_canvas.draw_string(font, Vector2(30, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 22 if line == "MAP" else 16, Color(1, 0.95, 0.85))
-		y += 26.0
+	_draw_legend(font)
 	_draw_livable(font)
+
+
+## v2.23.7: one map symbol at `p` (the same drawing on the map and in the
+## legend). `fade` dims it (a searched wreck, an opened crate).
+func _icon(kind: String, p: Vector2, fade: float = 1.0) -> void:
+	match kind:
+		"base":
+			_canvas.draw_rect(Rect2(p - Vector2(7, 7), Vector2(14, 14)), Color(0.8, 0.15, 0.1, fade))
+		"wreck":
+			_canvas.draw_rect(Rect2(p - Vector2(7, 4), Vector2(14, 8)), Color(0.6, 0.3, 0.12, fade))
+		"ruin":
+			_canvas.draw_polyline(PackedVector2Array([p + Vector2(-7, -6), p + Vector2(-7, 6), p + Vector2(7, 6)]), Color(0.45, 0.43, 0.4, fade), 3.0)
+		"loot":
+			_canvas.draw_circle(p, 3.0, Color(0.2, 0.55, 0.15, fade))
+		"supply":
+			_canvas.draw_rect(Rect2(p - Vector2(7, 7), Vector2(14, 14)), Color(0.25, 0.4, 0.1, fade))
+		"oasis":
+			_canvas.draw_circle(p, 6.0, Color(0.2, 0.5, 0.78, fade))
+		"nest":
+			_canvas.draw_circle(p, 4.0, Color(0.45, 0.12, 0.5, fade))
+		"oil":
+			_canvas.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -9), p + Vector2(5, 0), p + Vector2(3.5, 4.5), p + Vector2(0, 6), p + Vector2(-3.5, 4.5), p + Vector2(-5, 0)]), Color(0.06, 0.05, 0.05, fade))
+		"wave":
+			_canvas.draw_circle(p, 4.0, WAVE)
+		"you":
+			_draw_arrow(p, Vector2(0, -1), 1.0)
+		"zone":
+			_canvas.draw_arc(p, 8.0, 0.0, TAU, 20, Color(0.8, 0.15, 0.1, 0.8), 1.5)
+		"land":
+			_canvas.draw_rect(Rect2(p - Vector2(8, 5), Vector2(8, 10)), Color(0.55, 0.4, 0.25))
+			_canvas.draw_rect(Rect2(p - Vector2(0, 5), Vector2(8, 10)), Color(0.25, 0.55, 0.15))
+		"pipe":
+			_canvas.draw_line(p + Vector2(-9, 3), p + Vector2(0, -3), WET, 2.5)
+			_canvas.draw_line(p + Vector2(0, -3), p + Vector2(9, 3), DRY, 1.5)
+		"sprinkler":
+			_canvas.draw_circle(p + Vector2(-6, 0), 3.0, WET)
+			_canvas.draw_circle(p, 3.0, DRY)
+			_canvas.draw_circle(p + Vector2(6, 0), 3.0, OFF)
+		"purifier":
+			_canvas.draw_rect(Rect2(p - Vector2(3.5, 3.5), Vector2(7, 7)), WET)
+		"dew":
+			_canvas.draw_arc(p, 8.0, 0.0, TAU, 20, DEW, 1.5)
+			_canvas.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -4), p + Vector2(4, 0), p + Vector2(0, 4), p + Vector2(-4, 0)]), DEW)
+		"spare":
+			_canvas.draw_arc(p, 6.5, 0.0, TAU, 20, SPARE, 2.0)
+			_canvas.draw_circle(p, 3.0, WET)
+		"stuck", "low", "ignored":
+			var big := kind != "ignored"
+			var tri := PackedVector2Array([p + Vector2(0, -9 if big else -7), p + Vector2(8 if big else 6, 6 if big else 5), p + Vector2(-8 if big else -6, 6 if big else 5)])
+			_canvas.draw_colored_polygon(tri, {"stuck": PROBLEM, "low": LOW, "ignored": IGNORED}[kind])
+			_canvas.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), CREAM if big else Color(0.3, 0.3, 0.32), 1.0)
+			_canvas.draw_string(ThemeDB.fallback_font, p + Vector2(-2.5, 4.5 if big else 4.0), "!" if big else "-", HORIZONTAL_ALIGNMENT_LEFT, -1, 12 if big else 11, Color(1, 1, 1))
+
+
+## Your arrow pointing along `f` (a unit vector on the map).
+func _draw_arrow(p: Vector2, f: Vector2, a: float) -> void:
+	var s := Vector2(-f.y, f.x)
+	var col := YOU
+	col.a = a
+	_canvas.draw_colored_polygon(PackedVector2Array([p + f * 12, p - f * 7 + s * 7, p - f * 3, p - f * 7 - s * 7]), col)
+
+
+## v2.23.7: a small round "N" badge on the top of the rim.
+func _draw_north(font: Font, p: Vector2) -> void:
+	_canvas.draw_circle(p, 12.0, FRAME)
+	_canvas.draw_arc(p, 12.0, 0.0, TAU, 24, CARD_EDGE, 1.5)
+	var w := font.get_string_size("N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	_canvas.draw_string(font, p + Vector2(-w * 0.5, 5.5), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, CREAM)
+
+
+## v2.23.7: the legend's rows, [symbol, words]. Rows for things that can't be
+## on the map right now are left out (skipped pieces), so the card stays short.
+func legend_rows() -> Array:
+	var rows: Array = [
+		["wreck", "Wreck"], ["ruin", "Ruin"], ["loot", "Still has loot"],
+		["supply", "Supply crate"], ["oasis", "Oasis (purple dot: a nest)"], ["oil", "Oil seep"],
+		["base", "Your base"], ["zone", "Build zone"], ["you", "You"],
+		["wave", "Tonight's wave"], ["land", "Your land, brown to green"],
+		["pipe", "Water pipe (grey: dry)"], ["sprinkler", "Sprinkler (grey dry, dark off)"],
+		["purifier", "Water purifier"], ["dew", "Dew collector and its reach"],
+		["spare", "Spare: others water its squares"], ["stuck", "Stuck, needs you"],
+		["low", "Generator low for the night"],
+	]
+	if not ignored.is_empty():
+		rows.append(["ignored", "You told the guide to skip it"])
+	return rows
+
+
+## v2.23.7: the keys under the legend, as key help ("[Wheel] zoom x2 ...").
+func key_line() -> String:
+	var line := "[Wheel] zoom  "
+	if not outposts().is_empty():
+		line += "[O] outposts  "
+	if not spare.is_empty():
+		line += "[K] guide to spare  "
+	return line + "[J] base status  [M] close"
+
+
+## The legend card's height for `rows` legend rows and `key_rows` rows of keys.
+static func legend_height(rows: int, key_rows: int) -> float:
+	return CARD_PAD + HEAD_H + rows * ROW_H + 10.0 + key_rows * KEY_ROW_H + CARD_PAD
+
+
+## A dark card with rounded corners and an amber edge under it.
+func _card(r: Rect2) -> void:
+	var edge := StyleBoxFlat.new()
+	edge.bg_color = CARD_EDGE
+	edge.set_corner_radius_all(7)
+	_canvas.draw_style_box(edge, Rect2(r.position + Vector2(0, 2), r.size))
+	var box := StyleBoxFlat.new()
+	box.bg_color = CARD_BG
+	box.set_corner_radius_all(7)
+	box.border_color = Color(1, 0.9, 0.7, 0.08)
+	box.set_border_width_all(1)
+	_canvas.draw_style_box(box, r)
+
+
+## v2.23.7: the legend card: "MAP" with the zoom pips, a row per symbol, the
+## keys as key caps under a rule.
+func _draw_legend(font: Font) -> void:
+	var rows := legend_rows()
+	var inner := CARD_W - CARD_PAD * 2.0
+	var keys: Dictionary = KeyCaps.layout(font, KeyCaps.chips(key_line()), inner, KEY_SIZES)
+	var h := legend_height(rows.size(), keys.rows.size())
+	var x := CARD_X + CARD_PAD
+	var y := CARD_TOP
+	_card(Rect2(CARD_X, y, CARD_W, h))
+	y += CARD_PAD
+	_canvas.draw_string(font, Vector2(x, y + 20.0), "MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, CREAM)
+	# Zoom pips: x1 x2 x4 x8, the one shown lit (it moves along as the zoom glides).
+	var px := CARD_X + CARD_W - CARD_PAD
+	for i in range(ZOOMS.size() - 1, -1, -1):
+		var label := "x%d" % int(ZOOMS[i])
+		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 10.0
+		px -= w
+		var lit := clampf(1.0 - absf(log(shown_zoom) / log(2.0) - float(i)), 0.0, 1.0)
+		var pip := StyleBoxFlat.new()
+		pip.bg_color = Color(0.25, 0.17, 0.1, 0.9).lerp(Color(0.95, 0.66, 0.25), lit)
+		pip.set_corner_radius_all(4)
+		_canvas.draw_style_box(pip, Rect2(px, y + 6.0, w, 18.0))
+		_canvas.draw_string(font, Vector2(px + 5.0, y + 19.5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, SOFT.lerp(Color(0.2, 0.12, 0.05), lit))
+		px -= 4.0
+	y += HEAD_H
+	for r in rows:
+		_icon(r[0], Vector2(x + 10.0, y + ROW_H * 0.5))
+		_canvas.draw_string(font, Vector2(x + 28.0, y + ROW_H * 0.5 + ROW_FONT * 0.36), r[1], HORIZONTAL_ALIGNMENT_LEFT, inner - 28.0, ROW_FONT, CREAM)
+		y += ROW_H
+	y += 5.0
+	_canvas.draw_line(Vector2(x, y), Vector2(x + inner, y), Color(1, 0.9, 0.7, 0.18), 1.0)
+	y += 5.0
+	for row in keys.rows:
+		var mid := y + KEY_ROW_H * 0.5
+		for it in row:
+			var chip: Dictionary = it.chip
+			var kx: float = x + it.x
+			if chip.key != "":
+				KeyCaps.draw_cap(_canvas, font, chip.key, Rect2(kx, mid - KEY_SIZES.cap_h * 0.5, it.cap_w, KEY_SIZES.cap_h), KEY_SIZES.cap_font, 1.0, 0.0)
+				kx += it.cap_w + KEY_SIZES.space
+			if chip.s != "":
+				_canvas.draw_string(font, Vector2(kx, mid + KEY_SIZES.font * 0.36), chip.s, HORIZONTAL_ALIGNMENT_LEFT, -1, KEY_SIZES.font, SOFT)
+		y += KEY_ROW_H
 
 
 ## Soil and green land (v1.17): one small square for every watered ground square
@@ -366,20 +644,27 @@ func _draw_water() -> void:
 func _draw_problems(font: Font) -> void:
 	if problems.is_empty():
 		return
-	var c := _canvas.size * 0.5
-	var r := radius_px()
+	var c := _rim_centre()
+	var r := _rim_radius()
 	for m in problems:
 		var p := to_map(m.pos)
 		var off := p.distance_to(c) > r
 		if off:
 			p = c + (p - c).normalized() * (r - 8.0)
-		var col: Color = LOW if m.get("low", false) else PROBLEM
-		var tri := PackedVector2Array([p + Vector2(0, -9), p + Vector2(8, 6), p + Vector2(-8, 6)])
-		_canvas.draw_colored_polygon(tri, col)
-		_canvas.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color(1, 0.95, 0.85), 1.0)
-		_canvas.draw_string(font, p + Vector2(-2.5, 4.5), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1))
+		var low: bool = m.get("low", false)
+		_icon("low" if low else "stuck", p)
 		if zoom >= 4.0 and not off and m.first:  # one name per line, not per fence piece
-			_canvas.draw_string(font, p + Vector2(10, 4), m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col.darkened(0.3))
+			_canvas.draw_string(font, p + Vector2(10, 4), m.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, (LOW if low else PROBLEM).darkened(0.3))
+
+
+## v2.23.7: the middle of the map and its radius in the glide transform's
+## space (marks off the edge are pulled onto the rim there).
+func _rim_centre() -> Vector2:
+	return view_transform().affine_inverse() * (_canvas.size * 0.5)
+
+
+func _rim_radius() -> float:
+	return radius_px() / view_transform().get_scale().x
 
 
 ## "3 pieces need you: J says why" (and low generators, v2.9.8), above the N (drawn after the zoom frame).
@@ -405,16 +690,13 @@ func _draw_problem_count(font: Font) -> void:
 ## more. Not pulled onto the rim when off the edge of a zoomed map (they don't
 ## need you). A handful of marks, while open.
 func _draw_ignored(font: Font) -> void:
-	var c := _canvas.size * 0.5
-	var r := radius_px()
+	var c := _rim_centre()
+	var r := _rim_radius()
 	for m in ignored:
 		var p := to_map(m.pos)
 		if p.distance_to(c) > r:
 			continue
-		var tri := PackedVector2Array([p + Vector2(0, -7), p + Vector2(6, 5), p + Vector2(-6, 5)])
-		_canvas.draw_colored_polygon(tri, IGNORED)
-		_canvas.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color(0.3, 0.3, 0.32), 1.0)
-		_canvas.draw_string(font, p + Vector2(-2.5, 4.0), "-", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1))
+		_icon("ignored", p)
 		if zoom >= 4.0 and m.first:
 			_canvas.draw_string(font, p + Vector2(9, 4), m.name + " (ignored)", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, IGNORED.darkened(0.35))
 
@@ -465,27 +747,62 @@ func _draw_livable(font: Font) -> void:
 		_draw_panel(font, "GOALS (green %)", main.goals.summary_lines(), 496.0, 220.0)
 
 
-## A dark box on the right with a title and lines ("[x] name: text" lines ticked).
+## v2.23.7: "Shade  3 / 20" is [3, 20]; a line with no count is [].
+static func count_of(line: String) -> Array:
+	if _count_re == null:
+		_count_re = RegEx.new()
+		_count_re.compile("(\\d+)\\s*/\\s*(\\d+)\\s*$")
+	var m := _count_re.search(line)
+	if m == null or int(m.get_string(2)) <= 0:
+		return []
+	return [int(m.get_string(1)), int(m.get_string(2))]
+
+
+## A card on the right with a title and lines: "[x] name: text" lines get a
+## ticked box (green) or an empty one, and "a / b" lines a small bar (v2.23.7).
 func _draw_panel(font: Font, title: String, lines: Array, top: float, height: float) -> void:
 	var x := _canvas.size.x - 320.0
 	var y := top
-	var box := Rect2(x - 14.0, y - 30.0, 316.0, height)
-	_canvas.draw_rect(box, Color(0.08, 0.05, 0.03, 0.85))
-	_canvas.draw_string(font, Vector2(x, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 0.95, 0.85))
+	_card(Rect2(x - 14.0, y - 30.0, 316.0, height))
+	_canvas.draw_string(font, Vector2(x, y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, CREAM)
 	y += 28.0
 	for line in lines:
 		var text: String = line
-		var col := Color(1, 0.95, 0.85)
-		if text.begins_with("[x]"):
-			col = Color(0.6, 1.0, 0.5)
-		elif text.begins_with("[ ]"):
-			col = Color(0.85, 0.8, 0.7)
-		if text.begins_with("[") and text.contains(": "):
+		var col := CREAM
+		var ticked := text.begins_with("[x]")
+		if text.begins_with("[x] ") or text.begins_with("[ ] "):
+			col = DONE if ticked else SOFT
+			_draw_tick(Vector2(x + 7.0, y - 5.0), ticked)
 			var at := text.find(": ")
-			_canvas.draw_string(font, Vector2(x, y), text.substr(0, at), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
-			y += 20.0
-			text = "      " + text.substr(at + 2)
-			_canvas.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+			var head := text.substr(4, at - 4) if at > 0 else text.substr(4)
+			_canvas.draw_string(font, Vector2(x + 20.0, y), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
+			if at > 0:
+				y += 20.0
+				text = text.substr(at + 2)
+				_canvas.draw_string(font, Vector2(x + 20.0, y), text, HORIZONTAL_ALIGNMENT_LEFT, 268.0, 14, col.darkened(0.08))
 		else:
 			_canvas.draw_string(font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
+			var n := count_of(text)
+			if not n.is_empty():
+				var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+				var bx := x + maxf(tw + 14.0, 150.0)
+				var bw := x + 286.0 - bx
+				if bw > 30.0:
+					var f := clampf(float(n[0]) / float(n[1]), 0.0, 1.0)
+					var bar := Rect2(bx, y - 9.0, bw, 6.0)
+					_canvas.draw_rect(bar, Color(1, 0.9, 0.7, 0.12))
+					if f > 0.0:
+						_canvas.draw_rect(Rect2(bar.position, Vector2(bw * f, 6.0)), Color(0.95, 0.66, 0.25).lerp(DONE, f))
 		y += 24.0 if text != "" else 10.0
+
+
+## A small rounded box, green with a tick once reached.
+func _draw_tick(p: Vector2, ticked: bool) -> void:
+	var box := StyleBoxFlat.new()
+	box.set_corner_radius_all(3)
+	box.bg_color = Color(0.3, 0.6, 0.2) if ticked else Color(0, 0, 0, 0)
+	box.border_color = DONE if ticked else SOFT.darkened(0.3)
+	box.set_border_width_all(1)
+	_canvas.draw_style_box(box, Rect2(p - Vector2(6, 6), Vector2(12, 12)))
+	if ticked:
+		_canvas.draw_polyline(PackedVector2Array([p + Vector2(-3.5, 0), p + Vector2(-1, 3), p + Vector2(4, -3)]), Color(1, 1, 0.9), 2.0)

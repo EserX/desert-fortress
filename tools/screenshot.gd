@@ -21,6 +21,7 @@ var _watchdog: Thread
 var _watch_on := true
 var _attack_wall := ""  # the wall 23c_attacks puts up, taken down at the next shot
 var _pre_bag := {}  # pockets before a "backpack" shot, put back after it
+var _status_glow: Array = []  # v2.23.8: keys of the base status lines the last top-up changed
 const ObjectAnim = preload("res://scripts/object_anim.gd")
 var _frozen: Array = []  # moves held part-way for one shot (_freeze), ended at the next
 var _base_preset := 2   # v2.22.1: the preset shots go back to when they don't name one
@@ -184,6 +185,7 @@ var shots := [
 	{"name": "99b_guide_done", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": 0.0, "hour": 11.0, "guide_done": true},
 	{"name": "99c_spare_guide", "pos": Vector3(-7, 0, -1), "yaw": 0.6, "pitch": -0.2, "hour": 11.0, "water_map": true, "spare_guide": true},
 	{"name": "97_top_up", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "top_up": true},
+	{"name": "97c_status_motion", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "top_up": true, "status_motion": true},  # v2.23.8: lines coming in, glows, the L cap down
 	{"name": "97b_top_up_outpost", "pos": Vector3(-6, 0, 10), "yaw": 2.4, "pitch": -0.1, "hour": 11.0, "base_status": true, "status_outposts": true, "top_up": true, "top_up_post": true},
 	{"name": "08_menu", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true},
 	{"name": "08b_menu_hover", "pos": Vector3(0, 0, 9), "yaw": 0.0, "pitch": 0.0, "hour": 12.0, "menu": true, "hover": 4},  # v2.23.4: Settings lit as if the mouse were on it
@@ -254,6 +256,8 @@ func _process(_d: float) -> bool:
 			main.hud.prompt.set_process(true)
 		if not main.map_ui.is_processing():  # 12b_map_glide held the map still
 			main.map_ui.set_process(true)
+		if not main.base_status_ui.is_processing():  # 94d_status_motion held the page still
+			main.base_status_ui.set_process(true)
 		if not main.hud.pickups.is_processing():  # 10g_pickups held the feed still
 			main.hud.pickups.set_process(true)
 		if not main.hud.is_processing():  # 10f_hud_motion held the HUD still for its picture
@@ -569,6 +573,7 @@ func _process(_d: float) -> bool:
 				if not main.map_ui.is_open():
 					main.map_ui.toggle()
 					main.map_ui.settle()  # v2.23.7: no fade or glide in the picture
+				main.base_status_ui.settle()  # v2.23.8: the map closed the page; no fade behind it
 			if s.get("top_up", false):  # v2.9.5: L on the page loads the turrets (30 rounds: not enough), v2.9.6: and fuels the generators (2 cans)
 				main.inventory.remove("ammo_9mm", main.inventory.count_of("ammo_9mm"))
 				main.inventory.remove("fuel", main.inventory.count_of("fuel"))
@@ -582,13 +587,16 @@ func _process(_d: float) -> bool:
 					p.global_position = keep
 				else:
 					main.base_status_ui.top_up()
+				_status_glow = main.base_status_ui.flash.keys()  # v2.23.8: the lines L changed (97c holds their glow)
 			if s.get("guide_me", false):  # v2.9.10: K on the page: the guide line by day, page closed
 				main.hud.stop_guide()
 				main.base_status_ui.guide_me()
+				main.base_status_ui.settle()  # v2.23.8: K closed the page; no fade in the picture
 				main.hud._update_guide(0.6)
 			if s.get("dusk_warning", false):  # v2.9.4: the siren's red line about defences
 				if main.base_status_ui.is_open():
 					main.base_status_ui.toggle()
+					main.base_status_ui.settle()  # v2.23.8: gone at once, no fade in the picture
 				var BSt = load("res://scripts/base_status.gd")
 				for gk in main.building.keys_of(["generator"]):  # v2.9.7: one fuelled generator run low
 					if float(main.building.pieces[gk].fuel) > 0.0:
@@ -598,8 +606,10 @@ func _process(_d: float) -> bool:
 				main.waves.siren.emit()
 				main.hud._banner_time = 2.5
 				main.hud._warning_time = 6.0  # v2.9.9: the siren also starts the "Fix next" line under the compass
-		elif main.base_status_ui.is_open():
-			main.base_status_ui.toggle()
+		elif main.base_status_ui.is_shown():
+			if main.base_status_ui.is_open():
+				main.base_status_ui.toggle()
+			main.base_status_ui.settle()
 		if s.get("power", false):
 			_power_sample()
 		if s.get("traps", false):
@@ -729,6 +739,14 @@ func _process(_d: float) -> bool:
 		mu.step(0.0)
 		mu.set_process(false)
 		mu._canvas.queue_redraw()
+	elif frame % 20 == 14 and shots[idx].get("status_motion", false):
+		var su = main.base_status_ui  # v2.23.8: held still while the last lines come in, L down, the lines L changed glowing
+		su.open_age = 0.3
+		su.press("L")
+		for k in _status_glow:
+			su.flash[k] = su.FLASH_TIME * 0.7
+		su.step(0.0)
+		su.set_process(false)
 	elif frame % 20 == 14 and shots[idx].get("prompt_press", false):
 		main.hud.prompt.press("E")  # v2.23.3: held still so the cap is down in the picture
 		main.hud.prompt.step(0.04)
@@ -1621,6 +1639,7 @@ func _base_status_sample() -> void:
 		main.power.tick(0.25)
 	if not main.base_status_ui.is_open():
 		main.base_status_ui.toggle()
+	main.base_status_ui.settle()  # v2.23.8: no fade or pop in the picture
 
 
 ## v2.9.18: outpost 1 claimed, with a dry generator, a sawmill on it and an empty turret by its post.

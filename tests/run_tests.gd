@@ -90,6 +90,7 @@ func _test_loot() -> void:
 	_test_build_card()
 	_test_menu_motion()
 	_test_map_motion()
+	_test_status_motion()
 	# Same seed and id always roll the same loot.
 	var Items = load("res://scripts/items.gd")
 	var r1 := RandomNumberGenerator.new()
@@ -454,6 +455,134 @@ func _test_map_motion() -> void:
 		ui.toggle()
 		ui.settle()
 	ui.set_process(true)
+
+
+## v2.23.8: the base status page (J) as a card: it fades in and pops like the
+## map, its lines come in from the top in turn, a line that changes state
+## glows, the pills count the states, the keys follow what you can do, the
+## card fits the screen, and closing fades it out.
+func _test_status_motion() -> void:
+	var UI = load("res://scripts/base_status_ui.gd")
+	var BS = load("res://scripts/base_status.gd")
+	var ui = main.base_status_ui
+	var map_was: bool = main.map_ui.is_open()
+	if main.map_ui.is_open():
+		main.map_ui.toggle()
+	main.map_ui.settle()
+	if ui.is_open():
+		ui.toggle()
+	ui.settle()
+	ui.set_process(false)
+	var size_was: Vector2 = ui._canvas.size
+	ui._canvas.size = Vector2(1280, 720)  # the headless window is tiny; lay out as on the owner's screen
+	check(not ui.is_open() and not ui.is_shown(), "the page starts closed")
+	ui.toggle()
+	check(ui.is_open() and ui.is_shown() and ui._root.modulate.a == 0.0 and is_equal_approx(ui._canvas.scale.x, UI.POP_FROM), "it opens clear and a little small")
+	# Stand-in lines: one stuck, one idle, one working, one skipped.
+	var fake := [
+		{"key": "a", "type": "turret", "name": "Auto-turret", "where": "20 m south", "state": BS.STUCK, "text": "no rounds", "outpost": -1},
+		{"key": "b", "type": "furnace", "name": "Furnace", "where": "8 m east", "state": BS.IDLE, "text": "nothing loaded", "outpost": -1},
+		{"key": "c", "type": "generator", "name": "Fuel generator", "where": "5 m west", "state": BS.RUNNING, "text": "running", "outpost": -1},
+		{"key": "d", "type": "sawmill", "name": "Sawmill", "where": "9 m north", "state": BS.STUCK, "text": "no power", "outpost": -1, "ignored": true},
+	]
+	ui.list = fake
+	ui.rows = BS.page_rows(fake)
+	ui._last_state.clear()
+	ui.flash.clear()
+	ui.mark_changes(fake)
+	check(ui.flash.is_empty(), "the first look at the lines makes nothing glow")
+	ui.step(0.05)
+	check(ui.row_alpha(0) > ui.row_alpha(3) and ui.row_alpha(3) < 1.0, "the lines come in from the top one after another (%.2f, %.2f)" % [ui.row_alpha(0), ui.row_alpha(3)])
+	var top := 0.0
+	var faded_up := true
+	var last_a: float = ui._root.modulate.a
+	for i in 30:
+		ui.step(1.0 / 60.0)
+		top = maxf(top, ui._canvas.scale.x)
+		faded_up = faded_up and ui._root.modulate.a >= last_a
+		last_a = ui._root.modulate.a
+	check(faded_up and ui._root.modulate.a == 1.0, "it fades up to full")
+	check(top > 1.0 and top < 1.03 and is_equal_approx(ui._canvas.scale.x, 1.0), "it grows past full size a touch and settles (%.3f)" % top)
+	check(ui.row_alpha(0) == 1.0 and ui.row_alpha(3) == 1.0 and ui.row_alpha(200) == 1.0, "then every line is in, and even a long page doesn't keep the last ones waiting")
+	# Counts for the pills.
+	var n: Dictionary = UI.counts(fake)
+	check(n[BS.STUCK] == 1 and n[BS.IDLE] == 1 and n[BS.RUNNING] == 1 and n["ignored"] == 1, "the pills count stuck, idle, working and skipped apart")
+	# A line that changes state glows, then the glow fades and goes.
+	var changed: Array = fake.duplicate(true)
+	changed[0].state = BS.RUNNING
+	changed[1].state = BS.IDLE
+	ui.mark_changes(changed)
+	check(ui.flash.has("a") and not ui.flash.has("b") and not ui.flash.has("c"), "the turret that started working glows, the others don't")
+	var unskip: Array = changed.duplicate(true)
+	unskip[3].ignored = false
+	ui.mark_changes(unskip)
+	check(ui.flash.has("d"), "a skipped line that is no longer skipped glows too")
+	ui.step(UI.FLASH_TIME * 0.5)
+	check(ui.flash.has("a") and float(ui.flash.a) < UI.FLASH_TIME * 0.6, "the glow fades")
+	ui.step(UI.FLASH_TIME)
+	check(ui.flash.is_empty(), "and goes")
+	# Keys follow what you can do.
+	ui.list = fake
+	var keys: String = ui.key_line()
+	check(keys.contains("[L]") and keys.contains("[K]") and keys.contains("[J] close") and keys.contains("[N] clear 1 ignore mark"), "the keys: " + keys)
+	check(ui.legend().size() == 4, "a skipped line adds its mark to the legend")
+	ui.list = changed.slice(0, 3)
+	check(not ui.key_line().contains("[N]") and ui.legend().size() == 3, "nothing skipped: no N key and no skipped mark")
+	ui.press("L")
+	check(ui.is_pressed("L") and not ui.is_pressed("K"), "L pushes its own cap down")
+	ui.step(UI.PRESS_TIME + 0.01)
+	check(not ui.is_pressed("L"), "and it comes back up")
+	# The card fits the screen, also with a long page and a two-line note.
+	var long: Array = []
+	for i in 40:
+		long.append({"key": "k%d" % i, "type": "turret", "name": "Auto-turret", "where": "%d m south" % i, "state": BS.STUCK, "text": "no rounds", "outpost": -1})
+	ui.list = long
+	ui.rows = BS.page_rows(long)
+	ui._say("Loaded 30 rounds into 1 turret at the base. Poured 2 fuel cans into 1 generator at the base; out of fuel cans, 1 generator is still under 3 cans. " + "x".repeat(40))
+	var card: Rect2 = ui.card_rect()
+	var fit: int = ui.rows_that_fit()
+	check(fit >= 5 and fit < long.size(), "a long page shows what fits (%d of %d)" % [fit, long.size()])
+	check(card.position.y >= UI.CARD_TOP - 0.01 and card.end.y <= ui._canvas.size.y - UI.CARD_BOTTOM + 0.01 and card.size.x > 600.0 and card.position.x >= 0.0 and card.end.x <= ui._canvas.size.x, "the card stays on screen (%s in %s)" % [card, ui._canvas.size])
+	var need: float = UI.PAD + UI.HEAD_H + ui.note_lines().size() * UI.NOTE_ROW + 8.0 + (ui.visible_rows(fit) + 1) * UI.ROW + 6.0 + ui.footer_h()
+	check(need <= card.size.y + 0.01, "the lines shown, the 'more' line, the note and the keys fit inside it (%d <= %d)" % [int(need), int(card.size.y)])
+	ui.list = fake.slice(0, 2)
+	ui.rows = BS.page_rows(ui.list)
+	ui._say("")
+	check(ui.card_rect().size.y < card.size.y - 300.0, "a short page makes a short card (%d)" % int(ui.card_rect().size.y))
+	# One sentence too long for the card wraps at its words, losing none.
+	ui._say("Loaded 30 rounds into 1 turret at outpost 1; out of 9mm, 1 turret is still under 40 rounds (2 turrets are over 60 m away, walk closer to load them as well)")
+	var wl: Array = ui.note_lines()
+	var font := ThemeDB.fallback_font
+	var room: float = ui.inner_w() - 24.0
+	check(wl.size() >= 2 and " ".join(wl) == ui.note and wl.all(func(l): return font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x <= room), "a long sentence wraps at its words into %d lines that fit" % wl.size())
+	# The note slides in when said.
+	ui._say("Every turret in reach is full")
+	check(ui.note_age == 0.0, "a new note starts its slide")
+	ui.step(0.1)
+	check(ui.note_age > 0.0, "and moves on")
+	ui._say("")
+	# Closing fades it out; opening again comes back from where it was.
+	ui.toggle()
+	check(not ui.is_open() and ui.is_shown(), "closing: it is closed at once but still fading")
+	ui.step(UI.CLOSE_TIME * 0.5)
+	check(ui._root.modulate.a > 0.0 and ui._root.modulate.a < 1.0 and ui._canvas.scale.x < 1.0, "part way out, a little smaller")
+	ui.toggle()
+	check(ui.is_open() and ui._root.modulate.a > 0.0 and ui.flash.is_empty(), "opened again while fading out, it comes back from where it was, with no old glows")
+	ui.toggle()
+	for i in 20:
+		ui.step(1.0 / 60.0)
+	check(not ui.is_shown() and ui._root.modulate.a == 0.0, "then it is gone")
+	ui.toggle()
+	ui.settle()
+	check(ui._root.modulate.a == 1.0 and ui._canvas.scale.x == 1.0 and ui.row_alpha(10) == 1.0, "settle() shows it in place at once")
+	ui.toggle()
+	ui.settle()
+	check(not ui.is_shown(), "and closes it at once")
+	ui._canvas.size = size_was
+	ui.set_process(true)
+	if map_was:  # leave the map as the tests before found it
+		main.map_ui.toggle()
+		main.map_ui.settle()
 
 
 ## v2.23.6: key help as key caps: the shared splitting into chips, the build
@@ -6005,6 +6134,8 @@ func _test_top_up_places() -> void:
 	check(ui.note.begins_with("Loaded 30 rounds into 1 turret at outpost 1;") and ui.note.contains("Poured 2 fuel cans into 1 generator at outpost 1"), "the line names the outpost: " + ui.note)
 	# A long line is split after its sentences so it fits on the page.
 	var font := ThemeDB.fallback_font
+	var size_was: Vector2 = ui._canvas.size
+	ui._canvas.size = Vector2(1280, 720)  # v2.23.8: the headless window is tiny; lay out as on a real screen
 	var room: float = maxf(ui._canvas.size.x - 160.0, 200.0)
 	ui._say(ui.note + ". " + ui.note)
 	var nl: Array = ui.note_lines()
@@ -6014,6 +6145,7 @@ func _test_top_up_places() -> void:
 	check(ui.note_lines() == ["Every turret in reach is full"], "a short note stays one line")
 	ui._say("")
 	check(ui.note_lines().is_empty(), "no note: no lines")
+	ui._canvas.size = size_was
 	# More than one outpost, with stand-in pieces at each post.
 	if oa.list.size() >= 3:
 		oa.list[1].claimed = true
